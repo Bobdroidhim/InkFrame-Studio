@@ -1031,7 +1031,7 @@ export function BeginnerAutoStudio({
                   key={item.label}
                   className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
                     item.checked
-                      ? 'border-indigo-400/40 bg-indigo-500/10 text-[#fef3c7]'
+                      ? 'border-indigo-400/40 bg-indigo-500/10 text-indigo-200'
                       : 'border-[#232836] bg-[#0b0d12] text-[#8d95a6]'
                   }`}
                 >

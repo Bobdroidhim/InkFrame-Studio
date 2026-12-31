@@ -355,7 +355,7 @@ export function MultiTrackTimeline({
                     className={`flex h-9 shrink-0 cursor-pointer items-center gap-2 overflow-hidden rounded-md border px-1.5 transition-colors ${
                       selected
                         ? 'border-indigo-400 bg-indigo-500/20'
-                        : 'border-[#332c20] bg-[#1e1a14] hover:border-[#6e5628]'
+                        : 'border-[#252a36] bg-[#181c25] hover:border-[#3a4254]'
                     }`}
                   >
                     <StudioImage
@@ -369,7 +369,7 @@ export function MultiTrackTimeline({
                       <p className="truncate text-[10px] font-semibold text-indigo-200">
                         {exprLabel}
                       </p>
-                      <p className="truncate font-mono text-[9px] text-[#b09f7a]">
+                      <p className="truncate font-mono text-[9px] text-[#94a3b8]">
                         {scene.lipSync ? 'Lip-flap on' : 'Static'}
                       </p>
                     </div>

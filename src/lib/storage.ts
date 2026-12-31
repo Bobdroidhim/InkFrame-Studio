@@ -25,7 +25,16 @@ export function loadApiSettings(): ApiSettings {
     const raw = localStorage.getItem(KEYS.apiSettings);
     if (!raw) return { ...DEFAULT_API_SETTINGS };
     const parsed = JSON.parse(raw) as Partial<ApiSettings>;
-    return { ...DEFAULT_API_SETTINGS, ...parsed };
+    const merged: ApiSettings = { ...DEFAULT_API_SETTINGS, ...parsed };
+    const model = (merged.openrouterTextModel || '').trim();
+    if (
+      !model ||
+      model === 'meta-llama/llama-3.3-70b-instruct:free' ||
+      model === 'deepseek/deepseek-r1:free'
+    ) {
+      merged.openrouterTextModel = 'z-ai/glm-5.3:free';
+    }
+    return merged;
   } catch {
     return { ...DEFAULT_API_SETTINGS };
   }

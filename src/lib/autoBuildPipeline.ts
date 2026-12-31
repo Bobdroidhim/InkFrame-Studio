@@ -1060,8 +1060,9 @@ export async function runAutoBuildOrchestrator(
       });
       onStepState(2, 'running', `Rendering unique backdrop ${i + 1}/${locsToRender.length}: ${loc.name}...`);
 
-      const presetFallback = BACKGROUND_PRESETS[i % BACKGROUND_PRESETS.length];
-      const fallbackUrl = resolveBackgroundUrl(presetFallback.id);
+      const exactPreset = BACKGROUND_PRESETS.find((b) => b.id === loc.id);
+      const presetFallback = exactPreset ?? BACKGROUND_PRESETS[i % BACKGROUND_PRESETS.length];
+      const fallbackUrl = resolveBackgroundUrl(exactPreset ? exactPreset.id : loc.id) || resolveBackgroundUrl(presetFallback.id);
       const styleAddendum = style.id === 'manhwa' ? '' : ` ${style.promptAddendum}`;
       const bgPrompt = `${CLEAN_2D_BG_WRAPPER}.${styleAddendum} Wide 16:9 background: ${loc.description}. Clean lower-center negative space for foreground character sprite.`;
 
@@ -1292,7 +1293,7 @@ export async function runAutoBuildOrchestrator(
       sfxCue: beat.sfxCue,
       characterX: 0,
       characterScale: 1,
-      flipHorizontal: idx % 5 === 3,
+      flipHorizontal: false,
       lipSync: true,
       audioUrl: checkpoint.audioByBeatIndex[idx],
       cameraNote: `${beat.cameraPreset} · ${locObj?.name || beat.locationId}`,

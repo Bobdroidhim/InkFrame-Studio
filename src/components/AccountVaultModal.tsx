@@ -699,20 +699,26 @@ export function AccountVaultModal({
                     }}
                     className="h-9 rounded-lg border border-[#2b303c] bg-[#0c0e13] px-3 text-xs text-[#f1f3f5]"
                   >
-                    <option value="browser">Built-in Story Blueprints [Free]</option>
-                    <option value="gemini">Google AI Studio (Gemini) [Free Tier]</option>
+                    <option value="browser">Story Blueprints [Free]</option>
+                    <option value="gemini">Gemini Flash [Free Tier]</option>
                     <option value="openrouter">
-                      OpenRouter ({settings.openrouterTextModel || ':free'}) [Free Tier]
+                      {`OpenRouter · ${
+                        !settings.openrouterTextModel ||
+                        settings.openrouterTextModel.includes('llama-3.3') ||
+                        settings.openrouterTextModel.includes('deepseek-r1')
+                          ? 'z-ai/glm-5.3:free'
+                          : settings.openrouterTextModel
+                      }`}
                     </option>
-                    <option value="openai">OpenAI (GPT) [Paid API]</option>
-                    <option value="anthropic">Anthropic (Claude) [Paid API]</option>
+                    <option value="openai">OpenAI GPT [Paid]</option>
+                    <option value="anthropic">Claude [Paid]</option>
                   </select>
                 </label>
 
                 <label className="flex flex-col gap-1.5">
                     <span className="flex items-center justify-between text-xs font-medium text-[#b5bcc9]">
                     <span>Active 4K Image AI</span>
-                    <span className="rounded bg-[#1a1f29] px-1.5 py-0.5 font-mono text-[10px] text-indigo-300">
+                    <span className="rounded bg-[#1a1f29] px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
                       {activeProfile.freeBrowserMode || activeProfile.activeImageProvider === 'browser'
                         ? 'Free'
                         : activeProfile.activeImageProvider === 'gemini' ||
@@ -736,11 +742,11 @@ export function AccountVaultModal({
                     }}
                     className="h-9 rounded-lg border border-[#2b303c] bg-[#0c0e13] px-3 text-xs text-[#f1f3f5]"
                   >
-                    <option value="browser">Pollinations Fallback [Free]</option>
-                    <option value="gemini">Google AI Studio (Nano Banana 3 4K) [Free Tier]</option>
-                    <option value="openrouter">OpenRouter Image Model [Free Tier / Paid]</option>
-                    <option value="fal">Fal.ai (Flux Pro 1.1 Ultra 4K) [Paid API]</option>
-                    <option value="openai">OpenAI (gpt-image-1 / dall-e-3) [Paid API]</option>
+                    <option value="browser">Pollinations [Free]</option>
+                    <option value="gemini">Nano Banana 3 [Free Tier]</option>
+                    <option value="openrouter">OpenRouter Image [Tier]</option>
+                    <option value="fal">Fal Flux Ultra [Paid]</option>
+                    <option value="openai">OpenAI Image [Paid]</option>
                   </select>
                 </label>
 
@@ -780,11 +786,11 @@ export function AccountVaultModal({
                     }}
                     className="h-9 rounded-lg border border-[#2b303c] bg-[#0c0e13] px-3 text-xs text-[#f1f3f5]"
                   >
-                    <option value="none">None (60fps Motion-Comic Engine) [Free Default]</option>
-                    <option value="fal">Fal.ai Kling v2 Master (.mp4) [Paid API]</option>
-                    <option value="gemini-veo">Google Veo 2 (Gemini Key) [Paid API]</option>
-                    <option value="runway">Runway Gen-4 Turbo (.mp4) [Paid API]</option>
-                    <option value="luma">Luma Dream Machine Ray-2 (.mp4) [Paid API]</option>
+                    <option value="none">60fps Motion Comic [Free]</option>
+                    <option value="fal">Fal Kling v2 [Paid]</option>
+                    <option value="gemini-veo">Google Veo 2 [Paid]</option>
+                    <option value="runway">Runway Gen-4 [Paid]</option>
+                    <option value="luma">Luma Ray-2 [Paid]</option>
                   </select>
                 </label>
               </div>

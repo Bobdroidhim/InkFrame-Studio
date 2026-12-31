@@ -122,6 +122,18 @@ export function StudioStage({
     return undefined;
   }, []);
 
+  useEffect(() => {
+    if (!voiceMenuOpen) return undefined;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setVoiceMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [voiceMenuOpen]);
+
   // Cached decoded images & video clips for zero-flicker 60fps rendering
   const imgCacheRef = useRef<Map<string, HTMLImageElement | null>>(new Map());
   const videoCacheRef = useRef<Map<string, HTMLVideoElement | null>>(new Map());
@@ -187,18 +199,23 @@ export function StudioStage({
     return loaded;
   };
 
-  // Preload active scene images/videos whenever active scene changes
+  // Preload active, previous, and next scene images/videos for zero-flash switching
   const [imgVersion, setImgVersion] = useState(0);
   useEffect(() => {
     let alive = true;
-    const active = scenes.find((s) => s.id === activeSceneId) ?? scenes[0];
-    if (!active) return;
-    void Promise.all([
-      getCachedImg(active.backgroundUrl),
-      getCachedImg(active.spriteUrl),
-      getCachedImg(active.spriteOpenUrl || active.spriteUrl),
-      getCachedVideo(active.videoUrl),
-    ]).then(() => {
+    const activeIdx = Math.max(0, scenes.findIndex((s) => s.id === activeSceneId));
+    const toPreload = [scenes[activeIdx], scenes[activeIdx - 1], scenes[activeIdx + 1]].filter(
+      (s): s is TimelineScene => Boolean(s)
+    );
+    if (toPreload.length === 0) return;
+    const tasks: Array<Promise<unknown>> = [];
+    for (const s of toPreload) {
+      tasks.push(getCachedImg(s.backgroundUrl));
+      tasks.push(getCachedImg(s.spriteUrl));
+      tasks.push(getCachedImg(s.spriteOpenUrl || s.spriteUrl));
+      tasks.push(getCachedVideo(s.videoUrl));
+    }
+    void Promise.all(tasks).then(() => {
       if (alive) setImgVersion((v) => v + 1);
     });
     return () => {

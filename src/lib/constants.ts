@@ -657,14 +657,14 @@ export function computeCharacterMotionState(
       const startX = -48;
       x = startX + (baseX - startX) * easeOut;
       isMoving = p < 0.85;
-      isFlipped = false;
+      isFlipped = flip;
       break;
     }
     case 'enter-right': {
       const startX = 48;
       x = startX + (baseX - startX) * easeOut;
       isMoving = p < 0.85;
-      isFlipped = true;
+      isFlipped = !flip;
       break;
     }
     case 'walk-left-right': {
@@ -672,7 +672,7 @@ export function computeCharacterMotionState(
       const endX = 38;
       x = startX + (endX - startX) * p;
       isMoving = true;
-      isFlipped = false;
+      isFlipped = flip;
       break;
     }
     case 'walk-right-left': {
@@ -680,7 +680,7 @@ export function computeCharacterMotionState(
       const endX = -38;
       x = startX + (endX - startX) * p;
       isMoving = true;
-      isFlipped = true;
+      isFlipped = !flip;
       break;
     }
     case 'close-up-step-in': {
@@ -700,21 +700,21 @@ export function computeCharacterMotionState(
       scale = baseScale * 1.05;
       tiltRad = 0.06;
       isMoving = true;
-      isFlipped = false;
+      isFlipped = flip;
       break;
     }
     case 'exit-left': {
       const endX = -52;
       x = baseX + (endX - baseX) * easeOut;
       isMoving = p > 0.2;
-      isFlipped = true;
+      isFlipped = !flip;
       break;
     }
     case 'exit-right': {
       const endX = 52;
       x = baseX + (endX - baseX) * easeOut;
       isMoving = p > 0.2;
-      isFlipped = false;
+      isFlipped = flip;
       break;
     }
     case 'stand-idle':

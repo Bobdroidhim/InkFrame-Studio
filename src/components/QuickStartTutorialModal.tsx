@@ -431,14 +431,14 @@ function AnimatedStepPreview({
       <div className="flex h-[230px] w-full flex-col justify-between gap-3 overflow-hidden rounded-xl border border-[#282d3a] bg-[#0b0d12] p-4">
         {/* Mini 16:9 Stage */}
         <div className="relative h-[132px] w-full overflow-hidden rounded-lg border border-[#2e3442] bg-[#172038]">
-          <div className="tut-stage-zoom relative flex h-full w-full items-end justify-center pb-7">
+          <div className="tut-stage-zoom relative flex h-full w-full items-end justify-center pb-8">
             {/* Simple flat moon & skyline */}
             <svg viewBox="0 0 400 140" className="absolute inset-0 h-full w-full">
               <circle cx="330" cy="34" r="14" fill="#e2e8f0" />
               <path d="M0 100 L40 100 L40 72 L85 72 L85 100 L140 100 L140 60 L195 60 L195 100 L280 100 L280 78 L340 78 L340 100 L400 100 L400 140 L0 140 Z" fill="#101524" stroke="#080a10" strokeWidth="3" />
             </svg>
             {/* Talking character silhouette */}
-            <svg viewBox="0 0 120 120" className="relative z-10 h-[84px] w-[84px]">
+            <svg viewBox="0 0 120 120" className="relative z-10 h-[74px] w-[74px]">
               <path d="M22 124 L28 84 Q60 72 92 84 L98 124 Z" fill="#364152" stroke="#0b0c10" strokeWidth="4" />
               <circle cx="60" cy="48" r="24" fill="#f2cbb0" stroke="#0b0c10" strokeWidth="4" />
               <path d="M36 44 Q42 18 60 18 Q78 18 84 44 L72 34 L60 42 L48 34 Z" fill="#1f2430" stroke="#0b0c10" strokeWidth="3.5" />

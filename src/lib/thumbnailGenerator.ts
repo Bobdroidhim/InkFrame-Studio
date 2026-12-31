@@ -27,16 +27,25 @@ export function pickBestThumbnailScene(scenes: TimelineScene[]): TimelineScene |
 export function buildAutoThumbnailHook(title: string): string {
   const cleaned = title
     .replace(/^what\s+if\s+(you\s+were|you\s+had|you\s+could|you|we|the)\s+/i, '')
+    .replace(/^(a|an|the)\s+/i, '')
     .replace(/[?!.,'"]/g, '')
     .trim();
+  const stopWords = /^(to|of|the|and|but|for|in|on|at|with|a|an|be|is|was|your|my|their|or|as|so)$/i;
+  const trimStopWords = (arr: string[]) => {
+    const copy = [...arr];
+    while (copy.length > 1 && stopWords.test(copy[copy.length - 1])) {
+      copy.pop();
+    }
+    return copy;
+  };
   const words = cleaned.split(/\s+/).filter(Boolean);
   if (words.length === 0) return 'THE AWAKENING';
-  if (words.length <= 4) return words.join(' ').toUpperCase();
+  if (words.length <= 3) return trimStopWords(words).join(' ').toUpperCase();
   const pivotIdx = words.findIndex((w) => /^(but|until|when|except)$/i.test(w));
   if (pivotIdx !== -1 && words.length - pivotIdx - 1 >= 2) {
-    return words.slice(pivotIdx + 1, pivotIdx + 5).join(' ').toUpperCase();
+    return trimStopWords(words.slice(pivotIdx + 1, pivotIdx + 5)).join(' ').toUpperCase();
   }
-  return words.slice(0, 4).join(' ').toUpperCase();
+  return trimStopWords(words.slice(0, 3)).join(' ').toUpperCase();
 }
 
 /**

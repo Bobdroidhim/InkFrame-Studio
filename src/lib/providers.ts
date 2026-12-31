@@ -1741,8 +1741,19 @@ export function buildLocalStoryBlueprint(
   const beatOffset = Math.abs(seed) % beats.length;
   const beatUsageCount = new Map<number, number>();
 
+  const truncateWordSafe = (str: string, maxLen: number): string => {
+    const clean = str.trim();
+    if (clean.length <= maxLen) return clean;
+    const cut = clean.slice(0, maxLen);
+    const lastSpace = cut.lastIndexOf(' ');
+    return (lastSpace > maxLen * 0.5 ? cut.slice(0, lastSpace) : cut).replace(/[,\s;:-]+$/, '');
+  };
+  const safeTitleQuote = `${cleanTitle.replace(/[?.!]+$/, '')}?`;
+
+  const pickedIndices = new Set<number>();
+
   for (let idx = 0; idx < targetScenes; idx++) {
-    // Spread cleanly across the 18 beats, keeping opening & finale anchored while varying middle beats by title/seed
+    // Spread cleanly across the 18 beats with ZERO duplicate beats when targetScenes <= beats.length
     let templateIdx: number;
     if (idx === 0) {
       templateIdx = 0;
@@ -1750,14 +1761,18 @@ export function buildLocalStoryBlueprint(
       templateIdx = beats.length - 1;
     } else if (targetScenes <= beats.length) {
       const middleRatio = idx / Math.max(1, targetScenes - 1);
-      const rawIdx = Math.round(middleRatio * (beats.length - 1));
-      templateIdx =
-        idx % 4 === 2 && beats.length > 6
-          ? 1 + ((rawIdx + (beatOffset % 3)) % (beats.length - 2))
-          : rawIdx;
+      let candidate = Math.min(beats.length - 2, Math.max(1, Math.round(middleRatio * (beats.length - 1))));
+      while (pickedIndices.has(candidate) && candidate < beats.length - 2) {
+        candidate += 1;
+      }
+      while (pickedIndices.has(candidate) && candidate > 1) {
+        candidate -= 1;
+      }
+      templateIdx = candidate;
     } else {
       templateIdx = (Math.floor((idx / targetScenes) * beats.length) + (beatOffset % 2)) % beats.length;
     }
+    pickedIndices.add(templateIdx);
 
     const beat = beats[templateIdx];
     const actIdx = Math.min(actLabels.length - 1, Math.floor((idx / targetScenes) * actLabels.length));
@@ -1781,14 +1796,15 @@ export function buildLocalStoryBlueprint(
 
     // Dynamically personalize narration around the chosen Video Title & Hero Name
     let customNarration = beat.text;
+    const shortHook = truncateWordSafe(hookCore, 72);
     if (idx === 0) {
       customNarration = `Imagine this: ${hookCore}. Everybody calls you ${name}, and until today you swore your life was as ordinary as everyone else's.`;
     } else if (idx === 2) {
-      customNarration = `Then the reality breaks: "${cleanTitle}" Your pulse spikes, and in one blinding second, you realize there is no turning back.`;
+      customNarration = `${beat.text} One question hangs in the air: "${safeTitleQuote}" Your pulse spikes, and in that moment there is no turning back.`;
     } else if (idx === Math.floor(targetScenes * 0.55)) {
-      customNarration = `${beat.text} Still ringing in ${name}'s mind is "${hookCore.slice(0, 90)}"—and nobody can stop what comes next.`;
-    } else if (targetScenes > beats.length && idx % 4 === 1 && hookCore) {
-      customNarration = `${beat.text} Every second pushes ${name} deeper into "${hookCore.slice(0, 90)}".`;
+      customNarration = `${beat.text} Still ringing in ${name}'s mind is "${shortHook}"—and nobody can stop what comes next.`;
+    } else if (targetScenes > beats.length && idx % 4 === 1 && shortHook) {
+      customNarration = `${beat.text} Every second pushes ${name} deeper into "${shortHook}".`;
     }
 
     scenes.push({

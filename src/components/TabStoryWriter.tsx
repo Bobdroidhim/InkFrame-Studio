@@ -686,10 +686,20 @@ export function TabStoryWriter({
                     <Scissors className="h-3.5 w-3.5" />
                     <span className="hidden sm:inline">Split</span>
                   </button>
+                  <button
+                    type="button"
+                    disabled={story.scenes.length <= 1}
+                    onClick={() => removeScene(scene.id)}
+                    aria-label={`Remove scene ${scene.chapterNumber}`}
+                    title={`Remove Scene ${scene.chapterNumber}`}
+                    className="studio-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[#252a36] bg-[#161922] text-[#94a3b8] hover:border-rose-500/40 hover:text-rose-300 disabled:opacity-30"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5 sm:flex-nowrap">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <select
                   value={scene.expression}
                   title={`Expression: ${EXPRESSION_PRESETS.find((e) => e.id === scene.expression)?.label ?? scene.expression}`}
@@ -804,17 +814,6 @@ export function TabStoryWriter({
                 >
                   <Play className="h-3 w-3 fill-current" />
                   Timeline
-                </button>
-
-                <button
-                  type="button"
-                  disabled={story.scenes.length <= 1}
-                  onClick={() => removeScene(scene.id)}
-                  aria-label={`Remove scene ${scene.chapterNumber}`}
-                  title={`Remove Scene ${scene.chapterNumber}`}
-                  className="studio-btn ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[#262b36] bg-[#161922] text-[#767f91] hover:border-red-500/40 hover:text-red-300 disabled:opacity-30"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
                 </button>
               </div>
             </div>

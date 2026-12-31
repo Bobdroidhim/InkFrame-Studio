@@ -6,9 +6,11 @@ import {
   FolderOpen,
   Image as ImageIcon,
   MessageSquareText,
+  Redo2,
   Save,
   Settings,
   SlidersHorizontal,
+  Undo2,
   UserSquare2,
   Wand2,
 } from 'lucide-react';
@@ -237,6 +239,10 @@ export default function App() {
     const d = new Date(story.updatedAt || Date.now());
     return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   });
+  const [historyMeta, setHistoryMeta] = useState<{ canUndo: boolean; canRedo: boolean }>({
+    canUndo: false,
+    canRedo: false,
+  });
 
   const activeProfile = useMemo(
     () => profiles.find((p) => p.id === activeProfileId) ?? profiles[0] ?? FALLBACK_PROFILE,
@@ -409,7 +415,15 @@ export default function App() {
       geminiTextModel: gemini?.textModel || prev.geminiTextModel,
       geminiImageModel: gemini?.imageModel || prev.geminiImageModel,
       openrouterKey: openrouter?.key ?? '',
-      openrouterTextModel: openrouter?.textModel || prev.openrouterTextModel,
+      openrouterTextModel:
+        !openrouter?.textModel ||
+        openrouter.textModel.includes('llama-3.3') ||
+        openrouter.textModel.includes('deepseek-r1')
+          ? prev.openrouterTextModel.includes('llama-3.3') ||
+            prev.openrouterTextModel.includes('deepseek-r1')
+            ? 'z-ai/glm-5.3:free'
+            : prev.openrouterTextModel
+          : openrouter.textModel,
       openrouterImageModel: openrouter?.imageModel || prev.openrouterImageModel,
       openaiKey: openai?.key ?? '',
       openaiTextModel: openai?.textModel || prev.openaiTextModel,
@@ -1185,44 +1199,65 @@ export default function App() {
     if (skipHistoryRef.current) {
       skipHistoryRef.current = false;
       lastCommittedStoryRef.current = story;
+      setHistoryMeta({
+        canUndo: historyPastRef.current.length > 0,
+        canRedo: historyFutureRef.current.length > 0,
+      });
       return;
     }
     historyPastRef.current = [...historyPastRef.current.slice(-29), prev];
     historyFutureRef.current = [];
     lastCommittedStoryRef.current = story;
+    setHistoryMeta({
+      canUndo: historyPastRef.current.length > 0,
+      canRedo: false,
+    });
   }, [story]);
+
+  const handleUndo = useCallback(() => {
+    const prev = historyPastRef.current.pop();
+    if (!prev) return;
+    historyFutureRef.current.push(lastCommittedStoryRef.current);
+    skipHistoryRef.current = true;
+    setStory(prev);
+    pushToast({ title: 'Undid last change', variant: 'info' });
+  }, [pushToast]);
+
+  const handleRedo = useCallback(() => {
+    const next = historyFutureRef.current.pop();
+    if (!next) return;
+    historyPastRef.current.push(lastCommittedStoryRef.current);
+    skipHistoryRef.current = true;
+    setStory(next);
+    pushToast({ title: 'Redid last change', variant: 'info' });
+  }, [pushToast]);
 
   // Global keyboard shortcuts (Ctrl+Z / Ctrl+Shift+Z Undo/Redo, plus Timeline Space & ArrowLeft/Right)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      const isEditable = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+      const targetEl = e.target as HTMLElement | null;
+      const tag = targetEl?.tagName;
+      const isEditable =
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        Boolean(targetEl?.isContentEditable);
 
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !isEditable) {
         if (e.shiftKey) {
-          const next = historyFutureRef.current.pop();
-          if (next) {
+          if (historyFutureRef.current.length > 0) {
             e.preventDefault();
-            historyPastRef.current.push(lastCommittedStoryRef.current);
-            skipHistoryRef.current = true;
-            setStory(next);
-            pushToast({ title: 'Redid last change', variant: 'info' });
+            handleRedo();
           }
-        } else {
-          const prev = historyPastRef.current.pop();
-          if (prev) {
-            e.preventDefault();
-            historyFutureRef.current.push(lastCommittedStoryRef.current);
-            skipHistoryRef.current = true;
-            setStory(prev);
-            pushToast({ title: 'Undid last change', variant: 'info' });
-          }
+        } else if (historyPastRef.current.length > 0) {
+          e.preventDefault();
+          handleUndo();
         }
         return;
       }
 
       if (mode !== 'timeline' || isEditable) return;
-      if (e.code === 'Space') {
+      if (e.code === 'Space' || e.key === ' ') {
         e.preventDefault();
         setIsPlaying((prev) => !prev);
       } else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
@@ -1242,9 +1277,9 @@ export default function App() {
         setCurrentTimeSec(start);
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [mode, story.scenes, activeSceneId, pushToast]);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [mode, story.scenes, activeSceneId, handleUndo, handleRedo]);
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-[#0b0d11] text-[#f1f5f9]">
@@ -1306,6 +1341,29 @@ export default function App() {
             <SlidersHorizontal className="h-3.5 w-3.5" />
             Inspector
           </button>
+
+          <div className="hidden items-center gap-1 sm:flex">
+            <button
+              type="button"
+              disabled={!historyMeta.canUndo}
+              onClick={handleUndo}
+              title="Undo (Ctrl+Z)"
+              aria-label="Undo last change"
+              className="studio-btn flex h-8 w-8 items-center justify-center rounded-lg border border-[#252a36] bg-[#181c25] text-[#cbd5e1] hover:border-[#3a4254] hover:text-white disabled:opacity-35"
+            >
+              <Undo2 className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={!historyMeta.canRedo}
+              onClick={handleRedo}
+              title="Redo (Ctrl+Shift+Z)"
+              aria-label="Redo last change"
+              className="studio-btn flex h-8 w-8 items-center justify-center rounded-lg border border-[#252a36] bg-[#181c25] text-[#cbd5e1] hover:border-[#3a4254] hover:text-white disabled:opacity-35"
+            >
+              <Redo2 className="h-3.5 w-3.5" />
+            </button>
+          </div>
 
           <span className="hidden font-mono text-[10px] text-[#94a3b8] tabular-nums xl:inline">
             Saved {autosaveTimeLabel}

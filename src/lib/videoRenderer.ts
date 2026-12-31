@@ -200,9 +200,13 @@ function drawCoverImage(
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.translate(W / 2 + tx, H / 2 + ty);
-  ctx.scale(flipHorizontal ? -scale : scale, scale);
-  // 1.12 overscan prevents dark edges from appearing during camera pans/shakes
-  const ratio = Math.max(W / mediaW, H / mediaH) * 1.12;
+  const safeScale = Math.max(1.0, scale);
+  ctx.scale(flipHorizontal ? -safeScale : safeScale, safeScale);
+  // Guarantee background always covers the full frame even during pull-out, pans, and impact shakes
+  const baseRatio = Math.max(W / mediaW, H / mediaH) * 1.18;
+  const minRatioX = (W + Math.abs(tx) * 2 + 24) / (mediaW * safeScale);
+  const minRatioY = (H + Math.abs(ty) * 2 + 24) / (mediaH * safeScale);
+  const ratio = Math.max(baseRatio, minRatioX, minRatioY);
   const drawW = mediaW * ratio;
   const drawH = mediaH * ratio;
   ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
