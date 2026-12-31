@@ -3,19 +3,24 @@ import {
   Check,
   Copy,
   Loader2,
+  Mic,
   Play,
   Plus,
+  RefreshCw,
   Sparkles,
+  Square,
   Trash2,
   Upload,
   Volume2,
 } from 'lucide-react';
 import {
   BACKGROUND_PRESETS,
+  DURATION_PRESETS,
   EXPRESSION_PRESETS,
   NARRATOR_PRESETS,
   STORY_IDEA_SEEDS,
   estimateSceneDuration,
+  formatDurationLabel,
   resolveBackgroundUrl,
 } from '../lib/constants';
 import {
@@ -26,12 +31,15 @@ import {
   TimelineScene,
 } from '../types/studio';
 import {
-  buildLocalStoryBlueprint,
-  extractScenesFromAIResponse,
+  generateCompleteAnimationScript,
   generateOpenAITTS,
-  generateTextWithProvider,
 } from '../lib/providers';
-import { exportAvatarDataUrl } from '../lib/avatarRenderer';
+import {
+  buildAnimeScenePrompt,
+  buildCharacterAnchor,
+  buildPollinationsUrl,
+  computeStorySeed,
+} from '../lib/animeImageEngine';
 
 interface TabStoryWriterProps {
   settings: ApiSettings;
@@ -52,9 +60,13 @@ export function TabStoryWriter({
 }: TabStoryWriterProps) {
   const [generating, setGenerating] = useState(false);
   const [ttsSceneId, setTtsSceneId] = useState<string | null>(null);
+  const [recordingSceneId, setRecordingSceneId] = useState<string | null>(null);
+  const [regenNonceMap, setRegenNonceMap] = useState<Record<string, number>>({});
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const fileRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const recordStreamRef = useRef<MediaStream | null>(null);
 
   const isAiTextActive = !settings.freeBrowserMode && settings.activeTextProvider !== 'browser';
   const totalWords = story.scenes.reduce(
@@ -67,33 +79,29 @@ export function TabStoryWriter({
     setGenerating(true);
     setErrorMsg(null);
     try {
-      if (!isAiTextActive) {
-        const scenes = buildLocalStoryBlueprint(
-          story.title,
-          story.protagonistName,
-          story.lengthMinutes,
-          avatarConfig
-        );
-        onStoryChange({ ...story, scenes, updatedAt: Date.now() });
-        return;
-      }
-
-      const chapterCount =
-        story.lengthMinutes === 1 ? 4 : story.lengthMinutes === 5 ? 6 : story.lengthMinutes === 10 ? 7 : 9;
-      const validBgIds = BACKGROUND_PRESETS.map((b) => b.id).join(', ');
-      const validExprs = EXPRESSION_PRESETS.map((e) => e.id).join(', ');
-
-      const systemPrompt = `You are a YouTube 2D storytime animator writing gripping second-person ("You...") "What If..." scripts. Return ONLY a valid JSON array of scenes. Each item: {"chapterNumber":1,"chapterTitle":"...","narration":"2nd-person spoken paragraph","expression": one of [${validExprs}],"backgroundPreset": one of [${validBgIds}],"cameraMotion": one of ["static","zoom-in","shake","pan-left","pan-right"],"cameraNote":"Short staging note"}`;
-
-      const raw = await generateTextWithProvider(
+      const anchor =
+        story.characterAnchor?.trim() ||
+        buildCharacterAnchor(avatarConfig, story.protagonistName);
+      const seed =
+        story.consistentSeed ??
+        computeStorySeed(`${story.title}-${story.protagonistName}`);
+      const res = await generateCompleteAnimationScript({
+        rawPrompt: story.completeAiPrompt || story.title,
+        title: story.title,
+        protagonist: story.protagonistName,
+        lengthMinutes: story.lengthMinutes,
+        avatarConfig,
+        characterAnchor: anchor,
+        consistentSeed: seed,
         settings,
-        systemPrompt,
-        `Write a ${story.lengthMinutes}-minute story for "${story.title}". Protagonist: "${
-          story.protagonistName || 'Kai'
-        }". Create exactly ${chapterCount} scenes.`
-      );
-      const parsed = extractScenesFromAIResponse(raw, avatarConfig);
-      onStoryChange({ ...story, scenes: parsed, updatedAt: Date.now() });
+      });
+      onStoryChange({
+        ...story,
+        characterAnchor: anchor,
+        consistentSeed: seed,
+        scenes: res.scenes,
+        updatedAt: Date.now(),
+      });
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Story generation failed.');
     } finally {
@@ -110,17 +118,35 @@ export function TabStoryWriter({
   };
 
   const handleSwapExpression = (sceneId: string, expr: ExpressionId) => {
-    const closed = exportAvatarDataUrl(
-      { ...avatarConfig, expression: expr, backgroundMode: 'transparent' },
-      768,
-      { mouthOpen: false }
-    );
-    const open = exportAvatarDataUrl(
-      { ...avatarConfig, expression: expr, backgroundMode: 'transparent' },
-      768,
-      { mouthOpen: true }
-    );
-    updateScene(sceneId, { expression: expr, spriteUrl: closed, spriteOpenUrl: open });
+    const target = story.scenes.find((s) => s.id === sceneId);
+    const anchor =
+      story.characterAnchor?.trim() ||
+      buildCharacterAnchor(avatarConfig, story.protagonistName);
+    const seed =
+      story.consistentSeed ??
+      computeStorySeed(`${story.title}-${story.protagonistName}`);
+    const isGod = expr === 'god-mode';
+    const fullPrompt = buildAnimeScenePrompt({
+      characterAnchor: anchor,
+      visualPrompt: target?.visualPrompt,
+      expression: expr,
+      backgroundPreset: target?.backgroundPreset || 'night-rooftop',
+      mood: isGod ? 'power' : target?.mood,
+      powerAura: isGod,
+    });
+    const imgUrl = buildPollinationsUrl(fullPrompt, seed + (target?.chapterNumber ?? 1) * 17, {
+      width: 1280,
+      height: 720,
+    });
+    updateScene(sceneId, {
+      expression: expr,
+      backgroundUrl: imgUrl,
+      spriteUrl: imgUrl,
+      spriteOpenUrl: imgUrl,
+      powerAura: isGod,
+      mood: isGod ? 'power' : target?.mood,
+      useVectorArt: false,
+    });
   };
 
   const handleSceneTts = async (scene: TimelineScene) => {
@@ -178,19 +204,98 @@ export function TabStoryWriter({
     };
   };
 
+  const handleToggleMicRecord = async (sceneId: string) => {
+    if (recordingSceneId === sceneId && recorderRef.current) {
+      recorderRef.current.stop();
+      return;
+    }
+    if (recorderRef.current && recorderRef.current.state === 'recording') {
+      recorderRef.current.stop();
+    }
+    setErrorMsg(null);
+    try {
+      if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+        throw new Error('Microphone recording is not supported in this browser.');
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      recordStreamRef.current = stream;
+      const chunks: Blob[] = [];
+      const rec = new MediaRecorder(stream);
+      recorderRef.current = rec;
+      const startTs = performance.now();
+      setRecordingSceneId(sceneId);
+
+      rec.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+      };
+      rec.onstop = () => {
+        const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
+        const url = URL.createObjectURL(blob);
+        const recDuration = Math.max(2, Math.round(((performance.now() - startTs) / 1000) * 10) / 10);
+        updateScene(sceneId, { audioUrl: url, durationSec: recDuration });
+        stream.getTracks().forEach((t) => t.stop());
+        recordStreamRef.current = null;
+        recorderRef.current = null;
+        setRecordingSceneId(null);
+      };
+      rec.start();
+    } catch (err) {
+      setRecordingSceneId(null);
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'Allow microphone permission to record live voiceover.'
+      );
+    }
+  };
+
+  const handleRegenSceneArt = (scene: TimelineScene) => {
+    const nextNonce = (regenNonceMap[scene.id] ?? 0) + 1;
+    setRegenNonceMap((prev) => ({ ...prev, [scene.id]: nextNonce }));
+    const anchor =
+      story.characterAnchor?.trim() ||
+      buildCharacterAnchor(avatarConfig, story.protagonistName);
+    const seed =
+      (story.consistentSeed ?? computeStorySeed(`${story.title}-${story.protagonistName}`)) +
+      scene.chapterNumber * 17 +
+      nextNonce * 37;
+    const isGod = scene.expression === 'god-mode' || Boolean(scene.powerAura);
+    const fullPrompt = buildAnimeScenePrompt({
+      characterAnchor: anchor,
+      visualPrompt: scene.visualPrompt,
+      expression: scene.expression,
+      backgroundPreset: scene.backgroundPreset || 'night-rooftop',
+      mood: scene.mood,
+      powerAura: isGod,
+    });
+    const imgUrl = buildPollinationsUrl(fullPrompt, seed, { width: 1280, height: 720 });
+    updateScene(scene.id, {
+      backgroundUrl: imgUrl,
+      spriteUrl: imgUrl,
+      spriteOpenUrl: imgUrl,
+      useVectorArt: false,
+    });
+  };
+
   const addScene = () => {
     const nextNum = story.scenes.length + 1;
-    const closed = exportAvatarDataUrl(
-      { ...avatarConfig, expression: 'talking', backgroundMode: 'transparent' },
-      768,
-      { mouthOpen: false }
-    );
-    const open = exportAvatarDataUrl(
-      { ...avatarConfig, expression: 'talking', backgroundMode: 'transparent' },
-      768,
-      { mouthOpen: true }
-    );
+    const anchor =
+      story.characterAnchor?.trim() ||
+      buildCharacterAnchor(avatarConfig, story.protagonistName);
+    const seed =
+      story.consistentSeed ??
+      computeStorySeed(`${story.title}-${story.protagonistName}`);
     const narration = 'You pause at the edge of the hallway as every sound fades away...';
+    const fullPrompt = buildAnimeScenePrompt({
+      characterAnchor: anchor,
+      expression: 'talking',
+      backgroundPreset: 'night-rooftop',
+      mood: 'dramatic',
+    });
+    const imgUrl = buildPollinationsUrl(fullPrompt, seed + nextNum * 17, {
+      width: 1280,
+      height: 720,
+    });
     const newScene: TimelineScene = {
       id: `scene-${Date.now()}`,
       chapterNumber: nextNum,
@@ -198,16 +303,19 @@ export function TabStoryWriter({
       narration,
       expression: 'talking',
       backgroundPreset: 'night-rooftop',
-      backgroundUrl: resolveBackgroundUrl('night-rooftop'),
-      spriteUrl: closed,
-      spriteOpenUrl: open,
-      durationSec: estimateSceneDuration(narration),
+      backgroundUrl: imgUrl || resolveBackgroundUrl('night-rooftop'),
+      spriteUrl: imgUrl,
+      spriteOpenUrl: imgUrl,
+      durationSec: Math.max(4.5, estimateSceneDuration(narration)),
       cameraMotion: 'zoom-in',
       characterX: 0,
-      characterScale: 0.92,
+      characterScale: 1,
       flipHorizontal: false,
-      lipSync: true,
-      cameraNote: 'Medium hold',
+      lipSync: false,
+      cameraNote: 'Slow Push-In',
+      mood: 'dramatic',
+      transitionType: 'crossfade',
+      useVectorArt: false,
     };
     onStoryChange({
       ...story,
@@ -257,7 +365,7 @@ export function TabStoryWriter({
 
         <div className="flex flex-wrap items-center gap-3">
           <span className="font-mono text-xs text-[#9098a9] tabular-nums">
-            {story.scenes.length} scenes · {totalWords} words · {totalSec}s
+            {story.scenes.length} scenes · {totalWords} words · {formatDurationLabel(totalSec)}
           </span>
           <button
             type="button"
@@ -273,7 +381,7 @@ export function TabStoryWriter({
       {/* Prompt Bar */}
       <div className="space-y-4 rounded-xl border border-[#242833] bg-[#12141a] p-5">
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-          <label className="flex flex-col gap-1.5 lg:col-span-6">
+          <label className="flex flex-col gap-1.5 lg:col-span-5">
             <span className="text-xs font-medium text-[#c5cbd6]">Video Title</span>
             <input
               type="text"
@@ -293,23 +401,40 @@ export function TabStoryWriter({
               className="h-10 rounded-lg border border-[#2c313d] bg-[#0b0d11] px-3 text-sm text-[#f1f3f5]"
             />
           </label>
-          <div className="flex flex-col gap-1.5 lg:col-span-4">
-            <span className="text-xs font-medium text-[#c5cbd6]">Target Length</span>
-            <div className="grid h-10 grid-cols-4 gap-1 rounded-lg bg-[#0b0d11] p-1">
-              {([1, 5, 10, 20] as const).map((len) => (
+          <div className="flex flex-col gap-1.5 lg:col-span-5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-[#c5cbd6]">Target Length</span>
+              <input
+                type="number"
+                min={1}
+                max={180}
+                value={story.lengthMinutes}
+                onChange={(e) =>
+                  onStoryChange({
+                    ...story,
+                    lengthMinutes: Math.max(1, Math.min(180, Number(e.target.value) || 1)),
+                    updatedAt: Date.now(),
+                  })
+                }
+                aria-label="Target length minutes"
+                className="h-6 w-14 rounded border border-[#2c313d] bg-[#0b0d11] px-1.5 font-mono text-[11px] text-[#fcd34d] tabular-nums"
+              />
+            </div>
+            <div className="grid h-10 grid-cols-7 gap-1 rounded-lg bg-[#0b0d11] p-1">
+              {DURATION_PRESETS.map((preset) => (
                 <button
-                  key={len}
+                  key={preset.minutes}
                   type="button"
                   onClick={() =>
-                    onStoryChange({ ...story, lengthMinutes: len, updatedAt: Date.now() })
+                    onStoryChange({ ...story, lengthMinutes: preset.minutes, updatedAt: Date.now() })
                   }
-                  className={`rounded-md text-xs font-medium tabular-nums ${
-                    story.lengthMinutes === len
+                  className={`rounded-md text-[11px] font-medium tabular-nums ${
+                    story.lengthMinutes === preset.minutes
                       ? 'bg-[#252a36] text-[#fcd34d]'
                       : 'text-[#8891a2] hover:text-white'
                   }`}
                 >
-                  {len}m
+                  {preset.label}
                 </button>
               ))}
             </div>
@@ -403,9 +528,37 @@ export function TabStoryWriter({
 
                 <button
                   type="button"
+                  onClick={() => handleRegenSceneArt(scene)}
+                  title="Roll a fresh anime composition for this scene"
+                  className="studio-btn flex h-8 items-center gap-1 rounded-md border border-[#2a2f3c] bg-[#181c25] px-2.5 text-xs font-medium text-[#c5cbd6] hover:border-[#f59e0b] hover:text-white"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  New Art
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void handleToggleMicRecord(scene.id)}
+                  title={recordingSceneId === scene.id ? 'Stop microphone recording' : 'Record live mic voiceover'}
+                  className={`studio-btn flex h-8 items-center gap-1 rounded-md border px-2.5 text-xs font-medium ${
+                    recordingSceneId === scene.id
+                      ? 'border-red-500/70 bg-red-500/20 text-red-200'
+                      : 'border-[#2a2f3c] bg-[#181c25] text-[#c5cbd6] hover:border-[#f59e0b]'
+                  }`}
+                >
+                  {recordingSceneId === scene.id ? (
+                    <Square className="h-3 w-3 fill-current" />
+                  ) : (
+                    <Mic className="h-3.5 w-3.5 text-[#f59e0b]" />
+                  )}
+                  {recordingSceneId === scene.id ? 'Stop Rec' : 'Record'}
+                </button>
+
+                <button
+                  type="button"
                   disabled={ttsSceneId === scene.id}
                   onClick={() => void handleSceneTts(scene)}
-                  className="flex h-8 items-center gap-1 rounded-md border border-[#2a2f3c] bg-[#181c25] px-2.5 text-xs font-medium text-[#e2e6ed] hover:border-[#f59e0b]"
+                  className="studio-btn flex h-8 items-center gap-1 rounded-md border border-[#2a2f3c] bg-[#181c25] px-2.5 text-xs font-medium text-[#e2e6ed] hover:border-[#f59e0b]"
                 >
                   {ttsSceneId === scene.id ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -419,7 +572,7 @@ export function TabStoryWriter({
                   type="button"
                   onClick={() => fileRefs.current[scene.id]?.click()}
                   title="Upload custom voiceover MP3 or WAV"
-                  className="flex h-8 items-center gap-1 rounded-md border border-[#2a2f3c] bg-[#181c25] px-2.5 text-xs font-medium text-[#c5cbd6] hover:border-[#495164]"
+                  className="studio-btn flex h-8 items-center gap-1 rounded-md border border-[#2a2f3c] bg-[#181c25] px-2.5 text-xs font-medium text-[#c5cbd6] hover:border-[#495164]"
                 >
                   <Upload className="h-3.5 w-3.5" />
                   MP3
@@ -437,7 +590,7 @@ export function TabStoryWriter({
                 <button
                   type="button"
                   onClick={() => onPreviewScene(scene)}
-                  className="flex h-8 items-center gap-1 rounded-md bg-[#f59e0b] px-2.5 text-xs font-semibold text-[#0c0d10] hover:bg-[#fbbf24]"
+                  className="studio-btn flex h-8 items-center gap-1 rounded-md bg-[#f59e0b] px-2.5 text-xs font-semibold text-[#0c0d10] hover:bg-[#fbbf24]"
                 >
                   <Play className="h-3 w-3 fill-current" />
                   Timeline
@@ -447,7 +600,7 @@ export function TabStoryWriter({
                   type="button"
                   disabled={story.scenes.length <= 1}
                   onClick={() => removeScene(scene.id)}
-                  className="flex h-8 w-8 items-center justify-center rounded-md text-[#767f91] hover:bg-[#1d212b] hover:text-red-300 disabled:opacity-30"
+                  className="studio-btn flex h-8 w-8 items-center justify-center rounded-md text-[#767f91] hover:bg-[#1d212b] hover:text-red-300 disabled:opacity-30"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>

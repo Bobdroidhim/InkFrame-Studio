@@ -2,8 +2,11 @@ import { useMemo, useState } from 'react';
 import {
   Download,
   FlipHorizontal2,
+  Loader2,
+  RefreshCw,
   SlidersHorizontal,
   Trash2,
+  Video,
   X,
 } from 'lucide-react';
 import {
@@ -15,9 +18,12 @@ import {
 import {
   CameraMotionId,
   ExpressionId,
+  SceneMoodId,
+  SceneTransitionId,
   StudioAsset,
   SubtitleStyleId,
   TimelineScene,
+  VideoProvider,
 } from '../types/studio';
 
 interface RightInspectorDrawerProps {
@@ -26,7 +32,12 @@ interface RightInspectorDrawerProps {
   onSubtitleStyleChange: (style: SubtitleStyleId) => void;
   onUpdateScene: (sceneId: string, patch: Partial<TimelineScene>) => void;
   onSwapExpression: (sceneId: string, expression: ExpressionId) => void;
+  onRegenerateSceneArt?: (sceneId: string) => void;
   assets: StudioAsset[];
+  activeVideoProvider?: VideoProvider;
+  animatingSceneId?: string | null;
+  onAnimateSceneClip?: (sceneId: string) => void;
+  videoErrorMsg?: string | null;
   onApplyAsset: (asset: StudioAsset) => void;
   onDownloadAsset: (asset: StudioAsset) => void;
   onDeleteAsset: (id: string) => void;
@@ -39,7 +50,12 @@ export function RightInspectorDrawer({
   onSubtitleStyleChange,
   onUpdateScene,
   onSwapExpression,
+  onRegenerateSceneArt,
   assets,
+  activeVideoProvider = 'none',
+  animatingSceneId = null,
+  onAnimateSceneClip,
+  videoErrorMsg = null,
   onApplyAsset,
   onDownloadAsset,
   onDeleteAsset,
@@ -133,7 +149,7 @@ export function RightInspectorDrawer({
                   <input
                     type="range"
                     min={2}
-                    max={30}
+                    max={90}
                     step={0.5}
                     value={activeScene.durationSec}
                     onChange={(e) =>
@@ -196,9 +212,134 @@ export function RightInspectorDrawer({
                 </div>
               </div>
 
-              {/* Background Selector */}
-              <div className="space-y-2 border-t border-[#1e222b] pt-4">
-                <span className="text-xs font-semibold text-[#d4dae4]">Scene Background</span>
+              {/* Scene Transition & Mood */}
+              <div className="space-y-3 border-t border-[#1e222b] pt-4">
+                <div className="space-y-1.5">
+                  <span className="text-xs font-semibold text-[#d4dae4]">Cut Transition</span>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(
+                      [
+                        { id: 'crossfade', label: 'Crossfade' },
+                        { id: 'panel-wipe', label: 'Panel Wipe' },
+                        { id: 'zoom-through', label: 'Zoom Through' },
+                        { id: 'flash-white', label: 'Flash White' },
+                        { id: 'flash-red', label: 'Flash Red' },
+                        { id: 'cut', label: 'Hard Cut' },
+                      ] as Array<{ id: SceneTransitionId; label: string }>
+                    ).map((tr) => {
+                      const active = (activeScene.transitionType ?? 'crossfade') === tr.id;
+                      return (
+                        <button
+                          key={tr.id}
+                          type="button"
+                          onClick={() =>
+                            onUpdateScene(activeScene.id, { transitionType: tr.id })
+                          }
+                          className={`rounded-md border px-2 py-1.5 text-left text-[11px] font-medium transition-colors ${
+                            active
+                              ? 'border-[#f59e0b] bg-[#f59e0b]/15 text-[#fcd34d]'
+                              : 'border-[#252a36] bg-[#0d0f14] text-[#b0b7c4] hover:border-[#3e4556]'
+                          }`}
+                        >
+                          {tr.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <span className="text-xs font-semibold text-[#d4dae4]">Scene Atmosphere</span>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        { id: 'dramatic', label: 'Dramatic' },
+                        { id: 'calm', label: 'Calm' },
+                        { id: 'rain', label: 'Rain' },
+                        { id: 'storm', label: 'Storm' },
+                        { id: 'embers', label: 'Embers' },
+                        { id: 'power', label: 'Power' },
+                      ] as Array<{ id: SceneMoodId; label: string }>
+                    ).map((m) => {
+                      const active = (activeScene.mood ?? 'dramatic') === m.id;
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => onUpdateScene(activeScene.id, { mood: m.id })}
+                          className={`rounded-md border px-2 py-1 text-center text-[11px] font-medium transition-colors ${
+                            active
+                              ? 'border-[#f59e0b] bg-[#f59e0b]/15 text-[#fcd34d]'
+                              : 'border-[#252a36] bg-[#0d0f14] text-[#b0b7c4] hover:border-[#3e4556]'
+                          }`}
+                        >
+                          {m.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Background & Visual Prompt */}
+              <div className="space-y-2.5 border-t border-[#1e222b] pt-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#d4dae4]">Scene Visuals</span>
+                  <div className="flex items-center gap-1.5">
+                    {onRegenerateSceneArt && (
+                      <button
+                        type="button"
+                        onClick={() => onRegenerateSceneArt(activeScene.id)}
+                        className="studio-btn flex items-center gap-1 rounded-md border border-[#2c313d] bg-[#161922] px-2 py-1 text-[11px] font-medium text-[#fcd34d] hover:border-[#f59e0b]"
+                      >
+                        <RefreshCw className="h-3 w-3" />
+                        Re-roll
+                      </button>
+                    )}
+                    {onAnimateSceneClip && (
+                      <button
+                        type="button"
+                        disabled={animatingSceneId === activeScene.id}
+                        onClick={() => onAnimateSceneClip(activeScene.id)}
+                        className="studio-btn flex items-center gap-1 rounded-md border border-[#f59e0b]/45 bg-[#f59e0b]/15 px-2 py-1 text-[11px] font-semibold text-[#fcd34d] hover:bg-[#f59e0b]/25 disabled:opacity-50"
+                      >
+                        {animatingSceneId === activeScene.id ? (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        ) : (
+                          <Video className="h-3 w-3" />
+                        )}
+                        {animatingSceneId === activeScene.id
+                          ? 'Rendering...'
+                          : activeVideoProvider !== 'none'
+                          ? `Animate (${activeVideoProvider.toUpperCase()})`
+                          : 'Animate AI'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {activeScene.videoUrl && (
+                  <div className="flex items-center justify-between gap-2 rounded-md border border-emerald-500/35 bg-emerald-950/30 px-2.5 py-1.5 text-[11px] text-emerald-200">
+                    <span className="flex items-center gap-1.5 font-medium">
+                      <Video className="h-3.5 w-3.5 text-emerald-400" />
+                      AI Video Clip Active
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onUpdateScene(activeScene.id, { videoUrl: undefined })}
+                      className="rounded px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300 hover:bg-emerald-900/50"
+                    >
+                      Remove Video
+                    </button>
+                  </div>
+                )}
+
+                {videoErrorMsg && (
+                  <div className="rounded-md border border-red-500/35 bg-red-950/40 px-2.5 py-1.5 text-[11px] text-red-200">
+                    {videoErrorMsg}
+                  </div>
+                )}
+
                 <select
                   value={activeScene.backgroundPreset}
                   onChange={(e) => {
@@ -216,6 +357,15 @@ export function RightInspectorDrawer({
                     </option>
                   ))}
                 </select>
+                <input
+                  type="text"
+                  value={activeScene.visualPrompt || ''}
+                  placeholder="Optional custom shot composition..."
+                  onChange={(e) =>
+                    onUpdateScene(activeScene.id, { visualPrompt: e.target.value })
+                  }
+                  className="h-8 w-full rounded-lg border border-[#262b36] bg-[#0b0d11] px-2.5 text-[11px] text-[#cfd5e0] placeholder-[#555d6e]"
+                />
               </div>
 
               {/* Character Transform */}

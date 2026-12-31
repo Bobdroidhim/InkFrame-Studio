@@ -27,7 +27,6 @@ import {
 } from '../types/studio';
 import { ProfileAvatarId, SavedProjectRecord } from '../types/vault';
 import { resolveBackgroundUrl } from './constants';
-import { exportAvatarDataUrl } from './avatarRenderer';
 
 const VALID_AVATARS: ProfileAvatarId[] = [
   'amber-ink',
@@ -233,6 +232,11 @@ export async function upsertCloudProject(
   const safeMode: 'offline' | 'api' = record.mode === 'api' ? 'api' : 'offline';
   const safeThumb = sanitizeHttpOrRelativeUrl(record.thumbnailUrl);
 
+  const normalizedStyle =
+    record.project.styleId === 'webcomic' || record.project.styleId === 'flash'
+      ? record.project.styleId
+      : 'manhwa';
+
   try {
     const existingSnap = await getDoc(ref);
     if (existingSnap.exists()) {
@@ -240,7 +244,7 @@ export async function upsertCloudProject(
         title: safeTitle,
         protagonistName: safeProtagonist,
         mode: safeMode,
-        styleId: record.project.styleId || 'ifnation',
+        styleId: normalizedStyle,
         lengthMinutes: record.project.lengthMinutes || 5,
         narratorPreset: record.project.narratorPreset || 'storyteller',
         subtitleStyle: record.project.subtitleStyle || 'youtube',
@@ -256,7 +260,7 @@ export async function upsertCloudProject(
         title: safeTitle,
         protagonistName: safeProtagonist,
         mode: safeMode,
-        styleId: record.project.styleId || 'ifnation',
+        styleId: normalizedStyle,
         lengthMinutes: record.project.lengthMinutes || 5,
         narratorPreset: record.project.narratorPreset || 'storyteller',
         subtitleStyle: record.project.subtitleStyle || 'youtube',
@@ -292,7 +296,9 @@ export async function fetchCloudProjects(user: User): Promise<CloudProjectDoc[]>
           title: String(data.title || 'Untitled Story'),
           protagonistName: String(data.protagonistName || 'Kai'),
           mode: data.mode === 'api' ? 'api' : 'offline',
-          styleId: (data.styleId || 'ifnation') as HandDrawnStyleId,
+          styleId: (data.styleId === 'webcomic' || data.styleId === 'flash'
+            ? data.styleId
+            : 'manhwa') as HandDrawnStyleId,
           lengthMinutes: ([1, 5, 10, 20].includes(data.lengthMinutes) ? data.lengthMinutes : 5) as
             | 1
             | 5
@@ -336,21 +342,13 @@ export function hydrateCloudProjectToLocal(
 ): SavedProjectRecord {
   const avatarCfg = cloudDoc.avatarConfig?.hairStyle ? cloudDoc.avatarConfig : fallbackAvatar;
   const scenes: TimelineScene[] = cloudDoc.scenes.map((s) => {
-    const closed = exportAvatarDataUrl(
-      { ...avatarCfg, expression: s.expression, backgroundMode: 'transparent' },
-      768,
-      { mouthOpen: false }
-    );
-    const open = exportAvatarDataUrl(
-      { ...avatarCfg, expression: s.expression, backgroundMode: 'transparent' },
-      768,
-      { mouthOpen: true }
-    );
+    const bg = s.backgroundUrl || resolveBackgroundUrl(s.backgroundPreset, assets);
     return {
       ...s,
-      backgroundUrl: s.backgroundUrl || resolveBackgroundUrl(s.backgroundPreset, assets),
-      spriteUrl: closed,
-      spriteOpenUrl: open,
+      backgroundUrl: bg,
+      spriteUrl: bg,
+      spriteOpenUrl: bg,
+      useVectorArt: false,
     };
   });
 

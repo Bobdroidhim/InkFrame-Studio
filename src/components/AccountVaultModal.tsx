@@ -26,6 +26,7 @@ import {
   ImageProvider,
   OpenRouterModel,
   TextProvider,
+  VideoProvider,
 } from '../types/studio';
 import {
   CreatorProfile,
@@ -73,21 +74,22 @@ interface AccountVaultModalProps {
 
 const PROVIDER_META: Record<
   KeyProviderId,
-  { name: string; placeholder: string; defaultText: string; defaultImage?: string }
+  { name: string; placeholder: string; defaultText: string; defaultImage?: string; defaultVideo?: string }
 > = {
   gemini: {
-    name: 'Google AI Studio (Gemini)',
+    name: 'Google AI Studio (Gemini + Veo 4K)',
     placeholder: 'AIza...',
     defaultText: 'gemini-2.5-flash',
-    defaultImage: 'gemini-2.5-flash-image',
+    defaultImage: 'gemini-nano-banana-3',
+    defaultVideo: 'veo-2.0-generate-001',
   },
   openrouter: {
     name: 'OpenRouter',
     placeholder: 'sk-or-v1-...',
-    defaultText: 'google/gemini-2.0-flash-exp:free',
+    defaultText: 'meta-llama/llama-3.3-70b-instruct:free',
   },
   openai: {
-    name: 'OpenAI',
+    name: 'OpenAI (GPT + 4K Image + TTS)',
     placeholder: 'sk-...',
     defaultText: 'gpt-4o-mini',
     defaultImage: 'gpt-image-1',
@@ -96,6 +98,25 @@ const PROVIDER_META: Record<
     name: 'Anthropic Claude',
     placeholder: 'sk-ant-...',
     defaultText: 'claude-3-5-sonnet-20241022',
+  },
+  fal: {
+    name: 'Fal.ai (Flux Ultra 4K + Kling v2 Video)',
+    placeholder: 'fal_key_...',
+    defaultText: '',
+    defaultImage: 'fal-ai/flux-pro/v1.1-ultra',
+    defaultVideo: 'fal-ai/kling-video/v2/master/text-to-video',
+  },
+  runway: {
+    name: 'Runway ML (Gen-4 Turbo Video)',
+    placeholder: 'key_...',
+    defaultText: '',
+    defaultVideo: 'gen4_turbo',
+  },
+  luma: {
+    name: 'Luma Dream Machine (Ray-2 Video)',
+    placeholder: 'luma-...',
+    defaultText: '',
+    defaultVideo: 'ray-2',
   },
 };
 
@@ -202,21 +223,44 @@ export function AccountVaultModal({
       key: cleanKey,
       textModel: newTextModel.trim() || PROVIDER_META[newProvider].defaultText,
       imageModel: PROVIDER_META[newProvider].defaultImage,
+      videoModel: PROVIDER_META[newProvider].defaultVideo,
       isDefault: shouldDefault,
       status: 'untested',
       createdAt: Date.now(),
     };
     const nextKeys = [entry, ...activeProfile.apiKeys];
+    const isTextCapable =
+      newProvider === 'gemini' ||
+      newProvider === 'openrouter' ||
+      newProvider === 'openai' ||
+      newProvider === 'anthropic';
+    const isImageCapable =
+      newProvider === 'gemini' ||
+      newProvider === 'openrouter' ||
+      newProvider === 'openai' ||
+      newProvider === 'fal';
+    const nextVideo: VideoProvider =
+      newProvider === 'fal'
+        ? 'fal'
+        : newProvider === 'runway'
+        ? 'runway'
+        : newProvider === 'luma'
+        ? 'luma'
+        : activeProfile.activeVideoProvider ?? 'none';
+
     onUpdateProfile({
       ...activeProfile,
       apiKeys: nextKeys,
       freeBrowserMode: false,
       activeTextProvider:
-        activeProfile.freeBrowserMode ? newProvider : activeProfile.activeTextProvider,
+        activeProfile.freeBrowserMode && isTextCapable
+          ? newProvider
+          : activeProfile.activeTextProvider,
       activeImageProvider:
-        activeProfile.freeBrowserMode && newProvider !== 'anthropic'
+        activeProfile.freeBrowserMode && isImageCapable
           ? newProvider
           : activeProfile.activeImageProvider,
+      activeVideoProvider: nextVideo,
     });
     setNewLabel('');
     setNewKeyValue('');
@@ -287,15 +331,40 @@ export function AccountVaultModal({
         freeBrowserMode: true,
         activeTextProvider: 'browser',
         activeImageProvider: 'browser',
+        activeVideoProvider: 'none',
       });
     } else {
-      const firstText = activeProfile.apiKeys.find((k) => k.isDefault)?.provider ?? 'gemini';
-      const defaultImgKey = activeProfile.apiKeys.find(
-        (k) => k.isDefault && k.provider !== 'anthropic'
+      const textCapable = activeProfile.apiKeys.find(
+        (k) =>
+          k.isDefault &&
+          (k.provider === 'gemini' ||
+            k.provider === 'openrouter' ||
+            k.provider === 'openai' ||
+            k.provider === 'anthropic')
       );
+      const imgCapable = activeProfile.apiKeys.find(
+        (k) =>
+          k.isDefault &&
+          (k.provider === 'gemini' ||
+            k.provider === 'openrouter' ||
+            k.provider === 'openai' ||
+            k.provider === 'fal')
+      );
+      const firstText: TextProvider =
+        textCapable &&
+        (textCapable.provider === 'gemini' ||
+          textCapable.provider === 'openrouter' ||
+          textCapable.provider === 'openai' ||
+          textCapable.provider === 'anthropic')
+          ? textCapable.provider
+          : 'gemini';
       const firstImg: ImageProvider =
-        defaultImgKey && defaultImgKey.provider !== 'anthropic'
-          ? defaultImgKey.provider
+        imgCapable &&
+        (imgCapable.provider === 'gemini' ||
+          imgCapable.provider === 'openrouter' ||
+          imgCapable.provider === 'openai' ||
+          imgCapable.provider === 'fal')
+          ? imgCapable.provider
           : 'gemini';
       onUpdateProfile({
         ...activeProfile,
@@ -530,9 +599,9 @@ export function AccountVaultModal({
               </div>
 
               {/* Active Routing */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <label className="flex flex-col gap-1.5">
-                  <span className="text-xs font-medium text-[#b5bcc9]">Active Script Provider</span>
+                  <span className="text-xs font-medium text-[#b5bcc9]">Active Script AI</span>
                   <select
                     value={activeProfile.freeBrowserMode ? 'browser' : activeProfile.activeTextProvider}
                     onChange={(e) => {
@@ -541,7 +610,9 @@ export function AccountVaultModal({
                         ...activeProfile,
                         activeTextProvider: val,
                         freeBrowserMode:
-                          val === 'browser' && activeProfile.activeImageProvider === 'browser',
+                          val === 'browser' &&
+                          activeProfile.activeImageProvider === 'browser' &&
+                          (activeProfile.activeVideoProvider ?? 'none') === 'none',
                       });
                     }}
                     className="h-9 rounded-lg border border-[#2b303c] bg-[#0c0e13] px-3 text-xs text-[#f1f3f5]"
@@ -557,7 +628,7 @@ export function AccountVaultModal({
                 </label>
 
                 <label className="flex flex-col gap-1.5">
-                  <span className="text-xs font-medium text-[#b5bcc9]">Active Image Provider</span>
+                  <span className="text-xs font-medium text-[#b5bcc9]">Active 4K Image AI</span>
                   <select
                     value={activeProfile.freeBrowserMode ? 'browser' : activeProfile.activeImageProvider}
                     onChange={(e) => {
@@ -566,15 +637,47 @@ export function AccountVaultModal({
                         ...activeProfile,
                         activeImageProvider: val,
                         freeBrowserMode:
-                          val === 'browser' && activeProfile.activeTextProvider === 'browser',
+                          val === 'browser' &&
+                          activeProfile.activeTextProvider === 'browser' &&
+                          (activeProfile.activeVideoProvider ?? 'none') === 'none',
                       });
                     }}
                     className="h-9 rounded-lg border border-[#2b303c] bg-[#0c0e13] px-3 text-xs text-[#f1f3f5]"
                   >
-                    <option value="browser">Built-in 2D Vector Canvas (Free)</option>
-                    <option value="gemini">Google AI Studio (Gemini Image / Imagen)</option>
-                    <option value="openrouter">OpenRouter Image Model</option>
+                    <option value="browser">Pollinations Flux + 4K Upscaler (Free)</option>
+                    <option value="fal">Fal.ai (Flux Pro 1.1 Ultra 4K)</option>
+                    <option value="gemini">Google AI Studio (Nano Banana 3 4K)</option>
                     <option value="openai">OpenAI (gpt-image-1 / dall-e-3)</option>
+                    <option value="openrouter">OpenRouter Image Model</option>
+                  </select>
+                </label>
+
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-medium text-[#b5bcc9]">Paid AI Video Engine</span>
+                  <select
+                    value={
+                      activeProfile.freeBrowserMode
+                        ? 'none'
+                        : activeProfile.activeVideoProvider || 'none'
+                    }
+                    onChange={(e) => {
+                      const val = e.target.value as VideoProvider;
+                      onUpdateProfile({
+                        ...activeProfile,
+                        activeVideoProvider: val,
+                        freeBrowserMode:
+                          val === 'none' &&
+                          activeProfile.activeTextProvider === 'browser' &&
+                          activeProfile.activeImageProvider === 'browser',
+                      });
+                    }}
+                    className="h-9 rounded-lg border border-[#2b303c] bg-[#0c0e13] px-3 text-xs text-[#f1f3f5]"
+                  >
+                    <option value="none">None (60fps Motion-Comic Engine)</option>
+                    <option value="fal">Fal.ai Kling v2 Master (.mp4)</option>
+                    <option value="gemini-veo">Google Veo 2 (Gemini Key)</option>
+                    <option value="runway">Runway Gen-4 Turbo (.mp4)</option>
+                    <option value="luma">Luma Dream Machine Ray-2 (.mp4)</option>
                   </select>
                 </label>
               </div>
@@ -610,7 +713,10 @@ export function AccountVaultModal({
                     }}
                     className="h-9 rounded-lg border border-[#2b303c] bg-[#0c0e13] px-2.5 text-xs text-[#f1f3f5] sm:col-span-3"
                   >
-                    <option value="gemini">Gemini (Free Tier)</option>
+                    <option value="gemini">Gemini + Veo 4K</option>
+                    <option value="fal">Fal.ai (Flux Ultra + Kling v2)</option>
+                    <option value="runway">Runway ML (Gen-4 Video)</option>
+                    <option value="luma">Luma Dream Machine (Ray-2)</option>
                     <option value="openrouter">OpenRouter (:free)</option>
                     <option value="openai">OpenAI (GPT + TTS)</option>
                     <option value="anthropic">Claude (Anthropic)</option>

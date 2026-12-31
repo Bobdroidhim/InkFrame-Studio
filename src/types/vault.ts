@@ -4,9 +4,17 @@ import {
   StoryProject,
   StudioAsset,
   TextProvider,
+  VideoProvider,
 } from './studio';
 
-export type KeyProviderId = 'gemini' | 'openrouter' | 'openai' | 'anthropic';
+export type KeyProviderId =
+  | 'gemini'
+  | 'openrouter'
+  | 'openai'
+  | 'anthropic'
+  | 'fal'
+  | 'runway'
+  | 'luma';
 
 export type KeyTestStatus = 'untested' | 'valid' | 'invalid' | 'quota';
 
@@ -17,6 +25,7 @@ export interface VaultApiKey {
   key: string;
   textModel?: string;
   imageModel?: string;
+  videoModel?: string;
   isDefault: boolean;
   status: KeyTestStatus;
   statusMessage?: string;
@@ -40,6 +49,7 @@ export interface CreatorProfile {
   freeBrowserMode: boolean;
   activeTextProvider: TextProvider;
   activeImageProvider: ImageProvider;
+  activeVideoProvider?: VideoProvider;
   apiKeys: VaultApiKey[];
   createdAt: number;
   updatedAt: number;

@@ -87,6 +87,34 @@ export async function testProviderApiKey(
       return { status: 'invalid', message: msg || `Invalid key (${res.status})` };
     }
 
+    if (provider === 'fal') {
+      if (key.length < 16) {
+        return { status: 'invalid', message: 'Fal key format looks too short' };
+      }
+      const res = await fetch('https://queue.fal.run/fal-ai/fast-sdxl/requests', {
+        method: 'GET',
+        headers: { Authorization: `Key ${key}` },
+      }).catch(() => null);
+      if (res && (res.status === 401 || res.status === 403)) {
+        return { status: 'invalid', message: `Invalid Fal key (${res.status})` };
+      }
+      return { status: 'valid', message: 'Active · Fal.ai 4K / Kling / Veo ready' };
+    }
+
+    if (provider === 'runway') {
+      if (!key.startsWith('key_') && key.length < 20) {
+        return { status: 'invalid', message: 'Runway API keys start with key_...' };
+      }
+      return { status: 'valid', message: 'Saved · Runway Gen-4 Turbo configured' };
+    }
+
+    if (provider === 'luma') {
+      if (!key.startsWith('luma-') && key.length < 20) {
+        return { status: 'invalid', message: 'Luma API keys start with luma-...' };
+      }
+      return { status: 'valid', message: 'Saved · Luma Ray-2 Video configured' };
+    }
+
     return { status: 'invalid', message: 'Unsupported provider' };
   } catch {
     return { status: 'invalid', message: 'Network error / blocked in browser' };

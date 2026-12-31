@@ -83,6 +83,145 @@
   animation: gentle-bob 0.35s ease-in-out infinite;
 }
 
+@keyframes studio-view-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.988);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes studio-card-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes studio-modal-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes studio-backdrop-fade {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes studio-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.76);
+  }
+  70% {
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes studio-shimmer-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+@keyframes studio-wave-dance {
+  0%, 100% {
+    transform: scaleY(0.45);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.studio-view-enter {
+  animation: studio-view-enter 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.studio-card-rise {
+  animation: studio-card-rise 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.studio-modal-enter {
+  animation: studio-modal-pop 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.studio-backdrop-enter {
+  animation: studio-backdrop-fade 0.2s ease-out both;
+}
+
+.studio-pop {
+  animation: studio-pop 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.studio-card {
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 180ms ease,
+    background-color 180ms ease;
+}
+
+.studio-card:hover {
+  transform: translateY(-2px);
+}
+
+.studio-btn {
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    opacity 150ms ease;
+}
+
+.studio-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.studio-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.studio-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.studio-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.32), transparent);
+  animation: studio-shimmer-slide 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.studio-wave-active {
+  transform-origin: bottom;
+  animation: studio-wave-dance 0.68s ease-in-out infinite alternate;
+}
+
 @keyframes tut-float {
   0%, 100% {
     transform: translateY(0px);
@@ -162,12 +301,24 @@
 
 @media (prefers-reduced-motion: reduce) {
   .animate-talking-bob,
+  .studio-view-enter,
+  .studio-card-rise,
+  .studio-modal-enter,
+  .studio-backdrop-enter,
+  .studio-pop,
+  .studio-shimmer::after,
+  .studio-wave-active,
   .tut-float,
   .tut-progress-bar,
   .tut-playhead-move,
   .tut-stage-zoom,
   .tut-wave-bar,
   .tut-tap {
-    animation: none;
+    animation: none !important;
+  }
+  .studio-card:hover,
+  .studio-btn:hover:not(:disabled),
+  .studio-btn:active:not(:disabled) {
+    transform: none !important;
   }
 }

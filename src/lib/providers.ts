@@ -1,18 +1,30 @@
 import {
   ApiSettings,
+  AssetResolutionTier,
   AvatarConfig,
   CameraMotionId,
   ExpressionId,
+  MusicTrackMoodId,
+  NarratorPresetId,
   OpenRouterModel,
+  SceneMoodId,
+  SceneTransitionId,
   TimelineScene,
 } from '../types/studio';
 import {
+  BACKGROUND_PRESETS,
+  buildRandomAvatarConfig,
   estimateSceneDuration,
+  EXPRESSION_PRESETS,
   FEATURED_OPENROUTER_FREE_MODELS,
   resolveBackgroundUrl,
 } from './constants';
-import { exportAvatarDataUrl } from './avatarRenderer';
-import { exportBackgroundDataUrl } from './backgroundRenderer';
+import {
+  buildAnimeScenePrompt,
+  buildCharacterAnchor,
+  buildPollinationsUrl,
+  computeStorySeed,
+} from './animeImageEngine';
 
 export function isQuotaOrLimitZeroError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err ?? '');
@@ -168,7 +180,7 @@ export async function generateTextWithProvider(
     if (!settings.openrouterKey.trim()) {
       throw new Error('Add your OpenRouter API key in API Keys & Models.');
     }
-    const model = settings.openrouterTextModel.trim() || 'google/gemini-2.0-flash-exp:free';
+    const model = settings.openrouterTextModel.trim() || 'meta-llama/llama-3.3-70b-instruct:free';
     const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
       headers: {
@@ -263,10 +275,12 @@ export async function generateImageWithProvider(
   options: {
     aspectRatio?: '1:1' | '16:9';
     referenceImageDataUrl?: string | null;
+    resolutionTier?: AssetResolutionTier;
   } = {}
 ): Promise<string> {
   const provider = settings.activeImageProvider;
   const aspectRatio = options.aspectRatio ?? '1:1';
+  const tier = options.resolutionTier ?? '1080p';
 
   if (provider === 'gemini') {
     if (!settings.geminiKey.trim()) {
@@ -310,12 +324,21 @@ export async function generateImageWithProvider(
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
       model
     )}:generateContent?key=${encodeURIComponent(settings.geminiKey.trim())}`;
+    const generationConfig: Record<string, unknown> = {
+      responseModalities: ['IMAGE', 'TEXT'],
+    };
+    if (model.toLowerCase().includes('nano-banana-3') || model.toLowerCase().includes('pro-image')) {
+      generationConfig.imageConfig = {
+        aspectRatio,
+        imageSize: tier === '4k' ? '4K' : tier === '1080p' ? '2K' : '1K',
+      };
+    }
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contents: [{ role: 'user', parts }],
-        generationConfig: { responseModalities: ['IMAGE', 'TEXT'] },
+        generationConfig,
       }),
     });
     const data = await res.json();
@@ -409,7 +432,247 @@ export async function generateImageWithProvider(
     return imgUrl as string;
   }
 
+  if (provider === 'fal') {
+    if (!settings.falKey.trim()) {
+      throw new Error('Add your Fal.ai API key in Account & API Vault.');
+    }
+    const model = settings.falImageModel.trim() || 'fal-ai/flux-pro/v1.1-ultra';
+    const res = await fetch(`https://fal.run/${model}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Key ${settings.falKey.trim()}`,
+      },
+      body: JSON.stringify({
+        prompt,
+        aspect_ratio: aspectRatio === '16:9' ? '16:9' : '1:1',
+        output_format: 'png',
+        raw: tier === '4k',
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data?.detail || data?.message || `Fal.ai Image error (${res.status})`);
+    }
+    const url = data?.images?.[0]?.url || data?.image?.url;
+    if (!url) throw new Error('Fal.ai did not return an image URL.');
+    return url as string;
+  }
+
   throw new Error('Switch from Browser Mode to an AI image provider in API Keys & Models.');
+}
+
+async function pollUntil<T>(
+  fn: () => Promise<{ done: boolean; value?: T; error?: string }>,
+  maxAttempts = 45,
+  intervalMs = 3000
+): Promise<T> {
+  for (let i = 0; i < maxAttempts; i++) {
+    const step = await fn();
+    if (step.done) {
+      if (step.error) throw new Error(step.error);
+      if (step.value !== undefined) return step.value;
+    }
+    await new Promise((r) => setTimeout(r, intervalMs));
+  }
+  throw new Error('Video generation timed out while waiting for provider queue.');
+}
+
+/**
+ * Generates a real AI video clip (.mp4) using connected paid video providers
+ * (Fal Kling/Veo, Google Veo, Runway Gen-4 Turbo, or Luma Ray-2).
+ */
+export async function generateVideoClipWithProvider(
+  settings: ApiSettings,
+  prompt: string,
+  options: {
+    imageUrl?: string;
+    durationSec?: number;
+  } = {}
+): Promise<string> {
+  const provider = settings.activeVideoProvider;
+  if (!provider || provider === 'none') {
+    throw new Error('Select a paid AI video generator in Account & API Vault first.');
+  }
+
+  if (provider === 'fal') {
+    if (!settings.falKey.trim()) {
+      throw new Error('Add your Fal.ai key in Account & API Vault.');
+    }
+    const model = settings.falVideoModel.trim() || 'fal-ai/kling-video/v2/master/text-to-video';
+    const payload: Record<string, unknown> = {
+      prompt,
+      aspect_ratio: '16:9',
+      duration: options.durationSec && options.durationSec >= 8 ? '10' : '5',
+    };
+    if (options.imageUrl && options.imageUrl.startsWith('http') && model.includes('image')) {
+      payload.image_url = options.imageUrl;
+    }
+    const submit = await fetch(`https://queue.fal.run/${model}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Key ${settings.falKey.trim()}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    const queueData = await submit.json();
+    if (!submit.ok) {
+      throw new Error(queueData?.detail || `Fal Video submit failed (${submit.status})`);
+    }
+    const directUrl = queueData?.video?.url;
+    if (directUrl) return directUrl as string;
+
+    const statusUrl = queueData?.status_url as string | undefined;
+    const responseUrl = queueData?.response_url as string | undefined;
+    if (!statusUrl || !responseUrl) {
+      throw new Error('Fal.ai queue did not return status URLs.');
+    }
+    await pollUntil(async () => {
+      const st = await fetch(statusUrl, {
+        headers: { Authorization: `Key ${settings.falKey.trim()}` },
+      });
+      const stJson = await st.json();
+      if (stJson?.status === 'COMPLETED') return { done: true, value: true };
+      if (stJson?.status === 'FAILED') {
+        return { done: true, error: stJson?.error || 'Fal video generation failed.' };
+      }
+      return { done: false };
+    });
+    const finalRes = await fetch(responseUrl, {
+      headers: { Authorization: `Key ${settings.falKey.trim()}` },
+    });
+    const finalJson = await finalRes.json();
+    const videoUrl = finalJson?.video?.url || finalJson?.data?.video?.url;
+    if (!videoUrl) throw new Error('Fal.ai returned no video URL.');
+    return videoUrl as string;
+  }
+
+  if (provider === 'gemini-veo') {
+    if (!settings.geminiKey.trim()) {
+      throw new Error('Add your Google AI Studio (Gemini) key in Account & API Vault.');
+    }
+    const key = settings.geminiKey.trim();
+    const submit = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/veo-2.0-generate-001:predictLongRunning?key=${encodeURIComponent(
+        key
+      )}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          instances: [{ prompt }],
+          parameters: { aspectRatio: '16:9', personGeneration: 'allow_adult' },
+        }),
+      }
+    );
+    const op = await submit.json();
+    if (!submit.ok) {
+      throw new Error(op?.error?.message || `Google Veo API error (${submit.status})`);
+    }
+    const opName = op?.name as string | undefined;
+    if (!opName) throw new Error('Veo did not return a long-running operation name.');
+
+    return await pollUntil(async () => {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/${opName}?key=${encodeURIComponent(key)}`
+      );
+      const json = await res.json();
+      if (json?.error) return { done: true, error: json.error.message || 'Veo failed.' };
+      if (json?.done) {
+        const uri =
+          json?.response?.generateVideoResponse?.generatedSamples?.[0]?.video?.uri ||
+          json?.response?.predictions?.[0]?.videoUri;
+        if (!uri) return { done: true, error: 'Veo completed without a video URI.' };
+        const downloadUrl = uri.includes('?') ? `${uri}&key=${encodeURIComponent(key)}` : `${uri}?key=${encodeURIComponent(key)}`;
+        return { done: true, value: downloadUrl };
+      }
+      return { done: false };
+    });
+  }
+
+  if (provider === 'runway') {
+    if (!settings.runwayKey.trim()) {
+      throw new Error('Add your Runway Gen-4 API key in Account & API Vault.');
+    }
+    const submit = await fetch('https://api.dev.runwayml.com/v1/image_to_video', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${settings.runwayKey.trim()}`,
+        'X-Runway-Version': '2024-11-06',
+      },
+      body: JSON.stringify({
+        model: settings.runwayVideoModel || 'gen4_turbo',
+        promptText: prompt.slice(0, 1000),
+        promptImage: options.imageUrl || undefined,
+        ratio: '1280:720',
+        duration: 5,
+      }),
+    });
+    const task = await submit.json();
+    if (!submit.ok) {
+      throw new Error(task?.error || `Runway API error (${submit.status})`);
+    }
+    const taskId = task?.id as string;
+    if (!taskId) throw new Error('Runway did not return a task ID.');
+    return await pollUntil(async () => {
+      const res = await fetch(`https://api.dev.runwayml.com/v1/tasks/${taskId}`, {
+        headers: {
+          Authorization: `Bearer ${settings.runwayKey.trim()}`,
+          'X-Runway-Version': '2024-11-06',
+        },
+      });
+      const data = await res.json();
+      if (data?.status === 'SUCCEEDED' && data?.output?.[0]) {
+        return { done: true, value: String(data.output[0]) };
+      }
+      if (data?.status === 'FAILED') {
+        return { done: true, error: data?.failure || 'Runway generation failed.' };
+      }
+      return { done: false };
+    });
+  }
+
+  if (provider === 'luma') {
+    if (!settings.lumaKey.trim()) {
+      throw new Error('Add your Luma Dream Machine API key in Account & API Vault.');
+    }
+    const submit = await fetch('https://api.lumalabs.ai/dream-machine/v1/generations', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${settings.lumaKey.trim()}`,
+      },
+      body: JSON.stringify({
+        model: settings.lumaVideoModel || 'ray-2',
+        prompt,
+        aspect_ratio: '16:9',
+        resolution: '1080p',
+      }),
+    });
+    const gen = await submit.json();
+    if (!submit.ok) {
+      throw new Error(gen?.detail || `Luma API error (${submit.status})`);
+    }
+    const genId = gen?.id as string;
+    if (!genId) throw new Error('Luma did not return a generation ID.');
+    return await pollUntil(async () => {
+      const res = await fetch(`https://api.lumalabs.ai/dream-machine/v1/generations/${genId}`, {
+        headers: { Authorization: `Bearer ${settings.lumaKey.trim()}` },
+      });
+      const data = await res.json();
+      if (data?.state === 'completed' && data?.assets?.video) {
+        return { done: true, value: String(data.assets.video) };
+      }
+      if (data?.state === 'failed') {
+        return { done: true, error: data?.failure_reason || 'Luma generation failed.' };
+      }
+      return { done: false };
+    });
+  }
+
+  throw new Error('Unsupported video generator.');
 }
 
 export async function generateOpenAITTS(
@@ -470,20 +733,71 @@ function mapExpressionAlias(raw: string): ExpressionId {
 
 function mapCameraAlias(raw: string, expr: ExpressionId, idx: number): CameraMotionId {
   const v = raw.trim().toLowerCase();
+  if (v.includes('crash') || v.includes('punch') || v.includes('snap')) return 'crash-zoom';
   if (v.includes('shake') || v.includes('impact')) return 'shake';
-  if (v.includes('zoom') || v.includes('push')) return 'zoom-in';
+  if (v.includes('pull') || v.includes('out') || v.includes('reveal')) return 'pull-out';
+  if (v.includes('zoom') || v.includes('push') || v.includes('in')) return 'zoom-in';
   if (v.includes('pan-left') || v.includes('left')) return 'pan-left';
   if (v.includes('pan-right') || v.includes('right')) return 'pan-right';
   if (v.includes('pan')) return idx % 2 === 0 ? 'pan-left' : 'pan-right';
   if (v.includes('static') || v.includes('hold')) return 'static';
-  if (expr === 'shocked' || expr === 'angry') return 'shake';
-  if (expr === 'god-mode') return 'zoom-in';
-  const fallback: CameraMotionId[] = ['zoom-in', 'pan-left', 'shake', 'pan-right', 'static'];
+  if (expr === 'shocked') return 'crash-zoom';
+  if (expr === 'angry') return 'shake';
+  if (expr === 'god-mode') return 'pull-out';
+  const fallback: CameraMotionId[] = ['zoom-in', 'pan-left', 'crash-zoom', 'pull-out', 'shake', 'pan-right'];
   return fallback[idx % fallback.length];
+}
+
+function mapMoodAlias(raw: string, expr: ExpressionId, bg: string): SceneMoodId {
+  const v = raw.trim().toLowerCase();
+  if (v.includes('storm') || v.includes('thunder') || v.includes('lightn')) return 'storm';
+  if (v.includes('rain')) return 'rain';
+  if (v.includes('ember') || v.includes('fire') || v.includes('spark')) return 'embers';
+  if (v.includes('power') || v.includes('aura') || v.includes('god')) return 'power';
+  if (v.includes('calm') || v.includes('quiet') || v.includes('soft')) return 'calm';
+  if (v.includes('dramat') || v.includes('dark') || v.includes('tense')) return 'dramatic';
+  if (expr === 'god-mode') return 'power';
+  if (expr === 'angry') return 'embers';
+  if (bg === 'stormy-sky') return 'storm';
+  if (bg === 'night-rooftop' || bg === 'train-station') return 'rain';
+  if (bg === 'celestial-realm' || bg === 'cosmic-void') return 'power';
+  if (bg === 'suburban-street') return 'calm';
+  return 'dramatic';
+}
+
+function mapTransitionAlias(
+  raw: string,
+  camera: CameraMotionId,
+  expr: ExpressionId
+): SceneTransitionId {
+  const v = raw.trim().toLowerCase();
+  if (v.includes('wipe') || v.includes('panel') || v.includes('slash') || v.includes('slide')) {
+    return 'panel-wipe';
+  }
+  if (v.includes('through') || v.includes('plunge') || v.includes('warp')) {
+    return 'zoom-through';
+  }
+  if (v.includes('red')) return 'flash-red';
+  if (v.includes('white') || v.includes('flash')) return 'flash-white';
+  if (v.includes('cut')) return 'cut';
+  if (v.includes('fade') || v.includes('cross')) return 'crossfade';
+  if (camera === 'crash-zoom') return 'panel-wipe';
+  if (expr === 'angry') return 'flash-red';
+  if (expr === 'god-mode' || camera === 'shake') return 'flash-white';
+  return 'crossfade';
 }
 
 function mapBackgroundAlias(raw: string): string {
   const v = raw.trim().toLowerCase();
+  if (v.includes('cyber') || v.includes('neon') || v.includes('alley')) return 'cyber-alley';
+  if (v.includes('crater') || v.includes('arena') || v.includes('ruin')) return 'shattered-arena';
+  if (v.includes('orbit') || v.includes('station') && v.includes('space')) return 'orbital-station';
+  if (v.includes('shrine') || v.includes('torii') || v.includes('bamboo')) return 'ancient-shrine';
+  if (v.includes('penthouse') || v.includes('skyscraper')) return 'penthouse-glass';
+  if (v.includes('hospital') || v.includes('ward') || v.includes('clinic')) return 'hospital-corridor';
+  if (v.includes('throne') || v.includes('cathedral') || v.includes('gothic')) return 'throne-cathedral';
+  if (v.includes('holo') || v.includes('command') || v.includes('core') || v.includes('bunker')) return 'holo-command';
+  if (v.includes('bridge') || v.includes('highway')) return 'bridge-highway';
   if (v.includes('celest') || v.includes('heaven') || v.includes('divine')) {
     return 'celestial-realm';
   }
@@ -497,159 +811,564 @@ function mapBackgroundAlias(raw: string): string {
     return 'stormy-sky';
   }
   if (v.includes('class') || v.includes('desk')) return 'abandoned-classroom';
-  if (v.includes('train') || v.includes('station') || v.includes('platform')) return 'train-station';
+  if (v.includes('train') || v.includes('platform')) return 'train-station';
   if (v.includes('cliff') || v.includes('mount') || v.includes('valley')) return 'cliff-overlook';
   if (v.includes('void') || v.includes('cosmic') || v.includes('space')) return 'cosmic-void';
   return 'night-rooftop';
 }
 
+export interface CompleteStoryDesign {
+  title: string;
+  protagonistName: string;
+  avatarConfig: AvatarConfig;
+  characterAnchor: string;
+  bgmMood: MusicTrackMoodId;
+  narratorPreset: NarratorPresetId;
+}
+
+export async function deriveStoryDesignFromPrompt(
+  rawPrompt: string,
+  settings: ApiSettings,
+  baseAvatar: AvatarConfig
+): Promise<CompleteStoryDesign> {
+  const cleanPrompt = rawPrompt.trim() || 'What If You Were a God, But Raised by Humans?';
+  const isAiText = !settings.freeBrowserMode && settings.activeTextProvider !== 'browser';
+
+  if (isAiText) {
+    try {
+      const sys = `Return ONLY valid JSON: {"title":"punchy YouTube hook title","protagonistName":"single short name","characterAnchor":"rich visual description of protagonist clothing, hair, eyes, and vibe","bgmMood":"dark-piano"|"epic-synth"|"lofi-mystery","narratorPreset":"storyteller"|"energetic"|"cinematic"|"dramatic"}.`;
+      const raw = await generateTextWithProvider(settings, sys, `Story concept: ${cleanPrompt}`);
+      const jsonMatch = raw.match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        const parsed = JSON.parse(jsonMatch[0]) as Partial<CompleteStoryDesign>;
+        const randomAvatar = buildRandomAvatarConfig(baseAvatar);
+        const name = String(parsed.protagonistName || 'Kai').trim();
+        return {
+          title: String(parsed.title || cleanPrompt.slice(0, 72)).trim(),
+          protagonistName: name,
+          avatarConfig: randomAvatar,
+          characterAnchor:
+            String(parsed.characterAnchor || '').trim() || buildCharacterAnchor(randomAvatar, name),
+          bgmMood:
+            parsed.bgmMood === 'epic-synth' || parsed.bgmMood === 'lofi-mystery'
+              ? parsed.bgmMood
+              : 'dark-piano',
+          narratorPreset:
+            parsed.narratorPreset === 'energetic' ||
+            parsed.narratorPreset === 'cinematic' ||
+            parsed.narratorPreset === 'dramatic'
+              ? parsed.narratorPreset
+              : 'storyteller',
+        };
+      }
+    } catch {
+      // Fall back smoothly to deterministic local prompt extraction
+    }
+  }
+
+  const lower = cleanPrompt.toLowerCase();
+  const nextAvatar = buildRandomAvatarConfig(baseAvatar);
+  if (lower.includes('cyber') || lower.includes('sci-fi') || lower.includes('space')) {
+    nextAvatar.outfitStyle = 'jacket';
+    nextAvatar.eyeColor = '#0f766e';
+  } else if (lower.includes('king') || lower.includes('knight') || lower.includes('fantasy')) {
+    nextAvatar.outfitStyle = 'coat';
+    nextAvatar.eyeColor = '#d97706';
+  }
+  const nameMatch = cleanPrompt.match(/(?:named|called|hero)\s+([A-Z][a-z]{2,14})/);
+  const name = nameMatch?.[1] || 'Kai';
+  const shortTitle =
+    cleanPrompt.length <= 78 ? cleanPrompt : `${cleanPrompt.slice(0, 72).replace(/\s+\S*$/, '')}...`;
+
+  return {
+    title: shortTitle,
+    protagonistName: name,
+    avatarConfig: nextAvatar,
+    characterAnchor: buildCharacterAnchor(nextAvatar, name),
+    bgmMood:
+      lower.includes('war') || lower.includes('battle') || lower.includes('cyber')
+        ? 'epic-synth'
+        : lower.includes('mystery') || lower.includes('school')
+        ? 'lofi-mystery'
+        : 'dark-piano',
+    narratorPreset: lower.includes('horror') || lower.includes('dark') ? 'dramatic' : 'storyteller',
+  };
+}
+
 export function buildLocalStoryBlueprint(
   title: string,
   protagonist: string,
-  lengthMinutes: 1 | 5 | 10 | 20,
-  avatarConfig: AvatarConfig
+  lengthMinutes: number,
+  avatarConfig: AvatarConfig,
+  customAnchor?: string,
+  seedOverride?: number,
+  customPrompt?: string
 ): TimelineScene[] {
   const cleanTitle = title.trim() || 'What If You Were a God, But Raised by Humans?';
   const name = protagonist.trim() || 'Kai';
-  const sceneCount =
-    lengthMinutes === 1 ? 4 : lengthMinutes === 5 ? 6 : lengthMinutes === 10 ? 7 : 8;
+  const anchor = customAnchor?.trim() || buildCharacterAnchor(avatarConfig, name);
+  const seed = seedOverride ?? computeStorySeed(`${cleanTitle}-${name}`);
+  const clampedMin = Math.max(1, Math.min(180, lengthMinutes || 5));
+
+  // Scale scene count & beat pacing cleanly from 1 min up to 80+ mins
+  const targetScenes =
+    clampedMin <= 1
+      ? 8
+      : clampedMin <= 5
+      ? 12
+      : clampedMin <= 10
+      ? 20
+      : clampedMin <= 20
+      ? 32
+      : clampedMin <= 30
+      ? 42
+      : clampedMin <= 60
+      ? 64
+      : 78;
+  const targetTotalSec = clampedMin * 60;
+  const avgSecPerScene = Math.max(5.5, targetTotalSec / targetScenes);
+  const promptFlavor = (customPrompt || '').trim();
 
   const beats: Array<{
     chapterTitle: string;
     expression: ExpressionId;
     bg: string;
     camera: CameraMotionId;
+    mood: SceneMoodId;
+    transition: SceneTransitionId;
     cameraNote: string;
-    pose: string;
+    visualPrompt: string;
     powerAura?: boolean;
     text: string;
   }> = [
     {
-      chapterTitle: 'The Quiet Beginning',
+      chapterTitle: 'The Ordinary Lie',
       expression: 'neutral',
       bg: 'suburban-street',
       camera: 'zoom-in',
-      cameraNote: 'Slow Push-In establishing ordinary life',
-      pose: 'Calm waist-up stance',
-      text: `You grow up believing you are completely ordinary. Every morning starts the same way—creaking stairs, cold cereal, and the hum of power lines outside your window. Your parents call you ${name}, and neither notices that every streetlamp flickers brighter whenever you pass underneath.`,
+      mood: 'calm',
+      transition: 'crossfade',
+      cameraNote: 'Slow Push-In establishing dusk atmosphere',
+      visualPrompt: `walking alone down a quiet dusk street beneath glowing power lines, streetlamps flaring faintly brighter as he passes, moody low-angle wide shot`,
+      text: `You grow up believing you are completely ordinary. Every morning looks identical—cold air, buzzing power lines, and a town that never asks questions. They call you ${name}, and nobody notices the streetlamps burning brighter whenever you walk past.`,
+    },
+    {
+      chapterTitle: 'Something Is Wrong',
+      expression: 'sad',
+      bg: 'highschool-hallway',
+      camera: 'pan-right',
+      mood: 'dramatic',
+      transition: 'crossfade',
+      cameraNote: 'Cinematic pan through empty golden hallway',
+      visualPrompt: `standing quietly near blue school lockers bathed in harsh diagonal late-afternoon sunlight, casting an abnormally long shadow, solitary side-profile`,
+      text: `Still, deep down, you feel a quiet crack beneath the surface. Every time your pulse spikes, the glass in your bedroom hums. You spend eighteen years pretending not to hear it.`,
     },
     {
       chapterTitle: 'The First Slip',
       expression: 'shocked',
       bg: 'highschool-hallway',
-      camera: 'shake',
-      cameraNote: 'Impact Shake when time stops',
-      pose: 'Wide eyes, tense raised shoulders',
-      text: `It happens on a Tuesday between third and fourth period. Someone shoves your shoulder near locker 104, and for half a second, you forget to hold back. You blink—and the entire hallway freezes dead silent. Even dust hanging in the sunbeam stops falling.`,
+      camera: 'crash-zoom',
+      mood: 'dramatic',
+      transition: 'flash-white',
+      cameraNote: 'Viral Crash-Zoom + white impact flash as time freezes',
+      visualPrompt: `extreme close-up eyes wide in shock as floating dust particles and shattered locker papers freeze motionless in mid-air around him, dramatic speed lines`,
+      text: `It happens on a Tuesday between third and fourth period. Someone slams your shoulder into locker 104—and for half a second, you forget to hold back. You blink, and the entire hallway freezes dead silent.`,
+    },
+    {
+      chapterTitle: 'A Frozen World',
+      expression: 'neutral',
+      bg: 'abandoned-classroom',
+      camera: 'pull-out',
+      mood: 'calm',
+      transition: 'panel-wipe',
+      cameraNote: 'Comic Panel Wipe + Dramatic Pull-Out revealing frozen dust',
+      visualPrompt: `standing in the center of a silent sunset classroom, floating chalk dust suspended in glowing orange rays, hair gently lifted by static energy`,
+      text: `Even dust drifting through the window beam hangs motionless in the air. Your heart hammers against your ribs. Because for the first time in your life, you realize you weren't born like them.`,
     },
     {
       chapterTitle: 'The Rooftop Question',
       expression: 'talking',
       bg: 'night-rooftop',
       camera: 'pan-left',
-      cameraNote: 'Dramatic Pan across moonlit skyline',
-      pose: 'Explaining with raised hand',
-      text: `That night you climb the rusted stairs to the school rooftop just to breathe. You whisper the question out loud into the cold wind: "${cleanTitle}" Below you, the city blinks back like a game board waiting for its first move.`,
+      mood: 'rain',
+      transition: 'crossfade',
+      cameraNote: 'Cinematic Pan across rain-soaked skyline',
+      visualPrompt: `leaning against a wet chain-link fence on a dark school rooftop at night overlooking dazzling neon city lights, rain falling, scarf whipping in wind`,
+      text: `That night you climb to the rooftop just to breathe. Cold rain stings your face as you whisper the question into the dark: "${promptFlavor || cleanTitle}" Below you, a million windows blink back like eyes.`,
+    },
+    {
+      chapterTitle: 'Neon Shadows',
+      expression: 'talking',
+      bg: 'cyber-alley',
+      camera: 'pan-right',
+      mood: 'rain',
+      transition: 'panel-wipe',
+      cameraNote: 'Tracking pan through rain-soaked neon backstreet',
+      visualPrompt: `walking through a narrow rain-slicked neon alley reflecting pink and cyan signs, collar raised, tense watchful glance over shoulder`,
+      text: `Down in the lower district, rain turns neon signs into liquid knives on wet asphalt. Every reflection shows someone standing behind you—until you turn around and only steam fills the alley.`,
+    },
+    {
+      chapterTitle: 'The Warning',
+      expression: 'shocked',
+      bg: 'train-station',
+      camera: 'crash-zoom',
+      mood: 'rain',
+      transition: 'panel-wipe',
+      cameraNote: 'Panel Wipe + Crash-Zoom punch-in on midnight platform',
+      visualPrompt: `standing on a gleaming rain-slicked late-night train station platform, distant red warning lights reflecting in puddles, ominous shadow behind pillars`,
+      text: `Then every phone in the city lights up at once with an emergency tone. On the wet platform, reflections ripple backward—and the sky above the downtown towers splits purple.`,
+    },
+    {
+      chapterTitle: 'Glass Sanctuary',
+      expression: 'sad',
+      bg: 'penthouse-glass',
+      camera: 'pull-out',
+      mood: 'dramatic',
+      transition: 'crossfade',
+      cameraNote: 'Pull-Out above glittering city nightscape',
+      visualPrompt: `standing before floor-to-ceiling penthouse glass overlooking a burning amber cityscape, hand pressed softly against trembling glass`,
+      text: `High above the avenues, warning sirens echo in stereo. You watch helicopters sweep floodlights over places you used to walk barefoot, realizing silence will never return.`,
     },
     {
       chapterTitle: 'Weight of the Secret',
       expression: 'sad',
       bg: 'suburban-street',
-      camera: 'pan-right',
-      cameraNote: 'Soft drift showing isolation',
-      pose: 'Worried brow, slumped shoulders',
-      text: `Power isn't exciting at first—it's terrifyingly lonely. You sit at the kitchen table smiling through your mom's stories, knowing a single careless exhale could rewrite the sky above your neighborhood.`,
+      camera: 'pull-out',
+      mood: 'rain',
+      transition: 'crossfade',
+      cameraNote: 'Pull-Out showing isolation in pouring rain',
+      visualPrompt: `looking up toward dark pouring clouds outside a warm lit family home window, silhouette framed between safety and overwhelming power`,
+      text: `Power isn't exciting at first—it's terrifyingly lonely. One careless exhale could shatter the block where your parents left the porch light glowing for you.`,
+    },
+    {
+      chapterTitle: 'Beneath the Shrine',
+      expression: 'neutral',
+      bg: 'ancient-shrine',
+      camera: 'zoom-in',
+      mood: 'calm',
+      transition: 'crossfade',
+      cameraNote: 'Slow Push-In beneath crimson torii gates',
+      visualPrompt: `kneeling beside mist-wrapped ancient stone lanterns under towering red torii gates, golden rune dust drifting softly through bamboo`,
+      text: `Beneath the oldest bamboo grove in the valley, etched stone seals ignite the instant your shadow crosses them. Whatever sleeps inside your blood remembers names humanity forgot.`,
+    },
+    {
+      chapterTitle: 'Tactical Lockdown',
+      expression: 'talking',
+      bg: 'holo-command',
+      camera: 'pan-left',
+      mood: 'dramatic',
+      transition: 'panel-wipe',
+      cameraNote: 'Holographic sweep across crimson alert screens',
+      visualPrompt: `surrounded by glowing crimson tactical holographic threat monitors in a subterranean bunker, calm piercing eyes analyzing trajectory projections`,
+      text: `Three miles underground, alarms scream your biometrics across glass war-tables. Generals call it an extinction signature. You call it Tuesday catching up to you.`,
     },
     {
       chapterTitle: 'The Breaking Point',
       expression: 'angry',
       bg: 'stormy-sky',
       camera: 'shake',
-      cameraNote: 'Impact Shake on lightning crack',
-      pose: 'Grit teeth, intense glare',
-      text: `Then the sirens wail across town and the clouds tear open over the ridge. You tell yourself to stay hidden—until you hear your dad's voice shouting over the static. Something snaps inside your chest, and you stop holding back.`,
+      mood: 'storm',
+      transition: 'flash-red',
+      cameraNote: 'Impact Shake + crimson flash on thunder crack',
+      visualPrompt: `fierce furious glare in the middle of a violent lightning storm, dark shadow over brow, crackling red-gold energy flickering off clenched fists`,
+      text: `When the sirens wail and your family's voice breaks over static, hesitation dies instantly. Something ancient snaps awake behind your eyes—and you finally stop holding back.`,
+    },
+    {
+      chapterTitle: 'Shattered Earth',
+      expression: 'angry',
+      bg: 'shattered-arena',
+      camera: 'crash-zoom',
+      mood: 'embers',
+      transition: 'flash-white',
+      cameraNote: 'Explosion shockwave zoom across smoking crater',
+      visualPrompt: `standing inside a cracked blazing crater rim surrounded by hovering boulders and swirling cinder trails, torn sleeve, blazing battle stance`,
+      text: `The asphalt splits beneath your boots into jagged glowing trenches. Dust and pebbles float weightless around your shoulders before snapping outward faster than sound.`,
     },
     {
       chapterTitle: 'God-Mode Awakening',
       expression: 'god-mode',
       bg: 'celestial-realm',
-      camera: 'zoom-in',
-      cameraNote: 'Slow Push-In onto glowing gold eyes',
-      pose: 'Power-Up stance with energy aura',
+      camera: 'pull-out',
+      mood: 'power',
+      transition: 'zoom-through',
+      cameraNote: 'Zoom-Through plunge + dramatic pull-out reveal',
+      visualPrompt: `levitating mid-air above shattered storm clouds as golden celestial rings ignite behind him, blinding golden eyes, explosive golden lightning aura tearing open the night sky`,
       powerAura: true,
-      text: `Rain freezes three inches above your hair. Your eyes ignite solid gold, and one silent shockwave splits the clouds into a celestial sky. You step off the edge of the rooftop—and the air locks solid beneath your shoes.`,
+      text: `Rain freezes three inches above your hair. Your eyes ignite solid gold, and one silent shockwave turns midnight into blinding daylight. When you step off the rooftop edge, the sky itself locks solid beneath your boots.`,
+    },
+    {
+      chapterTitle: 'Obsidian Throne',
+      expression: 'god-mode',
+      bg: 'throne-cathedral',
+      camera: 'zoom-in',
+      mood: 'power',
+      transition: 'panel-wipe',
+      cameraNote: 'Rising push-in through shattered stained glass rays',
+      visualPrompt: `floating in a ruined obsidian gothic cathedral bathed in golden light beams pouring through broken stained glass, floating luminous halo fragments`,
+      powerAura: true,
+      text: `Old crowns fracture without a single touch. In the cathedral of ash and stained glass, every shadow kneels before the stillness in your voice.`,
+    },
+    {
+      chapterTitle: 'Eyes of the World',
+      expression: 'god-mode',
+      bg: 'orbital-station',
+      camera: 'crash-zoom',
+      mood: 'embers',
+      transition: 'flash-white',
+      cameraNote: 'Punchy Crash-Zoom on glowing eyes above Earth',
+      visualPrompt: `dramatic close-up portrait framed against the glowing curved horizon of Earth from orbit, swirling golden embers and obsidian darkness, piercing amber eyes`,
+      powerAura: true,
+      text: `Satellites spin blind. Every screen on earth goes static white as the world scrambles for a name to fear. Yet in all that godlike silence, you only care about one quiet street.`,
     },
     {
       chapterTitle: 'The Rule You Make',
       expression: 'pointing',
-      bg: 'night-rooftop',
-      camera: 'static',
-      cameraNote: 'Heroic pointing frame hold',
-      pose: 'Smug confident finger point',
-      text: `By sunrise the world knows something impossible stood above the skyline. Governments panic and satellites trace empty air. You simply point back toward one quiet house where two people left the porch light on for you.`,
+      bg: 'cliff-overlook',
+      camera: 'pan-right',
+      mood: 'embers',
+      transition: 'panel-wipe',
+      cameraNote: 'Diagonal panel wipe + epic sunset pan across horizon',
+      visualPrompt: `standing tall on a dramatic rocky cliff overlook at blazing crimson sunset, cloak and scarf billowing, pointing decisively across a glowing distant valley`,
+      text: `By sunrise, humanity learns a new law—written not in thunder, but in mercy. Whoever breaks the peace of the people you love answers directly to the sky.`,
     },
     {
       chapterTitle: 'Tomorrow Still Matters',
       expression: 'neutral',
-      bg: 'celestial-realm',
-      camera: 'zoom-in',
-      cameraNote: 'Calm Slow Push-In to outro card',
-      pose: 'Grounded calm smile',
-      text: `The hardest part of being a god raised by humans isn't controlling the lightning. It's choosing to walk downstairs, wipe your shoes on the mat, and sit at breakfast like tomorrow still matters.`,
+      bg: 'bridge-highway',
+      camera: 'pull-out',
+      mood: 'calm',
+      transition: 'crossfade',
+      cameraNote: 'Gentle Pull-Out sunrise finale frame',
+      visualPrompt: `walking calmly along an empty golden sunrise suspension bridge overlooking glowing water, soft golden rim light, warm hopeful anime finale shot`,
+      text: `Because the hardest part of being unbreakable isn't commanding the lightning. It's walking back downstairs, wiping your shoes on the mat, and sitting at breakfast like tomorrow still matters.`,
     },
   ];
 
-  const bgCache = new Map<string, string>();
-  return beats.slice(0, sceneCount).map((beat, idx) => {
+  const actLabels = [
+    'Act I · Spark',
+    'Act II · Fracture',
+    'Act III · Hunted',
+    'Act IV · Crucible',
+    'Act V · Ascension',
+    'Act VI · Reckoning',
+  ];
+
+  const keyframesBudget = Math.min(targetScenes, clampedMin <= 10 ? targetScenes : 18);
+  const keyframeUrls: string[] = [];
+
+  const scenes: TimelineScene[] = [];
+  let runningSec = 0;
+
+  for (let idx = 0; idx < targetScenes; idx++) {
+    const templateIdx =
+      targetScenes <= beats.length
+        ? Math.round((idx / Math.max(1, targetScenes - 1)) * (beats.length - 1))
+        : Math.floor((idx / targetScenes) * beats.length) % beats.length;
+    const beat = beats[templateIdx];
+    const actIdx = Math.min(actLabels.length - 1, Math.floor((idx / targetScenes) * actLabels.length));
+    const actNumber = actIdx + 1;
+    const cycleRound = Math.floor((idx * beats.length) / targetScenes);
+    const chapterSuffix = cycleRound > 0 ? ` · Part ${cycleRound + 1}` : '';
     const isGod = beat.expression === 'god-mode' || Boolean(beat.powerAura);
-    const baseSprite = exportAvatarDataUrl(
-      { ...avatarConfig, expression: beat.expression, backgroundMode: 'transparent' },
-      768,
-      { mouthShape: beat.expression === 'angry' ? 'grit-teeth' : 'closed', powerAura: isGod }
-    );
-    const openSprite = exportAvatarDataUrl(
-      { ...avatarConfig, expression: beat.expression, backgroundMode: 'transparent' },
-      768,
-      {
-        mouthShape: beat.expression === 'shocked' ? 'shocked-o' : 'wide-talk',
+
+    const variance = idx % 3 === 0 ? 1.12 : idx % 3 === 1 ? 0.94 : 0.96;
+    const sceneDur =
+      idx === targetScenes - 1
+        ? Math.max(5, Math.round((targetTotalSec - runningSec) * 10) / 10)
+        : Math.min(85, Math.max(5, Math.round(avgSecPerScene * variance * 10) / 10));
+    runningSec += sceneDur;
+
+    // For long-form 20m-80m timelines, share up to 18 crisp keyframes cleanly to avoid stalling browsers
+    const keyframeSlot = Math.floor((idx / targetScenes) * keyframesBudget);
+    let imageUrl = keyframeUrls[keyframeSlot];
+    if (!imageUrl) {
+      const promptWithConcept = promptFlavor
+        ? `${beat.visualPrompt}, inspired by: ${promptFlavor.slice(0, 120)}`
+        : beat.visualPrompt;
+      const fullPrompt = buildAnimeScenePrompt({
+        characterAnchor: anchor,
+        visualPrompt: promptWithConcept,
+        expression: beat.expression,
+        backgroundPreset: beat.bg,
+        mood: beat.mood,
         powerAura: isGod,
-      }
-    );
-    if (!bgCache.has(beat.bg)) {
-      bgCache.set(beat.bg, exportBackgroundDataUrl(beat.bg, 640, 360) || resolveBackgroundUrl(beat.bg));
+      });
+      imageUrl = buildPollinationsUrl(fullPrompt, seed + keyframeSlot * 17, { width: 1280, height: 720 });
+      keyframeUrls[keyframeSlot] = imageUrl;
     }
-    return {
+
+    const cycleNarration =
+      targetScenes <= beats.length
+        ? beat.text
+        : idx % 4 === 1 && promptFlavor
+        ? `${beat.text} Still echoing inside your memory: ${promptFlavor.slice(0, 110)}. Every second pushes ${name} closer to a point of no return.`
+        : beat.text;
+
+    scenes.push({
       id: `scene-${Date.now()}-${idx}`,
       chapterNumber: idx + 1,
-      chapterTitle: beat.chapterTitle,
-      narration: beat.text,
+      actNumber,
+      chapterTitle: `${beat.chapterTitle}${chapterSuffix}`,
+      narration: cycleNarration,
       expression: beat.expression,
       backgroundPreset: beat.bg,
-      backgroundUrl: bgCache.get(beat.bg) || resolveBackgroundUrl(beat.bg),
-      spriteUrl: baseSprite,
-      spriteOpenUrl: openSprite,
-      durationSec: estimateSceneDuration(beat.text),
+      backgroundUrl: imageUrl,
+      spriteUrl: imageUrl,
+      spriteOpenUrl: imageUrl,
+      durationSec: sceneDur,
       cameraMotion: beat.camera,
-      characterX: idx % 2 === 0 ? 0 : idx % 3 === 0 ? -8 : 8,
-      characterScale: isGod ? 1.02 : 0.94,
-      flipHorizontal: idx % 3 === 1,
-      lipSync: true,
-      cameraNote: beat.cameraNote,
+      characterX: 0,
+      characterScale: 1,
+      flipHorizontal: idx % 5 === 2,
+      lipSync: false,
+      cameraNote: `${actLabels[actIdx]} · ${beat.cameraNote}`,
       powerAura: isGod,
-      pose: beat.pose,
-      useVectorArt: true,
+      visualPrompt: beat.visualPrompt,
+      mood: beat.mood,
+      transitionType: beat.transition,
+      resolutionTag: '720p',
+      useVectorArt: false,
+    });
+  }
+
+  return scenes;
+}
+
+export async function generateCompleteAnimationScript(params: {
+  rawPrompt: string;
+  title: string;
+  protagonist: string;
+  lengthMinutes: number;
+  avatarConfig: AvatarConfig;
+  characterAnchor: string;
+  consistentSeed: number;
+  settings: ApiSettings;
+  onProgress?: (msg: string) => void;
+}): Promise<{ scenes: TimelineScene[]; usedAi: boolean }> {
+  const {
+    rawPrompt,
+    title,
+    protagonist,
+    lengthMinutes,
+    avatarConfig,
+    characterAnchor,
+    consistentSeed,
+    settings,
+    onProgress,
+  } = params;
+
+  const canUseAiText = !settings.freeBrowserMode && settings.activeTextProvider !== 'browser';
+  const clampedMin = Math.max(1, Math.min(180, lengthMinutes || 5));
+
+  if (!canUseAiText) {
+    return {
+      scenes: buildLocalStoryBlueprint(
+        title,
+        protagonist,
+        clampedMin,
+        avatarConfig,
+        characterAnchor,
+        consistentSeed,
+        rawPrompt
+      ),
+      usedAi: false,
     };
-  });
+  }
+
+  const totalActs = clampedMin <= 5 ? 1 : clampedMin <= 15 ? 2 : clampedMin <= 35 ? 4 : 6;
+  const scenesPerAct = clampedMin <= 1 ? 8 : clampedMin <= 5 ? 12 : 11;
+  const totalTargetSec = clampedMin * 60;
+  const allBgIds = BACKGROUND_PRESETS.map((b) => b.id).join(', ');
+  const collected: TimelineScene[] = [];
+  let priorSummary = 'Beginning of the story.';
+
+  try {
+    for (let act = 1; act <= totalActs; act++) {
+      onProgress?.(`AI Director writing Act ${act}/${totalActs} (${clampedMin}m epic)...`);
+      const actShareSec = Math.round(totalTargetSec / totalActs);
+      const secPerScene = Math.max(6, Math.round(actShareSec / scenesPerAct));
+
+      const sys = `You are a viral YouTube 2D anime animator & showrunner directing a ${clampedMin}-minute feature story.
+Return ONLY a valid JSON array of ${scenesPerAct} scene objects for Act ${act} of ${totalActs}.
+Each object MUST use these exact keys:
+- "chapterTitle": short dramatic 2-4 word scene title
+- "narration": gripping 2nd-person ("You...") storytelling beat (2-4 sentences, intense pacing)
+- "emotion": "neutral"|"talking"|"shocked"|"angry"|"sad"|"pointing"|"god-mode"
+- "backgroundType": choose from [${allBgIds}]
+- "cameraEffect": "zoom-in"|"pull-out"|"crash-zoom"|"pan-left"|"pan-right"|"shake"|"static"
+- "mood": "calm"|"dramatic"|"rain"|"storm"|"embers"|"power"
+- "transitionType": "crossfade"|"panel-wipe"|"zoom-through"|"flash-white"|"flash-red"
+- "powerAura": boolean
+- "visualPrompt": vivid anime action/camera framing visual description`;
+
+      const userMsg = `Title: "${title}"
+Protagonist: "${protagonist}" (${characterAnchor})
+Original User Prompt: "${rawPrompt}"
+Previous Act Continuity: ${priorSummary}
+Write Act ${act} of ${totalActs}.`;
+
+      const raw = await generateTextWithProvider(settings, sys, userMsg);
+      const parsed = extractScenesFromAIResponse(
+        raw,
+        avatarConfig,
+        characterAnchor,
+        consistentSeed + act * 101
+      );
+      if (parsed.length === 0) {
+        throw new Error('AI returned zero scenes');
+      }
+
+      parsed.forEach((s, idx) => {
+        collected.push({
+          ...s,
+          id: `scene-${Date.now()}-${act}-${idx}`,
+          chapterNumber: collected.length + 1,
+          actNumber: act,
+          durationSec: Math.min(85, Math.max(5, Math.round((secPerScene + (idx % 2 === 0 ? 1 : -1)) * 10) / 10)),
+        });
+      });
+
+      const tail = parsed[parsed.length - 1];
+      priorSummary = `Ended Act ${act} on "${tail.chapterTitle}": ${tail.narration.slice(0, 180)}`;
+    }
+
+    // Re-normalize durations cleanly to hit clampedMin exact target
+    const currentSum = collected.reduce((acc, s) => acc + s.durationSec, 0);
+    if (currentSum > 0 && Math.abs(currentSum - totalTargetSec) > 5) {
+      const ratio = totalTargetSec / currentSum;
+      collected.forEach((s) => {
+        s.durationSec = Math.max(4.5, Math.min(90, Math.round(s.durationSec * ratio * 10) / 10));
+      });
+    }
+
+    return { scenes: collected, usedAi: true };
+  } catch {
+    return {
+      scenes: buildLocalStoryBlueprint(
+        title,
+        protagonist,
+        clampedMin,
+        avatarConfig,
+        characterAnchor,
+        consistentSeed,
+        rawPrompt
+      ),
+      usedAi: false,
+    };
+  }
 }
 
 export function extractScenesFromAIResponse(
   raw: string,
-  avatarConfig: AvatarConfig
+  avatarConfig: AvatarConfig,
+  customAnchor?: string,
+  seedOverride?: number
 ): TimelineScene[] {
   const trimmed = raw.trim();
   const jsonMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
   const candidate = jsonMatch ? jsonMatch[1].trim() : trimmed;
-  const bgCache = new Map<string, string>();
+  const anchor = customAnchor?.trim() || buildCharacterAnchor(avatarConfig);
+  const seed = seedOverride ?? computeStorySeed(anchor + trimmed.slice(0, 80));
 
   const makeScene = (
     idx: number,
@@ -659,47 +1378,46 @@ export function extractScenesFromAIResponse(
     bgPreset: string,
     cameraMotion: CameraMotionId,
     cameraNote: string,
-    pose?: string,
+    visualPrompt?: string,
+    moodRaw?: string,
+    transitionRaw?: string,
     powerAura?: boolean
   ): TimelineScene => {
     const isGod = expr === 'god-mode' || Boolean(powerAura);
     const resolvedBg = mapBackgroundAlias(bgPreset);
-    const baseSprite = exportAvatarDataUrl(
-      { ...avatarConfig, expression: expr, backgroundMode: 'transparent' },
-      768,
-      { mouthShape: expr === 'angry' ? 'grit-teeth' : 'closed', powerAura: isGod }
-    );
-    const openSprite = exportAvatarDataUrl(
-      { ...avatarConfig, expression: expr, backgroundMode: 'transparent' },
-      768,
-      { mouthShape: expr === 'shocked' ? 'shocked-o' : 'wide-talk', powerAura: isGod }
-    );
-    if (!bgCache.has(resolvedBg)) {
-      bgCache.set(
-        resolvedBg,
-        exportBackgroundDataUrl(resolvedBg, 640, 360) || resolveBackgroundUrl(resolvedBg)
-      );
-    }
+    const mood = mapMoodAlias(moodRaw || '', isGod ? 'god-mode' : expr, resolvedBg);
+    const transitionType = mapTransitionAlias(transitionRaw || '', cameraMotion, expr);
+    const fullPrompt = buildAnimeScenePrompt({
+      characterAnchor: anchor,
+      visualPrompt,
+      expression: isGod ? 'god-mode' : expr,
+      backgroundPreset: resolvedBg,
+      mood,
+      powerAura: isGod,
+    });
+    const imageUrl = buildPollinationsUrl(fullPrompt, seed, { width: 1280, height: 720 });
     return {
       id: `scene-${Date.now()}-${idx}`,
       chapterNumber: idx + 1,
       chapterTitle,
       narration,
-      expression: expr,
+      expression: isGod ? 'god-mode' : expr,
       backgroundPreset: resolvedBg,
-      backgroundUrl: bgCache.get(resolvedBg) || resolveBackgroundUrl(resolvedBg),
-      spriteUrl: baseSprite,
-      spriteOpenUrl: openSprite,
-      durationSec: estimateSceneDuration(narration),
+      backgroundUrl: imageUrl || resolveBackgroundUrl(resolvedBg),
+      spriteUrl: imageUrl,
+      spriteOpenUrl: imageUrl,
+      durationSec: Math.max(4.5, Math.min(10, estimateSceneDuration(narration))),
       cameraMotion,
-      characterX: idx % 2 === 0 ? 0 : idx % 3 === 0 ? -6 : 6,
-      characterScale: isGod ? 1.02 : 0.94,
-      flipHorizontal: idx % 4 === 2,
-      lipSync: true,
+      characterX: 0,
+      characterScale: 1,
+      flipHorizontal: false,
+      lipSync: false,
       cameraNote,
-      pose,
       powerAura: isGod,
-      useVectorArt: true,
+      visualPrompt,
+      mood,
+      transitionType,
+      useVectorArt: false,
     };
   };
 
@@ -719,23 +1437,25 @@ export function extractScenesFromAIResponse(
           const powerAura =
             Boolean(item.powerAura) ||
             expr === 'god-mode' ||
-            /god[- ]?mode|gold eyes|aura/i.test(String(item.emotion ?? item.pose ?? ''));
+            /god[- ]?mode|gold eyes|aura/i.test(String(item.emotion ?? item.visualPrompt ?? ''));
           const cam = mapCameraAlias(
             String(item.cameraEffect ?? item.cameraMotion ?? ''),
-            expr,
+            powerAura ? 'god-mode' : expr,
             idx
           );
           const bg = String(item.backgroundType ?? item.backgroundPreset ?? 'night-rooftop');
-          const pose = item.pose ? String(item.pose) : undefined;
+          const visualPrompt = String(item.visualPrompt ?? item.visualDescription ?? item.pose ?? '').trim() || undefined;
           return makeScene(
             idx,
-            String(item.chapterTitle ?? `Chapter ${idx + 1}`),
+            String(item.chapterTitle ?? `Scene ${idx + 1}`),
             String(item.narration ?? ''),
-            powerAura ? 'god-mode' : expr,
+            expr,
             bg,
             cam,
-            String(item.cameraNote ?? item.cameraEffect ?? 'Dynamic 2D framing'),
-            pose,
+            String(item.cameraNote ?? item.cameraEffect ?? 'Dynamic anime camera'),
+            visualPrompt,
+            item.mood ? String(item.mood) : undefined,
+            item.transitionType ? String(item.transitionType) : undefined,
             powerAura
           );
         });
@@ -764,6 +1484,7 @@ export function extractScenesFromAIResponse(
     'night-rooftop',
     'stormy-sky',
     'celestial-realm',
+    'cliff-overlook',
   ];
   const cycleExpr: ExpressionId[] = [
     'neutral',
@@ -774,7 +1495,7 @@ export function extractScenesFromAIResponse(
     'god-mode',
     'pointing',
   ];
-  return paragraphs.slice(0, 10).map((text, idx) => {
+  return paragraphs.slice(0, 12).map((text, idx) => {
     const expr = cycleExpr[idx % cycleExpr.length];
     return makeScene(
       idx,
@@ -783,7 +1504,9 @@ export function extractScenesFromAIResponse(
       expr,
       cycleBg[idx % cycleBg.length],
       mapCameraAlias('', expr, idx),
-      'Auto-matched camera motion',
+      'Auto-matched anime framing',
+      undefined,
+      undefined,
       undefined,
       expr === 'god-mode'
     );

@@ -87,7 +87,7 @@ service cloud.firestore {
         && data.mode is string
         && data.mode in ['offline', 'api']
         && data.styleId is string
-        && data.styleId in ['ifnation', 'webcomic', 'flash']
+        && data.styleId in ['manhwa', 'webcomic', 'flash']
         && data.lengthMinutes is number
         && data.lengthMinutes in [1, 5, 10, 20]
         && data.narratorPreset is string

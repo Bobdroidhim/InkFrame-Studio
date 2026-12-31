@@ -65,8 +65,13 @@ import {
   estimateSceneDuration,
   resolveBackgroundUrl,
 } from './lib/constants';
-import { buildLocalStoryBlueprint } from './lib/providers';
-import { exportAvatarDataUrl } from './lib/avatarRenderer';
+import { buildLocalStoryBlueprint, generateVideoClipWithProvider } from './lib/providers';
+import {
+  buildAnimeScenePrompt,
+  buildCharacterAnchor,
+  buildPollinationsUrl,
+  computeStorySeed,
+} from './lib/animeImageEngine';
 import { AccountVaultModal } from './components/AccountVaultModal';
 import { ProjectsHub } from './components/ProjectsHub';
 import { ProfileAvatarIcon } from './components/ProfileAvatarIcon';
@@ -88,7 +93,7 @@ const RAIL_ITEMS: Array<{
 }> = [
   { id: 'beginner', label: 'Auto-Studio', icon: Wand2 },
   { id: 'character', label: 'Character', icon: UserSquare2 },
-  { id: 'backgrounds', label: 'Backgrounds', icon: ImageIcon },
+  { id: 'backgrounds', label: '4K Library', icon: ImageIcon },
   { id: 'script', label: 'Script', icon: MessageSquareText },
   { id: 'timeline', label: 'Timeline', icon: Film },
   { id: 'projects', label: 'Projects', icon: FolderOpen },
@@ -166,7 +171,8 @@ function createInitialStory(avatar: AvatarConfig): StoryProject {
     title,
     protagonistName: 'Kai',
     lengthMinutes: 5,
-    styleId: avatar.styleId || 'ifnation',
+    styleId:
+      avatar.styleId === 'webcomic' || avatar.styleId === 'flash' ? avatar.styleId : 'manhwa',
     narratorPreset: 'storyteller',
     subtitleStyle: 'youtube',
     scenes: buildLocalStoryBlueprint(title, 'Kai', 5, avatar),
@@ -234,6 +240,8 @@ export default function App() {
   );
   const [currentTimeSec, setCurrentTimeSec] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [animatingSceneId, setAnimatingSceneId] = useState<string | null>(null);
+  const [sceneVideoError, setSceneVideoError] = useState<string | null>(null);
 
   const openVault = (tab: 'cloud' | 'keys' | 'profile') => {
     setVaultInitialTab(tab);
@@ -304,12 +312,18 @@ export default function App() {
     const openrouter = pickDefaultKey(activeProfile, 'openrouter');
     const openai = pickDefaultKey(activeProfile, 'openai');
     const anthropic = pickDefaultKey(activeProfile, 'anthropic');
+    const fal = pickDefaultKey(activeProfile, 'fal');
+    const runway = pickDefaultKey(activeProfile, 'runway');
+    const luma = pickDefaultKey(activeProfile, 'luma');
 
     setSettings((prev) => ({
       ...prev,
       freeBrowserMode: activeProfile.freeBrowserMode,
       activeTextProvider: activeProfile.activeTextProvider,
       activeImageProvider: activeProfile.activeImageProvider,
+      activeVideoProvider: activeProfile.freeBrowserMode
+        ? 'none'
+        : activeProfile.activeVideoProvider ?? 'none',
       geminiKey: gemini?.key ?? '',
       geminiTextModel: gemini?.textModel || prev.geminiTextModel,
       geminiImageModel: gemini?.imageModel || prev.geminiImageModel,
@@ -321,6 +335,13 @@ export default function App() {
       openaiImageModel: openai?.imageModel || prev.openaiImageModel,
       anthropicKey: anthropic?.key ?? '',
       anthropicTextModel: anthropic?.textModel || prev.anthropicTextModel,
+      falKey: fal?.key ?? '',
+      falImageModel: fal?.imageModel || prev.falImageModel,
+      falVideoModel: fal?.videoModel || prev.falVideoModel,
+      runwayKey: runway?.key ?? '',
+      runwayVideoModel: runway?.videoModel || prev.runwayVideoModel,
+      lumaKey: luma?.key ?? '',
+      lumaVideoModel: luma?.videoModel || prev.lumaVideoModel,
     }));
   }, [activeProfile, vaultReady]);
 
@@ -420,23 +441,34 @@ export default function App() {
   };
 
   const handleSwapExpression = (sceneId: string, expr: ExpressionId) => {
+    const target = story.scenes.find((s) => s.id === sceneId);
     const isGod = expr === 'god-mode';
-    const closed = exportAvatarDataUrl(
-      { ...avatarConfig, expression: expr, backgroundMode: 'transparent' },
-      768,
-      { mouthShape: expr === 'angry' ? 'grit-teeth' : 'closed', powerAura: isGod }
-    );
-    const open = exportAvatarDataUrl(
-      { ...avatarConfig, expression: expr, backgroundMode: 'transparent' },
-      768,
-      { mouthShape: expr === 'shocked' ? 'shocked-o' : 'wide-talk', powerAura: isGod }
-    );
+    const anchor =
+      story.characterAnchor?.trim() ||
+      buildCharacterAnchor(avatarConfig, story.protagonistName);
+    const seed =
+      story.consistentSeed ??
+      computeStorySeed(`${story.title}-${story.protagonistName}`);
+    const fullPrompt = buildAnimeScenePrompt({
+      characterAnchor: anchor,
+      visualPrompt: target?.visualPrompt,
+      expression: expr,
+      backgroundPreset: target?.backgroundPreset || 'night-rooftop',
+      mood: isGod ? 'power' : target?.mood,
+      powerAura: isGod,
+    });
+    const imgUrl = buildPollinationsUrl(fullPrompt, seed + (target?.chapterNumber ?? 1) * 17, {
+      width: 1280,
+      height: 720,
+    });
     updateScene(sceneId, {
       expression: expr,
-      spriteUrl: closed,
-      spriteOpenUrl: open,
+      backgroundUrl: imgUrl,
+      spriteUrl: imgUrl,
+      spriteOpenUrl: imgUrl,
       powerAura: isGod,
-      useVectorArt: true,
+      mood: isGod ? 'power' : target?.mood,
+      useVectorArt: false,
     });
   };
 
@@ -444,7 +476,10 @@ export default function App() {
     const id = targetSceneId ?? activeScene?.id;
     if (!id) return;
     if (asset.type === 'background') {
-      updateScene(id, { backgroundUrl: asset.url });
+      updateScene(id, {
+        backgroundUrl: asset.url,
+        ...(asset.videoUrl ? { videoUrl: asset.videoUrl } : {}),
+      });
     } else {
       updateScene(id, {
         spriteUrl: asset.url,
@@ -459,17 +494,23 @@ export default function App() {
 
   const handleAddScene = () => {
     const nextNum = story.scenes.length + 1;
-    const closed = exportAvatarDataUrl(
-      { ...avatarConfig, expression: 'talking', backgroundMode: 'transparent' },
-      768,
-      { mouthOpen: false }
-    );
-    const open = exportAvatarDataUrl(
-      { ...avatarConfig, expression: 'talking', backgroundMode: 'transparent' },
-      768,
-      { mouthOpen: true }
-    );
+    const anchor =
+      story.characterAnchor?.trim() ||
+      buildCharacterAnchor(avatarConfig, story.protagonistName);
+    const seed =
+      story.consistentSeed ??
+      computeStorySeed(`${story.title}-${story.protagonistName}`);
     const narration = 'You take a deep breath and step into the next twist of the story.';
+    const fullPrompt = buildAnimeScenePrompt({
+      characterAnchor: anchor,
+      expression: 'talking',
+      backgroundPreset: 'night-rooftop',
+      mood: 'dramatic',
+    });
+    const imgUrl = buildPollinationsUrl(fullPrompt, seed + nextNum * 17, {
+      width: 1280,
+      height: 720,
+    });
     const next: TimelineScene = {
       id: `scene-${Date.now()}`,
       chapterNumber: nextNum,
@@ -477,17 +518,19 @@ export default function App() {
       narration,
       expression: 'talking',
       backgroundPreset: 'night-rooftop',
-      backgroundUrl: resolveBackgroundUrl('night-rooftop', assets),
-      spriteUrl: closed,
-      spriteOpenUrl: open,
-      durationSec: estimateSceneDuration(narration),
+      backgroundUrl: imgUrl || resolveBackgroundUrl('night-rooftop', assets),
+      spriteUrl: imgUrl,
+      spriteOpenUrl: imgUrl,
+      durationSec: Math.max(4.5, estimateSceneDuration(narration)),
       cameraMotion: 'zoom-in',
       characterX: 0,
-      characterScale: 0.92,
+      characterScale: 1,
       flipHorizontal: false,
-      lipSync: true,
-      cameraNote: 'Standard shot',
-      useVectorArt: true,
+      lipSync: false,
+      cameraNote: 'Slow Push-In',
+      mood: 'dramatic',
+      transitionType: 'crossfade',
+      useVectorArt: false,
     };
     setStory((prev) => ({
       ...prev,
@@ -523,6 +566,82 @@ export default function App() {
     setStory((prev) => ({ ...prev, scenes: nextScenes, updatedAt: Date.now() }));
     setActiveSceneId(nextScenes[0]?.id ?? null);
     setCurrentTimeSec(0);
+  };
+
+  const handleMoveScene = (sceneId: string, dir: -1 | 1) => {
+    const idx = story.scenes.findIndex((s) => s.id === sceneId);
+    const targetIdx = idx + dir;
+    if (idx === -1 || targetIdx < 0 || targetIdx >= story.scenes.length) return;
+    const next = [...story.scenes];
+    const [moved] = next.splice(idx, 1);
+    next.splice(targetIdx, 0, moved);
+    const renumbered = next.map((s, i) => ({ ...s, chapterNumber: i + 1 }));
+    setStory((prev) => ({ ...prev, scenes: renumbered, updatedAt: Date.now() }));
+  };
+
+  const handleRegenSceneArt = (sceneId: string) => {
+    const target = story.scenes.find((s) => s.id === sceneId);
+    if (!target) return;
+    const anchor =
+      story.characterAnchor?.trim() ||
+      buildCharacterAnchor(avatarConfig, story.protagonistName);
+    const seed =
+      (story.consistentSeed ?? computeStorySeed(`${story.title}-${story.protagonistName}`)) +
+      target.chapterNumber * 17 +
+      (Date.now() % 997);
+    const isGod = target.expression === 'god-mode' || Boolean(target.powerAura);
+    const fullPrompt = buildAnimeScenePrompt({
+      characterAnchor: anchor,
+      visualPrompt: target.visualPrompt,
+      expression: target.expression,
+      backgroundPreset: target.backgroundPreset || 'night-rooftop',
+      mood: target.mood,
+      powerAura: isGod,
+    });
+    const imgUrl = buildPollinationsUrl(fullPrompt, seed, { width: 1280, height: 720 });
+    updateScene(sceneId, {
+      backgroundUrl: imgUrl,
+      spriteUrl: imgUrl,
+      spriteOpenUrl: imgUrl,
+      useVectorArt: false,
+    });
+  };
+
+  const handleAnimateSceneClip = async (sceneId: string) => {
+    if (settings.freeBrowserMode || !settings.activeVideoProvider || settings.activeVideoProvider === 'none') {
+      openVault('keys');
+      return;
+    }
+    const target = story.scenes.find((s) => s.id === sceneId);
+    if (!target) return;
+    setAnimatingSceneId(sceneId);
+    setSceneVideoError(null);
+    try {
+      const anchor =
+        story.characterAnchor?.trim() ||
+        buildCharacterAnchor(avatarConfig, story.protagonistName);
+      const motionPrompt = buildAnimeScenePrompt({
+        characterAnchor: anchor,
+        visualPrompt: `${target.visualPrompt || target.narration}, cinematic camera motion, dynamic 2D anime sakuga motion clip`,
+        expression: target.expression,
+        backgroundPreset: target.backgroundPreset || 'night-rooftop',
+        mood: target.mood,
+        powerAura: target.expression === 'god-mode' || Boolean(target.powerAura),
+      });
+      const vidUrl = await generateVideoClipWithProvider(settings, motionPrompt, {
+        imageUrl: target.backgroundUrl,
+        durationSec: target.durationSec,
+      });
+      updateScene(sceneId, { videoUrl: vidUrl });
+    } catch (err) {
+      setSceneVideoError(
+        err instanceof Error
+          ? err.message
+          : 'Paid AI video clip generation failed. Verify API key and credits.'
+      );
+    } finally {
+      setAnimatingSceneId(null);
+    }
   };
 
   const handleQuickSwapCamera = (sceneId: string) => {
@@ -607,6 +726,7 @@ export default function App() {
       freeBrowserMode: true,
       activeTextProvider: 'browser',
       activeImageProvider: 'browser',
+      activeVideoProvider: 'none',
       apiKeys: [],
       createdAt: now,
       updatedAt: now,
@@ -908,6 +1028,36 @@ export default function App() {
     setIsPlaying(false);
   };
 
+  // Timeline keyboard shortcuts (Space = Play/Pause, Left/Right = Jump scene)
+  useEffect(() => {
+    if (mode !== 'timeline') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        setIsPlaying((prev) => !prev);
+      } else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+        e.preventDefault();
+        const delta = e.code === 'ArrowLeft' ? -1 : 1;
+        const idx = Math.max(
+          0,
+          story.scenes.findIndex((s) => s.id === activeSceneId)
+        );
+        const nextIdx = Math.min(story.scenes.length - 1, Math.max(0, idx + delta));
+        const target = story.scenes[nextIdx];
+        if (!target) return;
+        let start = 0;
+        for (let i = 0; i < nextIdx; i++) start += Math.max(1, story.scenes[i].durationSec);
+        setIsPlaying(false);
+        setActiveSceneId(target.id);
+        setCurrentTimeSec(start);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mode, story.scenes, activeSceneId]);
+
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-[#0a0b0e] text-[#f1f3f5]">
       {/* Compact Top Utility Bar (CapCut / Linear Inspired) */}
@@ -1025,7 +1175,7 @@ export default function App() {
         {/* Panel 2: Center Interactive Stage / Studio Workspace + Bottom Timeline */}
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
           {mode === 'timeline' ? (
-            <>
+            <div key="workspace-timeline" className="studio-view-enter flex min-h-0 flex-1 flex-col overflow-hidden">
               <div className="min-h-0 flex-1 overflow-hidden">
                 <StudioStage
                   scenes={story.scenes}
@@ -1038,23 +1188,38 @@ export default function App() {
                   subtitleStyle={story.subtitleStyle}
                   narratorPreset={story.narratorPreset}
                   avatarConfig={avatarConfig}
+                  sfxVolume={story.sfxVolume ?? 0.55}
+                  autoBgmEnabled={story.autoBgmEnabled !== false}
+                  bgmVolume={story.bgmVolume ?? 0.34}
+                  bgmMood={story.bgmMood ?? 'dark-piano'}
+                  cinematicBars={story.cinematicBars !== false}
+                  autoChapterCards={story.autoChapterCards !== false}
+                  autoSpeedLines={story.autoSpeedLines !== false}
+                  autoOutroCard={story.autoOutroCard !== false}
                 />
               </div>
               <MultiTrackTimeline
                 scenes={story.scenes}
                 activeSceneId={activeSceneId}
                 currentTimeSec={currentTimeSec}
+                isPlaying={isPlaying}
                 onSelectScene={handleSelectSceneAndJump}
                 onScrub={handleScrub}
                 onAddScene={handleAddScene}
                 onDuplicateScene={handleDuplicateScene}
+                onMoveScene={handleMoveScene}
                 onDeleteScene={handleDeleteScene}
                 onDropAssetOnScene={(sceneId, asset) => handleApplyAssetToScene(asset, sceneId)}
                 onQuickSwapCamera={handleQuickSwapCamera}
+                sfxVolume={story.sfxVolume ?? 0.55}
+                onSfxVolumeChange={(vol) =>
+                  setStory((prev) => ({ ...prev, sfxVolume: vol, updatedAt: Date.now() }))
+                }
               />
-            </>
+            </div>
           ) : (
             <main className="min-w-0 flex-1 overflow-y-auto bg-[#0b0c10] px-4 py-6 sm:px-7">
+              <div key={`workspace-${mode}`} className="studio-view-enter">
               {mode === 'beginner' && (
                 <BeginnerAutoStudio
                   settings={settings}
@@ -1097,9 +1262,12 @@ export default function App() {
                   <TabBackgroundGenerator
                     settings={settings}
                     onSaveAsset={handleSaveAsset}
-                    onSendBackgroundToStage={(url) => {
+                    onSendBackgroundToStage={(url, _label, videoUrl) => {
                       if (activeScene) {
-                        updateScene(activeScene.id, { backgroundUrl: url });
+                        updateScene(activeScene.id, {
+                          backgroundUrl: url,
+                          ...(videoUrl ? { videoUrl } : {}),
+                        });
                       }
                       setMode('timeline');
                     }}
@@ -1131,6 +1299,7 @@ export default function App() {
                   onDeleteProject={handleDeleteProject}
                 />
               )}
+              </div>
             </main>
           )}
         </div>
@@ -1145,7 +1314,12 @@ export default function App() {
             }
             onUpdateScene={updateScene}
             onSwapExpression={handleSwapExpression}
+            onRegenerateSceneArt={handleRegenSceneArt}
             assets={assets}
+            activeVideoProvider={settings.activeVideoProvider}
+            animatingSceneId={animatingSceneId}
+            onAnimateSceneClip={handleAnimateSceneClip}
+            videoErrorMsg={sceneVideoError}
             onApplyAsset={(asset) => handleApplyAssetToScene(asset)}
             onDownloadAsset={handleDownloadAsset}
             onDeleteAsset={handleDeleteAsset}
@@ -1179,8 +1353,8 @@ export default function App() {
 
       {/* Mobile Inspector Slide-Over */}
       {mobileInspectorOpen && (
-        <div className="fixed inset-0 z-40 flex justify-end bg-black/70 lg:hidden">
-          <div className="h-full w-[310px] max-w-[90vw]">
+        <div className="studio-backdrop-enter fixed inset-0 z-40 flex justify-end bg-black/70 lg:hidden">
+          <div className="studio-modal-enter h-full w-[310px] max-w-[90vw]">
             <RightInspectorDrawer
               activeScene={activeScene}
               subtitleStyle={story.subtitleStyle}
@@ -1189,7 +1363,12 @@ export default function App() {
               }
               onUpdateScene={updateScene}
               onSwapExpression={handleSwapExpression}
+              onRegenerateSceneArt={handleRegenSceneArt}
               assets={assets}
+              activeVideoProvider={settings.activeVideoProvider}
+              animatingSceneId={animatingSceneId}
+              onAnimateSceneClip={handleAnimateSceneClip}
+              videoErrorMsg={sceneVideoError}
               onApplyAsset={(asset) => handleApplyAssetToScene(asset)}
               onDownloadAsset={handleDownloadAsset}
               onDeleteAsset={handleDeleteAsset}

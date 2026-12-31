@@ -1,19 +1,31 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import JSZip from 'jszip';
 import {
   Archive,
+  Check,
   CheckCircle2,
+  Copy,
   Download,
   Film,
+  Image as ImageIcon,
   Loader2,
+  RefreshCw,
   Volume2,
   X,
 } from 'lucide-react';
 import { AvatarConfig, StoryProject, StudioAsset } from '../types/studio';
 import {
+  ExportResolutionPreset,
   getSupportedVideoMimeTypes,
   renderTimelineToVideoBlob,
 } from '../lib/videoRenderer';
+import {
+  ThumbnailStyleId,
+  buildAutoThumbnailHook,
+  buildYouTubeUploadKit,
+  renderYouTubeThumbnailDataUrl,
+} from '../lib/thumbnailGenerator';
+import { formatDurationLabel } from '../lib/constants';
 
 interface ExportVideoModalProps {
   isOpen: boolean;
@@ -42,9 +54,20 @@ export function ExportVideoModal({
   avatarConfig,
 }: ExportVideoModalProps) {
   const formats = useMemo(() => getSupportedVideoMimeTypes(), []);
+  const [modalTab, setModalTab] = useState<'video' | 'youtube'>('video');
   const [selectedMime, setSelectedMime] = useState(formats[0]?.mime ?? 'video/webm');
+  const [resolutionPreset, setResolutionPreset] = useState<ExportResolutionPreset>('720p');
   const [includeSubtitles, setIncludeSubtitles] = useState(true);
   const [includeAmbientPad, setIncludeAmbientPad] = useState(true);
+  const [enableBgm, setEnableBgm] = useState(project.autoBgmEnabled !== false);
+
+  const [thumbHook, setThumbHook] = useState(
+    project.thumbnailHookText || buildAutoThumbnailHook(project.title)
+  );
+  const [thumbStyle, setThumbStyle] = useState<ThumbnailStyleId>('gold');
+  const [thumbUrl, setThumbUrl] = useState<string | null>(null);
+  const [thumbLoading, setThumbLoading] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const [rendering, setRendering] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -56,7 +79,34 @@ export function ExportVideoModal({
   const [zipping, setZipping] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
+  const uploadKit = useMemo(() => buildYouTubeUploadKit(project), [project]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setThumbHook(project.thumbnailHookText || buildAutoThumbnailHook(project.title));
+    if (modalTab === 'youtube' && !thumbUrl) {
+      setThumbLoading(true);
+      void renderYouTubeThumbnailDataUrl(
+        project,
+        project.thumbnailHookText || buildAutoThumbnailHook(project.title),
+        thumbStyle
+      )
+        .then(setThumbUrl)
+        .finally(() => setThumbLoading(false));
+    }
+  }, [isOpen, modalTab, project, thumbStyle, thumbUrl]);
+
   if (!isOpen) return null;
+
+  const copyText = async (key: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(null), 1600);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
 
   const totalSec = project.scenes.reduce((sum, s) => sum + Math.max(1, s.durationSec), 0);
   const voiceScenesCount = project.scenes.filter((s) => Boolean(s.audioUrl)).length;
@@ -80,6 +130,10 @@ export function ExportVideoModal({
         mimeType: selectedMime,
         includeSubtitles,
         includeAmbientPad,
+        sfxVolume: project.sfxVolume ?? 0.55,
+        enableBgm,
+        bgmVolume: project.bgmVolume ?? 0.34,
+        resolutionPreset,
         avatarConfig,
         signal: controller.signal,
         onProgress: (info) => {
@@ -183,11 +237,11 @@ export function ExportVideoModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+      className="studio-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
       onClick={() => !rendering && onClose()}
     >
       <div
-        className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[#2a2f3c] bg-[#111318] shadow-2xl"
+        className="studio-modal-enter flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[#2a2f3c] bg-[#111318] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -196,10 +250,10 @@ export function ExportVideoModal({
             <Film className="h-5 w-5 text-[#f59e0b]" />
             <div>
               <h2 className="font-display text-base font-bold text-[#f1f3f5]">
-                Export Video (1280×720 · 30fps)
+                Export Video (60fps Studio Render)
               </h2>
               <p className="text-xs text-[#8d95a6] tabular-nums">
-                {project.scenes.length} scenes · {Math.round(totalSec)}s total · rendered directly in your browser
+                {project.scenes.length} anime scenes · {formatDurationLabel(totalSec)} · SFX, transitions &amp; subtitles baked in
               </p>
             </div>
           </div>
@@ -214,12 +268,181 @@ export function ExportVideoModal({
           </button>
         </div>
 
+        {/* Tab Switcher */}
+        <div className="flex gap-1 border-b border-[#222630] bg-[#0e1015] px-6 py-2">
+          <button
+            type="button"
+            onClick={() => setModalTab('video')}
+            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+              modalTab === 'video'
+                ? 'bg-[#252a36] text-[#fcd34d]'
+                : 'text-[#8891a2] hover:text-white'
+            }`}
+          >
+            <Film className="h-3.5 w-3.5" />
+            Video Export
+          </button>
+          <button
+            type="button"
+            onClick={() => setModalTab('youtube')}
+            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+              modalTab === 'youtube'
+                ? 'bg-[#252a36] text-[#fcd34d]'
+                : 'text-[#8891a2] hover:text-white'
+            }`}
+          >
+            <ImageIcon className="h-3.5 w-3.5" />
+            Thumbnail &amp; YouTube Kit
+          </button>
+        </div>
+
         {/* Body */}
+        {modalTab === 'youtube' ? (
+          <div className="space-y-4 overflow-y-auto px-6 py-5">
+            <div className="space-y-3 rounded-lg border border-[#252935] bg-[#0c0e13] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-[#f1f3f5]">
+                  Auto YouTube Thumbnail (1280×720)
+                </p>
+                {thumbUrl && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const link = document.createElement('a');
+                      link.href = thumbUrl;
+                      link.download = `thumbnail-${project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 32)}.png`;
+                      document.body.appendChild(link);
+                      link.click();
+                      link.remove();
+                    }}
+                    className="flex items-center gap-1.5 rounded-md bg-[#f59e0b] px-3 py-1.5 text-[11px] font-bold text-[#0c0d10] hover:bg-[#fbbf24]"
+                  >
+                    <Download className="h-3 w-3" />
+                    Download PNG
+                  </button>
+                )}
+              </div>
+
+              <div className="relative aspect-video w-full overflow-hidden rounded-md border border-[#2c313d] bg-[#07080d]">
+                {thumbUrl ? (
+                  <img src={thumbUrl} alt="YouTube thumbnail" className="h-full w-full object-cover" />
+                ) : (
+                  <div className="flex h-full items-center justify-center text-xs text-[#8d95a6]">
+                    {thumbLoading ? 'Rendering thumbnail...' : 'Click Refresh to generate'}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={thumbHook}
+                  onChange={(e) => setThumbHook(e.target.value)}
+                  className="h-9 min-w-[180px] flex-1 rounded-md border border-[#2c313d] bg-[#14171f] px-3 text-xs font-bold uppercase text-[#f1f3f5]"
+                />
+                <select
+                  value={thumbStyle}
+                  onChange={(e) => setThumbStyle(e.target.value as ThumbnailStyleId)}
+                  className="h-9 rounded-md border border-[#2c313d] bg-[#14171f] px-2.5 text-xs text-[#f1f3f5]"
+                >
+                  <option value="gold">Studio Gold</option>
+                  <option value="crimson">Crimson Threat</option>
+                  <option value="ice">Ice Electric</option>
+                </select>
+                <button
+                  type="button"
+                  disabled={thumbLoading}
+                  onClick={async () => {
+                    setThumbLoading(true);
+                    try {
+                      setThumbUrl(await renderYouTubeThumbnailDataUrl(project, thumbHook, thumbStyle));
+                    } finally {
+                      setThumbLoading(false);
+                    }
+                  }}
+                  className="flex h-9 items-center gap-1.5 rounded-md border border-[#3a4254] bg-[#181c26] px-3 text-xs font-semibold text-[#f1f3f5] hover:border-[#f59e0b]"
+                >
+                  {thumbLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                  Refresh
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-2 rounded-lg border border-[#252935] bg-[#14171e] p-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-[#f1f3f5]">Description &amp; Timestamped Chapters</span>
+                <button
+                  type="button"
+                  onClick={() => void copyText('desc', uploadKit.description)}
+                  className="flex items-center gap-1 text-[11px] font-medium text-[#fcd34d] hover:underline"
+                >
+                  {copiedKey === 'desc' ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                  {copiedKey === 'desc' ? 'Copied' : 'Copy'}
+                </button>
+              </div>
+              <textarea
+                readOnly
+                rows={6}
+                value={uploadKit.description}
+                className="w-full resize-none rounded-md border border-[#252935] bg-[#0c0e13] p-2.5 font-mono text-[11px] leading-relaxed text-[#cfd5e0]"
+              />
+            </div>
+
+            <div className="space-y-2 rounded-lg border border-[#252935] bg-[#14171e] p-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-[#f1f3f5]">SEO Tags</span>
+                <button
+                  type="button"
+                  onClick={() => void copyText('tags', uploadKit.tags)}
+                  className="flex items-center gap-1 text-[11px] font-medium text-[#fcd34d] hover:underline"
+                >
+                  {copiedKey === 'tags' ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                  {copiedKey === 'tags' ? 'Copied' : 'Copy'}
+                </button>
+              </div>
+              <p className="rounded-md border border-[#252935] bg-[#0c0e13] p-2.5 font-mono text-[11px] text-[#cfd5e0]">
+                {uploadKit.tags}
+              </p>
+            </div>
+          </div>
+        ) : (
         <div className="space-y-5 overflow-y-auto px-6 py-5">
-          {/* Format & Options */}
+          {/* Resolution, Aspect & Format */}
+          <div className="space-y-2">
+            <span className="text-xs font-medium text-[#b5bcc9]">Aspect Ratio &amp; Resolution</span>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {(
+                [
+                  { id: '720p', title: '16:9 HD', desc: '1280×720 · Fast' },
+                  { id: '1080p', title: '16:9 Full HD', desc: '1920×1080 · 12Mbps' },
+                  { id: '4k', title: '16:9 4K UHD', desc: '3840×2160 · 24Mbps' },
+                  { id: 'shorts-9x16', title: '9:16 Vertical', desc: '1080×1920 · Shorts/TikTok' },
+                ] as Array<{ id: ExportResolutionPreset; title: string; desc: string }>
+              ).map((preset) => {
+                const active = resolutionPreset === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    disabled={rendering}
+                    onClick={() => setResolutionPreset(preset.id)}
+                    className={`studio-btn rounded-lg border px-3 py-2 text-left ${
+                      active
+                        ? 'border-[#f59e0b] bg-[#f59e0b]/15 text-[#fde68a]'
+                        : 'border-[#252935] bg-[#0c0e13] text-[#c5cbd6] hover:border-[#3e4556]'
+                    }`}
+                  >
+                    <p className="text-xs font-semibold">{preset.title}</p>
+                    <p className="mt-0.5 font-mono text-[10px] opacity-80">{preset.desc}</p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <label className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-[#b5bcc9]">Video Format</span>
+              <span className="text-xs font-medium text-[#b5bcc9]">Video Container</span>
               <select
                 value={selectedMime}
                 disabled={rendering}
@@ -253,7 +476,17 @@ export function ExportVideoModal({
                   onChange={(e) => setIncludeAmbientPad(e.target.checked)}
                   className="accent-[#f59e0b]"
                 />
-                Include subtle ambient audio bed
+                Include SFX, risers, booms &amp; rain
+              </label>
+              <label className="flex cursor-pointer items-center gap-2 text-[#dce1ea]">
+                <input
+                  type="checkbox"
+                  checked={enableBgm}
+                  disabled={rendering || !includeAmbientPad}
+                  onChange={(e) => setEnableBgm(e.target.checked)}
+                  className="accent-[#f59e0b]"
+                />
+                Include auto-ducked storytelling BGM
               </label>
             </div>
           </div>
@@ -291,12 +524,12 @@ export function ExportVideoModal({
               </div>
               <div className="h-2 w-full overflow-hidden rounded-full bg-[#0c0e13]">
                 <div
-                  className="h-full bg-[#f59e0b] transition-all duration-150"
+                  className="studio-shimmer h-full bg-[#f59e0b] transition-all duration-150"
                   style={{ width: `${progress}%` }}
                 />
               </div>
               <div className="flex items-center justify-between text-[11px] text-[#c5cbd6]">
-                <span>Keep this tab active while recording at 30fps.</span>
+                <span>Keep this tab active while recording at 60fps.</span>
                 <button
                   type="button"
                   onClick={handleCancel}
@@ -338,6 +571,7 @@ export function ExportVideoModal({
             </div>
           )}
         </div>
+        )}
 
         {/* Footer */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#222630] px-6 py-3.5">

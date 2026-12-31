@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import {
   AvatarConfig,
+  MusicTrackMoodId,
   NarratorPresetId,
   SubtitleStyleId,
   TimelineScene,
@@ -20,9 +21,12 @@ import { NARRATOR_PRESETS } from '../lib/constants';
 import {
   drawStageFrame,
   loadImageElement,
+  loadVideoElement,
   STAGE_HEIGHT,
   STAGE_WIDTH,
+  VisualMediaSource,
 } from '../lib/videoRenderer';
+import { LiveSfxController } from '../lib/sfxEngine';
 
 interface StudioStageProps {
   scenes: TimelineScene[];
@@ -35,12 +39,22 @@ interface StudioStageProps {
   subtitleStyle: SubtitleStyleId;
   narratorPreset: NarratorPresetId;
   avatarConfig?: AvatarConfig;
+  sfxVolume?: number;
+  autoBgmEnabled?: boolean;
+  bgmVolume?: number;
+  bgmMood?: MusicTrackMoodId;
+  cinematicBars?: boolean;
+  autoChapterCards?: boolean;
+  autoSpeedLines?: boolean;
+  autoOutroCard?: boolean;
 }
 
 function fmtTime(sec: number): string {
   const s = Math.max(0, Math.floor(sec));
-  const m = Math.floor(s / 60);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
   const r = s % 60;
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
   return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
 }
 
@@ -55,6 +69,14 @@ export function StudioStage({
   subtitleStyle,
   narratorPreset,
   avatarConfig,
+  sfxVolume = 0.55,
+  autoBgmEnabled = true,
+  bgmVolume = 0.34,
+  bgmMood = 'dark-piano',
+  cinematicBars = true,
+  autoChapterCards = true,
+  autoSpeedLines = true,
+  autoOutroCard = true,
 }: StudioStageProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [zoom, setZoom] = useState<'fit' | '75' | '100' | '125'>('fit');
@@ -62,13 +84,15 @@ export function StudioStage({
   const [showSubtitles, setShowSubtitles] = useState(true);
   const [muted, setMuted] = useState(false);
 
-  // Cached decoded images for zero-flicker 60fps rendering
+  // Cached decoded images & video clips for zero-flicker 60fps rendering
   const imgCacheRef = useRef<Map<string, HTMLImageElement | null>>(new Map());
+  const videoCacheRef = useRef<Map<string, HTMLVideoElement | null>>(new Map());
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const amplitudeBufRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
   const lastSpokenSceneRef = useRef<string | null>(null);
+  const sfxRef = useRef<LiveSfxController | null>(null);
   const playStartWallRef = useRef<number>(0);
   const playStartOffsetRef = useRef<number>(0);
 
@@ -100,7 +124,15 @@ export function StudioStage({
     return loaded;
   };
 
-  // Preload active scene images whenever active scene changes
+  const getCachedVideo = async (url?: string): Promise<HTMLVideoElement | null> => {
+    if (!url) return null;
+    if (videoCacheRef.current.has(url)) return videoCacheRef.current.get(url) ?? null;
+    const loaded = await loadVideoElement(url);
+    videoCacheRef.current.set(url, loaded);
+    return loaded;
+  };
+
+  // Preload active scene images/videos whenever active scene changes
   const [imgVersion, setImgVersion] = useState(0);
   useEffect(() => {
     let alive = true;
@@ -110,6 +142,7 @@ export function StudioStage({
       getCachedImg(active.backgroundUrl),
       getCachedImg(active.spriteUrl),
       getCachedImg(active.spriteOpenUrl || active.spriteUrl),
+      getCachedVideo(active.videoUrl),
     ]).then(() => {
       if (alive) setImgVersion((v) => v + 1);
     });
@@ -117,6 +150,19 @@ export function StudioStage({
       alive = false;
     };
   }, [activeSceneId, scenes]);
+
+  // Sync HTMLVideoElement playback during timeline play/pause
+  useEffect(() => {
+    const active = scenes.find((s) => s.id === activeSceneId);
+    videoCacheRef.current.forEach((vid, url) => {
+      if (!vid) return;
+      if (isPlaying && active?.videoUrl === url) {
+        if (vid.paused) void vid.play().catch(() => {});
+      } else if (!vid.paused) {
+        vid.pause();
+      }
+    });
+  }, [isPlaying, activeSceneId, scenes, imgVersion]);
 
   // Draw current frame to 1280x720 HTML5 canvas
   useEffect(() => {
@@ -132,29 +178,33 @@ export function StudioStage({
       return;
     }
 
-    const bg = imgCacheRef.current.get(hit.scene.backgroundUrl) ?? null;
-    const closed = imgCacheRef.current.get(hit.scene.spriteUrl) ?? null;
-    const open =
-      imgCacheRef.current.get(hit.scene.spriteOpenUrl || hit.scene.spriteUrl) ?? closed;
+    const vid = hit.scene.videoUrl ? videoCacheRef.current.get(hit.scene.videoUrl) ?? null : null;
+    const bg: VisualMediaSource | null =
+      vid && vid.readyState >= 2 ? vid : imgCacheRef.current.get(hit.scene.backgroundUrl) ?? null;
+    const prevScene = hit.index > 0 ? scenes[hit.index - 1] : null;
+    const prevVid = prevScene?.videoUrl ? videoCacheRef.current.get(prevScene.videoUrl) ?? null : null;
+    const prevBg: VisualMediaSource | null = prevScene
+      ? prevVid && prevVid.readyState >= 2
+        ? prevVid
+        : imgCacheRef.current.get(prevScene.backgroundUrl) ?? null
+      : null;
+    const sceneElapsedSec = Math.max(0, currentTimeSec - hit.sceneStart);
 
-    let amplitude: number | undefined;
-    if (isPlaying && analyserRef.current && amplitudeBufRef.current) {
-      analyserRef.current.getByteTimeDomainData(amplitudeBufRef.current);
-      let sum = 0;
-      for (let i = 0; i < amplitudeBufRef.current.length; i++) {
-        const v = (amplitudeBufRef.current[i] - 128) / 128;
-        sum += v * v;
-      }
-      amplitude = Math.sqrt(sum / amplitudeBufRef.current.length);
-    }
-
-    drawStageFrame(ctx, hit.scene, bg, closed, open, hit.progress, currentTimeSec, {
+    drawStageFrame(ctx, hit.scene, bg, null, null, hit.progress, currentTimeSec, {
       showSubtitles,
       subtitleStyle,
       showSafeGuides: showGuides,
       isPlaying,
-      audioAmplitude: amplitude,
+      prevBgImg: prevBg,
+      prevScene,
+      sceneElapsedSec,
       avatarConfig,
+      cinematicBars,
+      autoChapterCards,
+      autoSpeedLines,
+      autoOutroCard,
+      isFirstScene: hit.index === 0,
+      isLastScene: hit.index === scenes.length - 1,
     });
   }, [
     currentTimeSec,
@@ -165,6 +215,10 @@ export function StudioStage({
     scenes,
     imgVersion,
     avatarConfig,
+    cinematicBars,
+    autoChapterCards,
+    autoSpeedLines,
+    autoOutroCard,
   ]);
 
   // Speak narration for current scene while playing
@@ -222,15 +276,35 @@ export function StudioStage({
       audioElRef.current.pause();
       audioElRef.current = null;
     }
+    sfxRef.current?.stop();
     lastSpokenSceneRef.current = null;
   };
 
-  // Playback RAF clock
+  // Update live SFX volume smoothly while playing
+  useEffect(() => {
+    if (sfxRef.current) {
+      sfxRef.current.setVolume(muted ? 0 : sfxVolume);
+    }
+  }, [sfxVolume, muted]);
+
+  // Playback 60fps RAF clock
   useEffect(() => {
     if (!isPlaying) {
       stopAudio();
       return;
     }
+    if (!sfxRef.current) {
+      sfxRef.current = new LiveSfxController();
+    }
+    const startHit = resolveSceneAtTime(currentTimeSec);
+    sfxRef.current.start(
+      muted ? 0 : sfxVolume,
+      startHit?.scene.mood ?? 'dramatic',
+      !muted && autoBgmEnabled,
+      bgmVolume,
+      bgmMood
+    );
+
     playStartWallRef.current = performance.now();
     playStartOffsetRef.current = currentTimeSec >= totalDuration - 0.1 ? 0 : currentTimeSec;
 
@@ -251,6 +325,7 @@ export function StudioStage({
       if (hit && hit.scene.id !== lastSpokenSceneRef.current) {
         lastSpokenSceneRef.current = hit.scene.id;
         if (hit.scene.id !== activeSceneId) onSelectScene(hit.scene.id);
+        sfxRef.current?.playCutCues(hit.scene);
         playSceneAudio(hit.scene);
       }
 
@@ -258,7 +333,7 @@ export function StudioStage({
     };
     rafId = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(rafId);
-  }, [isPlaying, totalDuration, muted, narratorPreset]);
+  }, [isPlaying, totalDuration, muted, narratorPreset, bgmMood]);
 
   // Clean up audio on unmount
   useEffect(() => () => stopAudio(), []);

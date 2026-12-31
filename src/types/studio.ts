@@ -17,14 +17,35 @@ export type ExpressionId =
 
 export type SpriteBackgroundMode = 'chroma' | 'transparent' | 'dark-sky';
 
-export type HandDrawnStyleId = 'ifnation' | 'webcomic' | 'flash';
+export type HandDrawnStyleId = 'manhwa' | 'webcomic' | 'flash';
 
 export type CameraMotionId =
   | 'static'
   | 'zoom-in'
+  | 'pull-out'
+  | 'crash-zoom'
   | 'shake'
   | 'pan-left'
   | 'pan-right';
+
+export type SceneMoodId =
+  | 'neutral'
+  | 'calm'
+  | 'dramatic'
+  | 'rain'
+  | 'storm'
+  | 'embers'
+  | 'power';
+
+export type SceneTransitionId =
+  | 'crossfade'
+  | 'panel-wipe'
+  | 'zoom-through'
+  | 'flash-white'
+  | 'flash-red'
+  | 'cut';
+
+export type MusicTrackMoodId = 'dark-piano' | 'epic-synth' | 'lofi-mystery';
 
 export type SubtitleStyleId = 'youtube' | 'minimal' | 'comic';
 
@@ -35,7 +56,9 @@ export type NarratorPresetId =
   | 'dramatic';
 
 export type TextProvider = 'browser' | 'gemini' | 'openrouter' | 'openai' | 'anthropic';
-export type ImageProvider = 'browser' | 'gemini' | 'openrouter' | 'openai';
+export type ImageProvider = 'browser' | 'gemini' | 'openrouter' | 'openai' | 'fal';
+export type VideoProvider = 'none' | 'fal' | 'gemini-veo' | 'runway' | 'luma';
+export type AssetResolutionTier = '720p' | '1080p' | '4k';
 
 export interface OpenRouterModel {
   id: string;
@@ -60,8 +83,16 @@ export interface ApiSettings {
   openaiTtsVoice: 'alloy' | 'echo' | 'fable' | 'onyx' | 'nova' | 'shimmer';
   anthropicKey: string;
   anthropicTextModel: string;
+  falKey: string;
+  falImageModel: string;
+  falVideoModel: string;
+  runwayKey: string;
+  runwayVideoModel: string;
+  lumaKey: string;
+  lumaVideoModel: string;
   activeTextProvider: TextProvider;
   activeImageProvider: ImageProvider;
+  activeVideoProvider: VideoProvider;
 }
 
 export type HairStyle = 'shaggy' | 'spiky' | 'curtains' | 'swept' | 'ponytail' | 'twinbangs';
@@ -94,6 +125,8 @@ export interface StudioAsset {
   expression?: ExpressionId;
   backgroundMode?: SpriteBackgroundMode;
   prompt?: string;
+  resolution?: AssetResolutionTier;
+  videoUrl?: string;
   source: 'starter' | 'canvas' | 'ai';
   createdAt: number;
 }
@@ -110,6 +143,9 @@ export interface TimelineScene {
   backgroundUrl: string;
   spriteUrl: string;
   spriteOpenUrl?: string;
+  videoUrl?: string;
+  resolutionTag?: AssetResolutionTier;
+  actNumber?: number;
   durationSec: number;
   cameraMotion: CameraMotionId;
   characterX: number; // -35 to 35 (% offset)
@@ -121,17 +157,34 @@ export interface TimelineScene {
   powerAura?: boolean;
   pose?: string;
   useVectorArt?: boolean;
+  visualPrompt?: string;
+  mood?: SceneMoodId;
+  transitionType?: SceneTransitionId;
 }
 
 export interface StoryProject {
   title: string;
   protagonistName: string;
-  lengthMinutes: 1 | 5 | 10 | 20;
+  lengthMinutes: number;
   styleId: HandDrawnStyleId;
   narratorPreset: NarratorPresetId;
   subtitleStyle: SubtitleStyleId;
   scenes: TimelineScene[];
   updatedAt: number;
+  characterAnchor?: string;
+  consistentSeed?: number;
+  sfxVolume?: number;
+  autoBgmEnabled?: boolean;
+  bgmMood?: MusicTrackMoodId;
+  bgmVolume?: number;
+  cinematicBars?: boolean;
+  autoChapterCards?: boolean;
+  autoSpeedLines?: boolean;
+  autoOutroCard?: boolean;
+  thumbnailHookText?: string;
+  autoBuildMode?: 'quick' | 'complete-ai';
+  completeAiPrompt?: string;
+  preferredQuality?: AssetResolutionTier;
 }
 
 export interface ExpressionPreset {
@@ -146,6 +199,7 @@ export interface BackgroundPreset {
   id: string;
   name: string;
   mood: string;
+  category?: 'urban' | 'school' | 'action' | 'fantasy' | 'scifi';
   promptDetail: string;
   starterImage?: string;
   swatches: string[];

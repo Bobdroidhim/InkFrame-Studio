@@ -161,18 +161,19 @@ export function ProjectsHub({
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {projects.map((rec) => {
+          {projects.map((rec, idx) => {
             const isActive = rec.id === activeProjectId;
             const isEditing = editingId === rec.id;
             const isDeleting = confirmDeleteId === rec.id;
             return (
               <div
                 key={rec.id}
-                className={`flex flex-col overflow-hidden rounded-xl border bg-[#12141b] transition-colors ${
+                className={`studio-card studio-card-rise flex flex-col overflow-hidden rounded-xl border bg-[#12141b] ${
                   isActive
                     ? 'border-[#f59e0b]/70'
                     : 'border-[#252a36] hover:border-[#3e4556]'
                 }`}
+                style={{ animationDelay: `${Math.min(idx, 8) * 35}ms` }}
               >
                 {/* 16:9 Thumbnail */}
                 <button

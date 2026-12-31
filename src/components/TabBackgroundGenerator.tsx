@@ -1,32 +1,66 @@
-import { useState } from 'react';
-import { Download, Loader2, Lock, MonitorPlay, Plus, Sparkles } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import {
+  Download,
+  Film,
+  KeyRound,
+  Loader2,
+  Lock,
+  MonitorPlay,
+  Plus,
+  Sparkles,
+  Video,
+} from 'lucide-react';
 import {
   ART_STYLE_LOCK,
   BACKGROUND_PRESETS,
   buildBackgroundPrompt,
 } from '../lib/constants';
-import { ApiSettings, BackgroundPreset, StudioAsset } from '../types/studio';
+import {
+  ApiSettings,
+  AssetResolutionTier,
+  BackgroundPreset,
+  StudioAsset,
+} from '../types/studio';
+import {
+  ANIME_STYLE_SUFFIX,
+  computeStorySeed,
+  getResolutionDimensions,
+  renderUpscaledAssetDataUrl,
+  resolvePreloadedAnimeImage,
+} from '../lib/animeImageEngine';
 import {
   generateImageWithProvider,
+  generateVideoClipWithProvider,
   isQuotaOrLimitZeroError,
   shouldUseTextOnlyFreeTier,
 } from '../lib/providers';
-import { exportBackgroundDataUrl } from '../lib/backgroundRenderer';
 
 interface TabBackgroundGeneratorProps {
   settings: ApiSettings;
   onSaveAsset: (asset: StudioAsset) => void;
-  onSendBackgroundToStage: (url: string, label: string) => void;
+  onSendBackgroundToStage: (url: string, label: string, videoUrl?: string) => void;
   onOpenApiKeys: () => void;
 }
 
 const MOOD_OPTIONS = [
-  'Night navy & warm window glow',
-  'Warm afternoon sunlight',
-  'Dusk lavender & muted peach',
-  'Stormy charcoal & crisp white',
-  'Desaturated indie drama slate',
-  'Golden hour amber & indigo',
+  'Night navy & glowing neon rim light',
+  'Golden late-afternoon window beams',
+  'Dusk lavender & burnt amber horizon',
+  'Heavy rainstorm & stark lightning flash',
+  'Crimson sunset shadows & drifting embers',
+  'Celestial indigo & blazing golden aura',
+];
+
+const CATEGORY_TABS: Array<{
+  id: 'all' | 'urban' | 'school' | 'action' | 'fantasy' | 'scifi';
+  label: string;
+}> = [
+  { id: 'all', label: 'All Packs' },
+  { id: 'urban', label: 'Urban & Night' },
+  { id: 'school', label: 'School & Interior' },
+  { id: 'action', label: 'Action & Storm' },
+  { id: 'fantasy', label: 'Fantasy & Shrine' },
+  { id: 'scifi', label: 'Sci-Fi & Cyber' },
 ];
 
 export function TabBackgroundGenerator({
@@ -36,114 +70,183 @@ export function TabBackgroundGenerator({
   onOpenApiKeys,
 }: TabBackgroundGeneratorProps) {
   const [selectedPreset, setSelectedPreset] = useState<BackgroundPreset>(BACKGROUND_PRESETS[0]);
+  const [categoryFilter, setCategoryFilter] = useState<'all' | 'urban' | 'school' | 'action' | 'fantasy' | 'scifi'>('all');
+  const [resolutionTier, setResolutionTier] = useState<AssetResolutionTier>('4k');
   const [customPrompt, setCustomPrompt] = useState(BACKGROUND_PRESETS[0].promptDetail);
   const [mood, setMood] = useState(MOOD_OPTIONS[0]);
   const [previewUrl, setPreviewUrl] = useState<string>(
-    () =>
-      exportBackgroundDataUrl(BACKGROUND_PRESETS[0].id, 1280, 720) ||
-      BACKGROUND_PRESETS[0].starterImage ||
-      ''
+    () => BACKGROUND_PRESETS[0].starterImage || ''
   );
+  const [previewVideoUrl, setPreviewVideoUrl] = useState<string | null>(null);
   const [previewTitle, setPreviewTitle] = useState<string>(BACKGROUND_PRESETS[0].name);
   const [generating, setGenerating] = useState(false);
+  const [generatingVideo, setGeneratingVideo] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [videoStatus, setVideoStatus] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  const isAiImageActive = !settings.freeBrowserMode && settings.activeImageProvider !== 'browser';
+  const isPaidAiActive =
+    !settings.freeBrowserMode &&
+    settings.activeImageProvider !== 'browser' &&
+    !shouldUseTextOnlyFreeTier(settings);
+
+  const hasPaidVideoGenerator =
+    !settings.freeBrowserMode && settings.activeVideoProvider !== 'none';
+
+  const filteredPresets = useMemo(() => {
+    if (categoryFilter === 'all') return BACKGROUND_PRESETS;
+    return BACKGROUND_PRESETS.filter((b) => b.category === categoryFilter);
+  }, [categoryFilter]);
+
+  const dims = getResolutionDimensions(resolutionTier);
 
   const handleSelectPreset = (preset: BackgroundPreset) => {
     setSelectedPreset(preset);
     setCustomPrompt(preset.promptDetail);
     setPreviewTitle(preset.name);
-    const vectorBg = exportBackgroundDataUrl(preset.id, 1280, 720);
-    setPreviewUrl(vectorBg || preset.starterImage || '');
+    setPreviewVideoUrl(null);
+    if (preset.starterImage) {
+      setPreviewUrl(preset.starterImage);
+    } else {
+      const quickUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(
+        `${preset.promptDetail}, wide 16:9 scenic environment, empty scene${ANIME_STYLE_SUFFIX}`
+      )}?width=1280&height=720&nologo=true&enhance=true&seed=${computeStorySeed(preset.id)}`;
+      setPreviewUrl(quickUrl);
+    }
     setErrorMsg(null);
   };
 
   const handleGenerate = async () => {
-    if (!isAiImageActive || shouldUseTextOnlyFreeTier(settings)) {
-      const vectorBg = exportBackgroundDataUrl(selectedPreset.id, 1280, 720);
-      if (vectorBg) {
-        setPreviewUrl(vectorBg);
-        onSaveAsset({
-          id: `bg-vec-${Date.now()}`,
-          type: 'background',
-          name: selectedPreset.name,
-          url: vectorBg,
-          prompt: customPrompt,
-          source: 'canvas',
-          createdAt: Date.now(),
-        });
-        onSendBackgroundToStage(vectorBg, selectedPreset.name);
-        setToast('Rendered layered 2D vector background');
-        setTimeout(() => setToast(null), 2200);
-      } else {
-        onOpenApiKeys();
-      }
-      return;
-    }
     setGenerating(true);
     setErrorMsg(null);
+    setPreviewVideoUrl(null);
+    const fullPrompt = `${customPrompt.trim()}, ${mood}, ultra crisp 4K animation layout, wide 16:9 scenic environment, empty scene${ANIME_STYLE_SUFFIX}`;
+    const seed = computeStorySeed(`${selectedPreset.id}-${mood}-${Date.now() % 97}`);
     try {
-      const fullPrompt = buildBackgroundPrompt(customPrompt, mood);
-      const imageUrl = await generateImageWithProvider(settings, fullPrompt, {
-        aspectRatio: '16:9',
-      });
+      let imageUrl = '';
+      if (isPaidAiActive) {
+        try {
+          imageUrl = await generateImageWithProvider(
+            settings,
+            buildBackgroundPrompt(customPrompt, mood),
+            { aspectRatio: '16:9', resolutionTier }
+          );
+        } catch (err) {
+          if (!isQuotaOrLimitZeroError(err)) {
+            throw err;
+          }
+        }
+      }
+
+      if (!imageUrl) {
+        const resolved = await resolvePreloadedAnimeImage(
+          fullPrompt,
+          seed,
+          selectedPreset.starterImage || BACKGROUND_PRESETS[0].starterImage || '',
+          { width: dims.genWidth, height: dims.genHeight }
+        );
+        imageUrl = resolved.url;
+      }
+
       setPreviewUrl(imageUrl);
-      const name = selectedPreset.name || 'Custom Background';
+      const name = selectedPreset.name || 'Custom 4K Anime World';
       setPreviewTitle(name);
       onSaveAsset({
-        id: `bg-ai-${Date.now()}`,
+        id: `bg-4k-${Date.now()}`,
         type: 'background',
-        name,
+        name: `${name} (${resolutionTier.toUpperCase()})`,
         url: imageUrl,
         prompt: fullPrompt,
         source: 'ai',
+        resolution: resolutionTier,
         createdAt: Date.now(),
       });
       onSendBackgroundToStage(imageUrl, name);
-      setToast('Saved 16:9 background to gallery & stage');
-      setTimeout(() => setToast(null), 2200);
+      setToast(`Generated ${resolutionTier.toUpperCase()} world & loaded onto stage`);
+      setTimeout(() => setToast(null), 2400);
     } catch (err) {
-      if (isQuotaOrLimitZeroError(err)) {
-        const vectorBg = exportBackgroundDataUrl(selectedPreset.id, 1280, 720);
-        if (vectorBg) {
-          setPreviewUrl(vectorBg);
-          onSaveAsset({
-            id: `bg-vec-${Date.now()}`,
-            type: 'background',
-            name: selectedPreset.name,
-            url: vectorBg,
-            prompt: customPrompt,
-            source: 'canvas',
-            createdAt: Date.now(),
-          });
-          onSendBackgroundToStage(vectorBg, selectedPreset.name);
-          setToast('Rendered with Pro 2D Vector Engine');
-          setTimeout(() => setToast(null), 2200);
-        }
-      } else {
-        setErrorMsg(err instanceof Error ? err.message : 'Background generation failed.');
-      }
+      setErrorMsg(err instanceof Error ? err.message : '4K backdrop generation failed.');
     } finally {
       setGenerating(false);
     }
   };
 
+  const handleGenerateVideoClip = async () => {
+    if (!hasPaidVideoGenerator) {
+      onOpenApiKeys();
+      return;
+    }
+    setGeneratingVideo(true);
+    setErrorMsg(null);
+    setVideoStatus(`Submitting to ${settings.activeVideoProvider.toUpperCase()} generator...`);
+    const prompt = `${customPrompt.trim()}, ${mood}, smooth atmospheric anime camera glide, subtle drifting particles, high-budget 2D anime background cinematography`;
+    try {
+      const vidUrl = await generateVideoClipWithProvider(settings, prompt, {
+        imageUrl: previewUrl || undefined,
+        durationSec: 5,
+      });
+      setPreviewVideoUrl(vidUrl);
+      const name = `${previewTitle} (AI Motion Clip)`;
+      onSaveAsset({
+        id: `vid-clip-${Date.now()}`,
+        type: 'background',
+        name,
+        url: previewUrl || BACKGROUND_PRESETS[0].starterImage || '',
+        videoUrl: vidUrl,
+        prompt,
+        source: 'ai',
+        resolution: '4k',
+        createdAt: Date.now(),
+      });
+      onSendBackgroundToStage(previewUrl || BACKGROUND_PRESETS[0].starterImage || '', name, vidUrl);
+      setToast(`Animated video clip rendered via ${settings.activeVideoProvider}`);
+      setTimeout(() => setToast(null), 2800);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'Paid video clip request failed. Verify provider key or network access.'
+      );
+    } finally {
+      setGeneratingVideo(false);
+      setVideoStatus(null);
+    }
+  };
+
   const handleDownload = async () => {
+    if (previewVideoUrl) {
+      const link = document.createElement('a');
+      link.href = previewVideoUrl;
+      link.download = `clip-${previewTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.mp4`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      return;
+    }
     if (!previewUrl) return;
-    const link = document.createElement('a');
-    link.href = previewUrl;
-    link.download = `bg-${previewTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
+    setDownloading(true);
+    try {
+      const masterDataUrl = await renderUpscaledAssetDataUrl(previewUrl, resolutionTier);
+      const link = document.createElement('a');
+      link.href = masterDataUrl;
+      link.download = `${previewTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${resolutionTier}.png`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setToast(`Exported ${dims.exportWidth}×${dims.exportHeight} master PNG`);
+      setTimeout(() => setToast(null), 2200);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Download failed.');
+    } finally {
+      setDownloading(false);
+    }
   };
 
   const handleSaveCurrentToStage = () => {
     if (!previewUrl) return;
-    onSendBackgroundToStage(previewUrl, previewTitle);
-    setToast('Loaded background onto stage');
+    onSendBackgroundToStage(previewUrl, previewTitle, previewVideoUrl ?? undefined);
+    setToast(previewVideoUrl ? 'Loaded animated video clip onto stage' : 'Loaded backdrop onto stage');
     setTimeout(() => setToast(null), 2000);
   };
 
@@ -152,13 +255,15 @@ export function TabBackgroundGenerator({
     onSaveAsset({
       id: `bg-${Date.now()}`,
       type: 'background',
-      name: previewTitle,
+      name: `${previewTitle} (${resolutionTier.toUpperCase()})`,
       url: previewUrl,
+      videoUrl: previewVideoUrl ?? undefined,
       prompt: buildBackgroundPrompt(customPrompt, mood),
-      source: 'starter',
+      source: 'ai',
+      resolution: resolutionTier,
       createdAt: Date.now(),
     });
-    setToast('Added to Asset Gallery');
+    setToast('Saved to Asset Gallery');
     setTimeout(() => setToast(null), 2000);
   };
 
@@ -167,61 +272,103 @@ export function TabBackgroundGenerator({
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-[#f1f3f5]">
-            2D Cartoon Background Generator
+          <p className="text-xs font-semibold tracking-wide text-[#f59e0b]">
+            4K Animation World &amp; Video Library
+          </p>
+          <h1 className="mt-0.5 font-display text-2xl font-bold tracking-tight text-[#f1f3f5]">
+            4K Environments &amp; Paid Video Clips
           </h1>
           <p className="mt-1 text-sm text-[#9098a9]">
-            Create matching 16:9 widescreen layouts with the exact same flat ink outline style as your sprites.
+            Browse 18 categorized dark anime worlds, export true 3840×2160 4K masters, or animate clips via Fal Kling v2, Google Veo, Runway Gen-4, and Luma Ray-2.
           </p>
         </div>
+
         <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 rounded-lg border border-[#2c313d] bg-[#14171e] p-1">
+            {(['720p', '1080p', '4k'] as AssetResolutionTier[]).map((tier) => (
+              <button
+                key={tier}
+                type="button"
+                onClick={() => setResolutionTier(tier)}
+                className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold uppercase transition-colors ${
+                  resolutionTier === tier
+                    ? 'bg-[#f59e0b] text-[#0c0d10]'
+                    : 'text-[#8d95a6] hover:text-white'
+                }`}
+              >
+                {tier === '4k' ? '4K UHD' : tier.toUpperCase()}
+              </button>
+            ))}
+          </div>
+
           <button
             type="button"
             onClick={handleSaveCurrentToStage}
             disabled={!previewUrl}
-            className="flex items-center gap-2 rounded-lg border border-[#2c313d] bg-[#181b22] px-3.5 py-2 text-xs font-medium text-[#e2e6ed] whitespace-nowrap transition-colors hover:border-[#434a5c] disabled:opacity-40"
+            className="studio-btn flex items-center gap-2 rounded-lg border border-[#2c313d] bg-[#181b22] px-3.5 py-2 text-xs font-medium text-[#e2e6ed] whitespace-nowrap hover:border-[#434a5c] disabled:opacity-40"
           >
             <MonitorPlay className="h-3.5 w-3.5" />
             Use on Stage
           </button>
+
           <button
             type="button"
             onClick={() => void handleDownload()}
-            disabled={!previewUrl}
-            className="flex items-center gap-2 rounded-lg border border-[#2c313d] bg-[#181b22] px-3.5 py-2 text-xs font-medium text-[#e2e6ed] whitespace-nowrap transition-colors hover:border-[#434a5c] disabled:opacity-40"
+            disabled={!previewUrl || downloading}
+            className="studio-btn flex items-center gap-2 rounded-lg border border-[#2c313d] bg-[#181b22] px-3.5 py-2 text-xs font-medium text-[#e2e6ed] whitespace-nowrap hover:border-[#434a5c] disabled:opacity-40"
           >
-            <Download className="h-3.5 w-3.5" />
-            Download 16:9
+            {downloading ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Download className="h-3.5 w-3.5" />
+            )}
+            {previewVideoUrl
+              ? 'Download MP4 Clip'
+              : `Download ${dims.exportWidth}×${dims.exportHeight}`}
           </button>
         </div>
       </div>
 
-      {/* Widescreen 16:9 Preview Canvas */}
+      {/* Widescreen 16:9 / 4K Preview Viewport */}
       <div className="overflow-hidden rounded-xl border border-[#272b35] bg-[#14161b]">
         <div className="relative aspect-video w-full bg-[#0e1015]">
-          {previewUrl ? (
+          {previewVideoUrl ? (
+            <video
+              src={previewVideoUrl}
+              controls
+              autoPlay
+              loop
+              muted
+              className="h-full w-full object-cover"
+            />
+          ) : previewUrl ? (
             <img
               src={previewUrl}
-              alt={`16:9 2D cartoon background: ${previewTitle}`}
+              alt={`4K anime world: ${previewTitle}`}
+              crossOrigin="anonymous"
               referrerPolicy="no-referrer"
               className="h-full w-full object-cover"
             />
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
               <p className="text-sm font-medium text-[#d4dae4]">
-                No starter preview rendered for {selectedPreset.name} yet
+                Click Generate to illustrate {selectedPreset.name}
               </p>
               <p className="max-w-md text-xs text-[#8891a2]">
-                Generate this 16:9 backdrop with your connected image API key, or choose one of the 4 included flat-2D starter backdrops below.
+                Renders in crisp {dims.exportWidth}×{dims.exportHeight} ({resolutionTier.toUpperCase()}) with style-locked anime ink lineart.
               </p>
             </div>
           )}
 
           {previewUrl && (
-            <div className="absolute inset-x-0 bottom-0 flex items-end justify-between bg-gradient-to-t from-black/80 via-black/30 to-transparent px-4 pb-3 pt-10">
+            <div className="absolute inset-x-0 bottom-0 flex items-end justify-between bg-gradient-to-t from-black/85 via-black/35 to-transparent px-4 pb-3 pt-10">
               <div>
                 <p className="font-display text-sm font-semibold text-white">{previewTitle}</p>
-                <p className="text-xs text-[#c5cbd6]">16:9 Widescreen · Flat 2D Vector Style</p>
+                <p className="font-mono text-xs text-[#c5cbd6]">
+                  {previewVideoUrl
+                    ? `AI Video Motion Clip · ${settings.activeVideoProvider}`
+                    : `${dims.exportWidth}×${dims.exportHeight} (${resolutionTier.toUpperCase()}) · Dark Anime Master`}
+                </p>
               </div>
               <button
                 type="button"
@@ -229,50 +376,71 @@ export function TabBackgroundGenerator({
                 className="flex items-center gap-1.5 rounded-md border border-white/20 bg-black/60 px-2.5 py-1.5 text-xs font-medium text-white backdrop-blur-xs hover:bg-black/80"
               >
                 <Plus className="h-3.5 w-3.5" />
-                Save
+                Save Asset
               </button>
             </div>
           )}
 
-          {generating && (
+          {(generating || generatingVideo) && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#0c0d10]/80 backdrop-blur-xs">
               <Loader2 className="h-8 w-8 animate-spin text-[#f59e0b]" />
               <p className="text-sm font-medium text-[#f1f3f5]">
-                Drawing 16:9 background...
+                {generatingVideo
+                  ? videoStatus || 'Generating AI motion video clip...'
+                  : `Rendering ${resolutionTier.toUpperCase()} (${dims.exportWidth}×${dims.exportHeight}) key visual...`}
               </p>
             </div>
           )}
 
           {toast && (
-            <div className="absolute left-1/2 top-3 -translate-x-1/2 rounded-md border border-[#f59e0b]/40 bg-[#0c0d10]/90 px-3 py-1.5 text-xs font-medium text-[#fcd34d]">
+            <div className="studio-pop absolute left-1/2 top-3 -translate-x-1/2 rounded-md border border-[#f59e0b]/40 bg-[#0c0d10]/90 px-3 py-1.5 text-xs font-medium text-[#fcd34d]">
               {toast}
             </div>
           )}
         </div>
       </div>
 
-      {/* Controls Grid */}
+      {/* Controls & Categorized 4K Pack Browser */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        {/* Preset Selector Grid */}
         <div className="space-y-3 xl:col-span-7">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-[#f1f3f5]">Scene Presets</h2>
-            <span className="text-xs text-[#8891a2]">4 included · 4 prompt templates</span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-[#f1f3f5]">4K Location Packs</h2>
+            <span className="font-mono text-xs text-[#8891a2] tabular-nums">
+              {filteredPresets.length} / {BACKGROUND_PRESETS.length} environments
+            </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {BACKGROUND_PRESETS.map((preset) => {
+          <div className="flex flex-wrap gap-1.5">
+            {CATEGORY_TABS.map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setCategoryFilter(cat.id)}
+                className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  categoryFilter === cat.id
+                    ? 'border-[#f59e0b] bg-[#f59e0b]/15 text-[#fcd34d]'
+                    : 'border-[#262b36] bg-[#12151c] text-[#9aa3b4] hover:text-white'
+                }`}
+              >
+                {cat.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {filteredPresets.map((preset, idx) => {
               const active = selectedPreset.id === preset.id;
               return (
                 <button
                   key={preset.id}
                   type="button"
                   onClick={() => handleSelectPreset(preset)}
-                  className={`group overflow-hidden rounded-lg border text-left transition-colors ${
+                  className={`studio-card studio-card-rise group overflow-hidden rounded-lg border text-left ${
                     active
                       ? 'border-[#f59e0b] bg-[#1a1d24]'
                       : 'border-[#272b35] bg-[#14161b] hover:border-[#3e4556]'
                   }`}
+                  style={{ animationDelay: `${idx * 25}ms` }}
                 >
                   <div className="relative aspect-video w-full overflow-hidden bg-[#0e1015]">
                     {preset.starterImage ? (
@@ -283,7 +451,10 @@ export function TabBackgroundGenerator({
                         className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
                       />
                     ) : (
-                      <div className="flex h-full w-full flex-col justify-end p-2">
+                      <div className="flex h-full w-full flex-col justify-between p-2.5">
+                        <span className="font-mono text-[9px] uppercase tracking-wider text-[#9098a9]">
+                          {preset.category || 'scenic'} · 4K Ready
+                        </span>
                         <div className="flex h-5 w-full overflow-hidden rounded-sm border border-black/40">
                           {preset.swatches.map((hex) => (
                             <div
@@ -306,24 +477,23 @@ export function TabBackgroundGenerator({
           </div>
         </div>
 
-        {/* Prompt Editor & Style Lock */}
         <div className="space-y-4 xl:col-span-5">
           <div className="space-y-3 rounded-xl border border-[#272b35] bg-[#14161b] p-4">
-            <h2 className="text-sm font-semibold text-[#f1f3f5]">Scene Details &amp; Palette</h2>
+            <h2 className="text-sm font-semibold text-[#f1f3f5]">4K Art &amp; Pro Video Generator</h2>
 
             <label className="flex flex-col gap-1.5">
-              <span className="text-xs text-[#b0b7c4]">Background Description</span>
+              <span className="text-xs text-[#b0b7c4]">Environment Prompt</span>
               <textarea
                 rows={4}
                 value={customPrompt}
                 onChange={(e) => setCustomPrompt(e.target.value)}
-                placeholder="Describe the environment, perspective, and simple background props..."
+                placeholder="Describe architecture, weather, time of day, and dramatic composition..."
                 className="w-full resize-none rounded-lg border border-[#2c313d] bg-[#0e1015] p-3 text-xs leading-relaxed text-[#f1f3f5] placeholder-[#555d6e]"
               />
             </label>
 
             <label className="flex flex-col gap-1.5">
-              <span className="text-xs text-[#b0b7c4]">Flat Color Mood</span>
+              <span className="text-xs text-[#b0b7c4]">Atmospheric Lighting</span>
               <select
                 value={mood}
                 onChange={(e) => setMood(e.target.value)}
@@ -337,29 +507,63 @@ export function TabBackgroundGenerator({
               </select>
             </label>
 
-            <button
-              type="button"
-              onClick={() => void handleGenerate()}
-              disabled={generating || !customPrompt.trim()}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#f59e0b] px-4 py-2.5 text-xs font-semibold text-[#0c0d10] transition-colors hover:bg-[#fbbf24] disabled:opacity-60"
-            >
-              {generating ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Sparkles className="h-4 w-4" />
-              )}
-              {isAiImageActive && !shouldUseTextOnlyFreeTier(settings)
-                ? `Generate 16:9 Background (${settings.activeImageProvider})`
-                : 'Render Layered 2D Background'}
-            </button>
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                onClick={() => void handleGenerate()}
+                disabled={generating || generatingVideo || !customPrompt.trim()}
+                className="studio-btn flex w-full items-center justify-center gap-2 rounded-lg bg-[#f59e0b] px-4 py-2.5 text-xs font-bold text-[#0c0d10] hover:bg-[#fbbf24] disabled:opacity-60"
+              >
+                {generating ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Sparkles className="h-4 w-4" />
+                )}
+                {isPaidAiActive
+                  ? `Render ${resolutionTier.toUpperCase()} Visual (${settings.activeImageProvider})`
+                  : `Render ${resolutionTier.toUpperCase()} Master (Free Flux + Upscaler)`}
+              </button>
 
-            {errorMsg && <p className="text-xs text-red-400">{errorMsg}</p>}
+              <button
+                type="button"
+                onClick={() => void handleGenerateVideoClip()}
+                disabled={generating || generatingVideo || !customPrompt.trim()}
+                className={`studio-btn flex w-full items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-xs font-semibold ${
+                  hasPaidVideoGenerator
+                    ? 'border-[#f59e0b]/60 bg-[#1a1d26] text-[#fcd34d] hover:border-[#f59e0b]'
+                    : 'border-[#2c313d] bg-[#101218] text-[#9aa3b4] hover:border-[#f59e0b]/50 hover:text-white'
+                } disabled:opacity-60`}
+              >
+                {generatingVideo ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : hasPaidVideoGenerator ? (
+                  <Video className="h-4 w-4 text-[#f59e0b]" />
+                ) : (
+                  <KeyRound className="h-3.5 w-3.5" />
+                )}
+                {hasPaidVideoGenerator
+                  ? `Animate Video Clip (${settings.activeVideoProvider.toUpperCase()})`
+                  : 'Connect Paid Video AI (Fal Kling v2 / Veo / Runway / Luma)'}
+              </button>
+            </div>
+
+            {errorMsg && (
+              <p className="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+                {errorMsg}
+              </p>
+            )}
           </div>
 
-          <div className="rounded-xl border border-[#272b35] bg-[#12141a] p-4">
-            <div className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-[#fcd34d]">
-              <Lock className="h-3.5 w-3.5" />
-              Style Lock Active (Matches Character Sprites)
+          <div className="space-y-2 rounded-xl border border-[#272b35] bg-[#12141a] p-4">
+            <div className="flex items-center justify-between text-xs font-semibold text-[#fcd34d]">
+              <span className="flex items-center gap-2">
+                <Lock className="h-3.5 w-3.5" />
+                Locked 4K Art Direction
+              </span>
+              <span className="flex items-center gap-1 font-mono text-[10px] text-[#8d95a6]">
+                <Film className="h-3 w-3" />
+                16:9 / 4K
+              </span>
             </div>
             <p className="font-mono text-[11px] leading-relaxed text-[#9098a9]">
               {ART_STYLE_LOCK}

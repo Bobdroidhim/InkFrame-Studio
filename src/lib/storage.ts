@@ -12,7 +12,6 @@ import {
   StudioAsset,
   TimelineScene,
 } from '../types/studio';
-import { exportAvatarDataUrl } from './avatarRenderer';
 
 const KEYS = {
   apiSettings: 'inkframe_api_settings_v1',
@@ -81,8 +80,10 @@ export function loadAvatarConfig(): AvatarConfig {
   try {
     const raw = localStorage.getItem(KEYS.avatar);
     if (!raw) return { ...DEFAULT_AVATAR_CONFIG };
-    const parsed = JSON.parse(raw) as Partial<AvatarConfig>;
-    return { ...DEFAULT_AVATAR_CONFIG, ...parsed };
+    const parsed = JSON.parse(raw) as Partial<AvatarConfig> & { styleId?: string };
+    const safeStyle =
+      parsed.styleId === 'webcomic' || parsed.styleId === 'flash' ? parsed.styleId : 'manhwa';
+    return { ...DEFAULT_AVATAR_CONFIG, ...parsed, styleId: safeStyle };
   } catch {
     return { ...DEFAULT_AVATAR_CONFIG };
   }
@@ -102,24 +103,24 @@ export function loadStoryProject(avatarFallback: AvatarConfig): StoryProject | n
     if (!raw) return null;
     const parsed = JSON.parse(raw) as StoryProject;
     if (!parsed || !Array.isArray(parsed.scenes)) return null;
-    const scenes: TimelineScene[] = parsed.scenes.map((s) => ({
-      ...s,
-      backgroundUrl: s.backgroundUrl || resolveBackgroundUrl(s.backgroundPreset),
-      spriteUrl:
-        s.spriteUrl ||
-        exportAvatarDataUrl(
-          { ...avatarFallback, expression: s.expression, backgroundMode: 'transparent' },
-          512,
-          { mouthOpen: false }
-        ),
-      durationSec: s.durationSec || estimateSceneDuration(s.narration),
-      cameraMotion: s.cameraMotion || 'zoom-in',
-      characterX: typeof s.characterX === 'number' ? s.characterX : 0,
-      characterScale: typeof s.characterScale === 'number' ? s.characterScale : 0.92,
-      flipHorizontal: Boolean(s.flipHorizontal),
-      lipSync: s.lipSync !== false,
-    }));
-    return { ...parsed, scenes };
+    const scenes: TimelineScene[] = parsed.scenes.map((s) => {
+      const bg = s.backgroundUrl || resolveBackgroundUrl(s.backgroundPreset);
+      return {
+        ...s,
+        backgroundUrl: bg,
+        spriteUrl: s.spriteUrl || bg,
+        durationSec: s.durationSec || estimateSceneDuration(s.narration),
+        cameraMotion: s.cameraMotion || 'zoom-in',
+        characterX: typeof s.characterX === 'number' ? s.characterX : 0,
+        characterScale: typeof s.characterScale === 'number' ? s.characterScale : 1,
+        flipHorizontal: Boolean(s.flipHorizontal),
+        lipSync: s.lipSync !== false,
+        useVectorArt: false,
+      };
+    });
+    const safeStyle =
+      parsed.styleId === 'webcomic' || parsed.styleId === 'flash' ? parsed.styleId : 'manhwa';
+    return { ...parsed, styleId: safeStyle, scenes };
   } catch {
     return null;
   }

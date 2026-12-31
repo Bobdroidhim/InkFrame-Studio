@@ -105,7 +105,7 @@
         },
         "styleId": {
           "type": "string",
-          "enum": ["ifnation", "webcomic", "flash"],
+          "enum": ["manhwa", "webcomic", "flash"],
           "description": "Hand-drawn 2D art style preset."
         },
         "lengthMinutes": {

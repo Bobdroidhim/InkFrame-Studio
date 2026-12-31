@@ -1,12 +1,6 @@
-import {
-  AvatarConfig,
-  MouthShapeId,
-  StoryProject,
-  SubtitleStyleId,
-  TimelineScene,
-} from '../types/studio';
-import { drawAvatarVectorLayer } from './avatarRenderer';
-import { drawLayeredBackground } from './backgroundRenderer';
+import { AvatarConfig, SceneMoodId, StoryProject, SubtitleStyleId, TimelineScene } from '../types/studio';
+import { preloadImageWithCors } from './animeImageEngine';
+import { scheduleSfxForTimeline } from './sfxEngine';
 
 export const STAGE_WIDTH = 1280;
 export const STAGE_HEIGHT = 720;
@@ -17,9 +11,9 @@ export function getSupportedVideoMimeTypes(): Array<{
   label: string;
 }> {
   const candidates: Array<{ mime: string; ext: 'mp4' | 'webm'; label: string }> = [
-    { mime: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', ext: 'mp4', label: 'MP4 (H.264)' },
+    { mime: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', ext: 'mp4', label: 'MP4 (H.264 HD)' },
     { mime: 'video/mp4', ext: 'mp4', label: 'MP4 (Browser native)' },
-    { mime: 'video/webm;codecs=vp9,opus', ext: 'webm', label: 'WebM (VP9 HD)' },
+    { mime: 'video/webm;codecs=vp9,opus', ext: 'webm', label: 'WebM (VP9 60fps)' },
     { mime: 'video/webm;codecs=vp8,opus', ext: 'webm', label: 'WebM (VP8 compatible)' },
     { mime: 'video/webm', ext: 'webm', label: 'WebM (Standard)' },
   ];
@@ -28,107 +22,669 @@ export function getSupportedVideoMimeTypes(): Array<{
   return supported.length > 0 ? supported : candidates.slice(4);
 }
 
-function wrapLines(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  maxWidth: number,
-  maxLines = 2
-): string[] {
-  const words = text.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return [];
-  const lines: string[] = [];
-  let current = '';
-
-  for (const word of words) {
-    const test = current ? `${current} ${word}` : word;
-    if (ctx.measureText(test).width > maxWidth && current) {
-      lines.push(current);
-      current = word;
-      if (lines.length === maxLines - 1) break;
-    } else {
-      current = test;
-    }
-  }
-  if (current) lines.push(current);
-  return lines.slice(0, maxLines);
+function easeInOutSine(t: number): number {
+  return -(Math.cos(Math.PI * Math.max(0, Math.min(1, t))) - 1) / 2;
 }
 
-function getActiveCaptionChunk(
-  narration: string,
-  progress: number
-): { text: string; chunkProgress: number } {
-  const words = narration.trim().split(/\s+/).filter(Boolean);
-  if (words.length <= 12) {
-    return { text: narration.trim(), chunkProgress: progress };
-  }
-  const chunkSize = 10;
-  const totalChunks = Math.ceil(words.length / chunkSize);
-  const scaled = Math.max(0, Math.min(totalChunks - 0.0001, progress * totalChunks));
-  const chunkIndex = Math.floor(scaled);
-  return {
-    text: words.slice(chunkIndex * chunkSize, (chunkIndex + 1) * chunkSize).join(' '),
-    chunkProgress: scaled - chunkIndex,
+function seededRand(seed: number): () => number {
+  let s = seed % 2147483647;
+  if (s <= 0) s += 2147483646;
+  return () => {
+    s = (s * 16807) % 2147483647;
+    return (s - 1) / 2147483646;
   };
 }
 
-/**
- * Picks one of the 5 expressive mouth shapes driven either by live audio volume (0..1)
- * or natural speaking cadence during playback.
- */
-export function computeAutoMouthShape(
-  scene: TimelineScene,
-  elapsedSec: number,
-  isPlaying: boolean,
-  audioAmplitude?: number
-): MouthShapeId {
-  if (!scene.lipSync || !isPlaying) {
-    if (scene.expression === 'shocked') return 'shocked-o';
-    if (scene.expression === 'angry') return 'grit-teeth';
-    if (scene.expression === 'talking') return 'half-open';
-    return 'closed';
-  }
-
-  if (audioAmplitude !== undefined) {
-    if (audioAmplitude < 0.05) {
-      return scene.expression === 'angry' ? 'grit-teeth' : 'closed';
+// Pre-computed lightweight film-grain tile (drawn cheaply at 60fps)
+let grainPatternCanvas: HTMLCanvasElement | null = null;
+function getGrainCanvas(): HTMLCanvasElement {
+  if (grainPatternCanvas) return grainPatternCanvas;
+  const c = document.createElement('canvas');
+  c.width = 160;
+  c.height = 160;
+  const gctx = c.getContext('2d');
+  if (gctx) {
+    const imgData = gctx.createImageData(c.width, c.height);
+    for (let i = 0; i < imgData.data.length; i += 4) {
+      const v = Math.random() > 0.5 ? 255 : 0;
+      imgData.data[i] = v;
+      imgData.data[i + 1] = v;
+      imgData.data[i + 2] = v;
+      imgData.data[i + 3] = 16;
     }
-    if (audioAmplitude < 0.14) {
-      return 'half-open';
-    }
-    if (scene.expression === 'shocked') return 'shocked-o';
-    if (scene.expression === 'angry' && audioAmplitude > 0.28) return 'grit-teeth';
-    return 'wide-talk';
+    gctx.putImageData(imgData, 0, 0);
   }
-
-  // Cadence-driven syllable rhythm for browser speechSynthesis / silent preview
-  const wave =
-    Math.sin(elapsedSec * 13.5) * 0.55 +
-    Math.sin(elapsedSec * 21.3 + 0.8) * 0.3 +
-    Math.cos(elapsedSec * 7.2) * 0.15;
-
-  if (scene.expression === 'shocked') {
-    return wave > 0.08 ? 'shocked-o' : wave > -0.25 ? 'half-open' : 'closed';
-  }
-  if (scene.expression === 'angry') {
-    return wave > 0.35 ? 'wide-talk' : wave > -0.15 ? 'grit-teeth' : 'half-open';
-  }
-  if (wave > 0.26) return 'wide-talk';
-  if (wave > -0.12) return 'half-open';
-  return 'closed';
+  grainPatternCanvas = c;
+  return c;
 }
 
-function shouldBlinkNow(elapsedSec: number): boolean {
-  // Natural irregular blink roughly every 3.4 seconds for ~140ms
-  const cycle = elapsedSec % 3.4;
-  return cycle > 3.24 && cycle < 3.38;
+export type VisualMediaSource = HTMLImageElement | HTMLVideoElement;
+
+function isMediaReady(src: VisualMediaSource | null | undefined): src is VisualMediaSource {
+  if (!src) return false;
+  if (src instanceof HTMLVideoElement) {
+    return src.readyState >= 2 && src.videoWidth > 0 && src.videoHeight > 0;
+  }
+  return src.complete && src.naturalWidth > 0;
+}
+
+function getMediaDims(src: VisualMediaSource): { w: number; h: number } {
+  if (src instanceof HTMLVideoElement) {
+    return { w: src.videoWidth || 1280, h: src.videoHeight || 720 };
+  }
+  return { w: src.width || 1280, h: src.height || 720 };
+}
+
+function getCameraTransform(
+  scene: TimelineScene,
+  progress: number,
+  sceneElapsedSec: number,
+  isPlaying: boolean,
+  scaleFactor = 1
+): { scale: number; tx: number; ty: number } {
+  const eased = easeInOutSine(progress);
+  let scale = 1.0;
+  let tx = 0;
+  let ty = 0;
+
+  switch (scene.cameraMotion) {
+    case 'zoom-in':
+      scale = 1.0 + eased * 0.16;
+      break;
+    case 'pull-out':
+      scale = 1.15 - eased * 0.15;
+      break;
+    case 'crash-zoom': {
+      if (isPlaying && sceneElapsedSec < 0.28) {
+        const snap = 1 - Math.pow(1 - sceneElapsedSec / 0.28, 3);
+        scale = 1.38 - snap * 0.31;
+      } else {
+        scale = 1.07 + eased * 0.08;
+      }
+      break;
+    }
+    case 'pan-left':
+      scale = 1.13;
+      tx = 58 - eased * 116;
+      break;
+    case 'pan-right':
+      scale = 1.13;
+      tx = -58 + eased * 116;
+      break;
+    case 'shake':
+      scale = 1.09 + eased * 0.06;
+      if (isPlaying) {
+        if (sceneElapsedSec < 0.42) {
+          const decay = 1 - sceneElapsedSec / 0.42;
+          tx = Math.sin(sceneElapsedSec * 92) * 19 * decay;
+          ty = Math.cos(sceneElapsedSec * 107) * 14 * decay;
+        } else {
+          tx = Math.sin(sceneElapsedSec * 7.5) * 3.2;
+          ty = Math.cos(sceneElapsedSec * 6.2) * 2.2;
+        }
+      }
+      break;
+    case 'static':
+    default:
+      scale = 1.03 + eased * 0.04;
+      tx = Math.sin(sceneElapsedSec * 0.85) * 6;
+      ty = Math.cos(sceneElapsedSec * 0.65) * 4;
+      break;
+  }
+
+  return { scale, tx: tx * scaleFactor, ty: ty * scaleFactor };
+}
+
+function drawParallaxDepthMotes(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  timeSec: number,
+  camTx: number,
+  camTy: number,
+  mood: SceneMoodId
+): void {
+  const S = W / 1280;
+  const rand = seededRand(5151);
+  ctx.save();
+  const pxOffset = camTx * 0.65;
+  const pyOffset = camTy * 0.65;
+  for (let i = 0; i < 22; i++) {
+    const bx = rand() * (W + 200 * S) - 100 * S;
+    const by = rand() * (H + 120 * S) - 60 * S;
+    const r = (4 + rand() * 14) * S;
+    const speedX = (rand() - 0.5) * 24 * S;
+    const speedY = (-10 - rand() * 18) * S;
+    const wrapW = W + 200 * S;
+    const wrapH = H + 120 * S;
+    const x = ((bx + timeSec * speedX + pxOffset) % wrapW + wrapW) % wrapW - 100 * S;
+    const y = ((by + timeSec * speedY + pyOffset) % wrapH + wrapH) % wrapH - 60 * S;
+    const alpha = 0.08 + rand() * 0.14;
+    const color =
+      mood === 'power' || mood === 'embers'
+        ? `rgba(253, 224, 71, ${alpha})`
+        : mood === 'rain' || mood === 'storm'
+        ? `rgba(186, 230, 253, ${alpha})`
+        : `rgba(255, 255, 255, ${alpha * 0.85})`;
+    const grad = ctx.createRadialGradient(x, y, 0.5 * S, x, y, r);
+    grad.addColorStop(0, color);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawCoverImage(
+  ctx: CanvasRenderingContext2D,
+  img: VisualMediaSource,
+  W: number,
+  H: number,
+  scale: number,
+  tx: number,
+  ty: number,
+  flipHorizontal = false,
+  alpha = 1
+): void {
+  const { w: mediaW, h: mediaH } = getMediaDims(img);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(W / 2 + tx, H / 2 + ty);
+  ctx.scale(flipHorizontal ? -scale : scale, scale);
+  const ratio = Math.max(W / mediaW, H / mediaH);
+  const drawW = mediaW * ratio;
+  const drawH = mediaH * ratio;
+  ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+  ctx.restore();
+}
+
+function drawAtmosphericBackdrop(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  mood: SceneMoodId
+): void {
+  // Cinematic dark gradient safety canvas if an external image is still loading
+  const grad = ctx.createRadialGradient(W * 0.5, H * 0.42, 40, W * 0.5, H * 0.5, W * 0.78);
+  if (mood === 'power' || mood === 'embers') {
+    grad.addColorStop(0, '#3a2210');
+    grad.addColorStop(0.55, '#191116');
+    grad.addColorStop(1, '#08070c');
+  } else if (mood === 'storm' || mood === 'rain') {
+    grad.addColorStop(0, '#1e2c42');
+    grad.addColorStop(0.6, '#101521');
+    grad.addColorStop(1, '#07090e');
+  } else {
+    grad.addColorStop(0, '#24223b');
+    grad.addColorStop(0.6, '#11121c');
+    grad.addColorStop(1, '#07080d');
+  }
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+}
+
+function drawRainOverlay(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  timeSec: number,
+  isStorm: boolean
+): void {
+  const S = W / 1280;
+  const rand = seededRand(4207);
+  const count = isStorm ? 150 : 95;
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (let i = 0; i < count; i++) {
+    const bx = rand() * (W + 320 * S) - 160 * S;
+    const by = rand() * H;
+    const speed = ((isStorm ? 1020 : 760) + rand() * 440) * S;
+    const len = (34 + rand() * 52) * S;
+    const y = ((by + timeSec * speed) % (H + 140 * S)) - 70 * S;
+    const wrapX = W + 320 * S;
+    const x = ((bx - timeSec * (isStorm ? 260 : 170) * S + wrapX) % wrapX) - 160 * S;
+    const alpha = (isStorm ? 0.45 : 0.3) * (0.4 + rand() * 0.6);
+
+    ctx.strokeStyle = i % 5 === 0 ? 'rgba(224, 242, 254, 0.9)' : 'rgba(186, 214, 250, 0.72)';
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = (1.2 + rand() * 1.4) * S;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x - len * 0.28, y + len);
+    ctx.stroke();
+  }
+
+  if (isStorm) {
+    const cycle = (timeSec * 0.38) % 1;
+    if (cycle > 0.92 && cycle < 0.96) {
+      const f = Math.sin(((cycle - 0.92) / 0.04) * Math.PI) * 0.32;
+      ctx.globalAlpha = f;
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
+  ctx.restore();
+}
+
+function drawEmbersOverlay(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  timeSec: number,
+  isPower: boolean
+): void {
+  const S = W / 1280;
+  const rand = seededRand(8813);
+  const count = isPower ? 68 : 44;
+  ctx.save();
+  for (let i = 0; i < count; i++) {
+    const bx = rand() * W;
+    const by = rand() * H;
+    const speed = (38 + rand() * 95) * S;
+    const r = (1.8 + rand() * (isPower ? 4.2 : 3.2)) * S;
+    const drift = rand() * Math.PI * 2;
+    const x = (bx + Math.sin(timeSec * 1.8 + drift) * 42 * S + W) % W;
+    const y = ((by - timeSec * speed) % H + H) % H;
+    const flicker = 0.45 + 0.55 * Math.sin(timeSec * 5.2 + drift);
+    ctx.globalAlpha = flicker * 0.88;
+
+    const glow = ctx.createRadialGradient(x, y, 0.5 * S, x, y, r * 3.4);
+    if (isPower) {
+      glow.addColorStop(0, '#fef9c3');
+      glow.addColorStop(0.4, 'rgba(250, 204, 21, 0.72)');
+      glow.addColorStop(1, 'rgba(245, 158, 11, 0)');
+    } else {
+      glow.addColorStop(0, '#ffedd5');
+      glow.addColorStop(0.4, 'rgba(249, 115, 22, 0.7)');
+      glow.addColorStop(1, 'rgba(234, 88, 12, 0)');
+    }
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(x, y, r * 3.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  if (isPower) {
+    const pulse = 0.14 + Math.sin(timeSec * 4.5) * 0.06;
+    const rim = ctx.createRadialGradient(W * 0.5, H * 0.5, W * 0.25, W * 0.5, H * 0.5, W * 0.68);
+    rim.addColorStop(0, 'rgba(250, 204, 21, 0)');
+    rim.addColorStop(1, `rgba(245, 158, 11, ${pulse})`);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = rim;
+    ctx.fillRect(0, 0, W, H);
+  }
+  ctx.restore();
+}
+
+function drawVignetteAndGrain(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  timeSec: number
+): void {
+  // Theatrical dark edge vignette
+  const vig = ctx.createRadialGradient(W * 0.5, H * 0.48, W * 0.24, W * 0.5, H * 0.5, W * 0.74);
+  vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  vig.addColorStop(0.7, 'rgba(4, 6, 12, 0.28)');
+  vig.addColorStop(1, 'rgba(2, 3, 8, 0.72)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle animated micro film grain
+  ctx.save();
+  const grain = getGrainCanvas();
+  const gx = Math.floor((timeSec * 120) % 40) - 20;
+  const gy = Math.floor((timeSec * 97) % 40) - 20;
+  const pattern = ctx.createPattern(grain, 'repeat');
+  if (pattern) {
+    ctx.globalAlpha = 0.48;
+    ctx.translate(gx, gy);
+    ctx.fillStyle = pattern;
+    ctx.fillRect(-40, -40, W + 80, H + 80);
+  }
+  ctx.restore();
+}
+
+function getActiveCaptionWords(
+  narration: string,
+  progress: number
+): { words: string[]; activeWordIndex: number; chunkProgress: number } {
+  const allWords = narration.trim().split(/\s+/).filter(Boolean);
+  if (allWords.length === 0) {
+    return { words: [], activeWordIndex: -1, chunkProgress: 0 };
+  }
+  const chunkSize = 8;
+  const totalChunks = Math.ceil(allWords.length / chunkSize);
+  const clamped = Math.max(0, Math.min(0.9999, progress));
+  const scaled = clamped * totalChunks;
+  const chunkIndex = Math.floor(scaled);
+  const chunkProgress = scaled - chunkIndex;
+  const slice = allWords.slice(chunkIndex * chunkSize, (chunkIndex + 1) * chunkSize);
+  const activeWordIndex = Math.min(slice.length - 1, Math.floor(chunkProgress * slice.length));
+  return { words: slice, activeWordIndex, chunkProgress };
+}
+
+const POWER_KEYWORDS = new Set([
+  'god', 'godlike', 'power', 'lightning', 'thunder', 'blood', 'never', 'dead',
+  'secret', 'sky', 'fire', 'fear', 'stop', 'awake', 'awakens', 'truth', 'die',
+  'world', 'silence', 'shadow', 'shadows', 'eyes', 'broken', 'shatters', 'scream',
+  'storm', 'kill', 'alone', 'forever', 'mercy', 'law', 'ordinary', 'human', 'humans',
+]);
+
+function drawMoodColorGrade(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  mood: SceneMoodId
+): void {
+  ctx.save();
+  ctx.globalCompositeOperation = 'soft-light';
+  if (mood === 'rain' || mood === 'storm') {
+    ctx.fillStyle = 'rgba(28, 78, 128, 0.28)';
+  } else if (mood === 'power') {
+    ctx.fillStyle = 'rgba(245, 158, 11, 0.24)';
+  } else if (mood === 'embers') {
+    ctx.fillStyle = 'rgba(220, 68, 30, 0.24)';
+  } else if (mood === 'calm') {
+    ctx.fillStyle = 'rgba(251, 191, 36, 0.14)';
+  } else {
+    ctx.fillStyle = 'rgba(30, 27, 75, 0.18)';
+  }
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+}
+
+function drawAnimeSpeedLines(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  timeSec: number,
+  isGodMode: boolean,
+  isCrimson: boolean
+): void {
+  const S = W / 1280;
+  ctx.save();
+  const cx = W / 2;
+  const cy = H / 2;
+  const frameStep = Math.floor(timeSec * 16);
+  const rand = seededRand(9001 + frameStep * 31);
+  const count = isGodMode ? 54 : 38;
+
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * Math.PI * 2 + (rand() - 0.5) * 0.08;
+    const innerR = ((isGodMode ? 245 : 295) + rand() * 145) * S;
+    const outerR = Math.max(W, H) * 0.85;
+    const spread = 0.008 + rand() * 0.022;
+
+    const alpha = (isGodMode ? 0.42 : 0.28) * (0.4 + rand() * 0.6);
+    ctx.fillStyle = isGodMode
+      ? `rgba(254, 240, 138, ${alpha})`
+      : isCrimson
+      ? `rgba(248, 113, 113, ${alpha})`
+      : `rgba(255, 255, 255, ${alpha})`;
+
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(angle) * innerR, cy + Math.sin(angle) * innerR);
+    ctx.lineTo(
+      cx + Math.cos(angle - spread) * outerR,
+      cy + Math.sin(angle - spread) * outerR
+    );
+    ctx.lineTo(
+      cx + Math.cos(angle + spread) * outerR,
+      cy + Math.sin(angle + spread) * outerR
+    );
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawLetterboxBars(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  barHeight: number
+): void {
+  if (barHeight <= 0.5) return;
+  ctx.save();
+  ctx.fillStyle = '#030407';
+  ctx.fillRect(0, 0, W, barHeight);
+  ctx.fillRect(0, H - barHeight, W, barHeight);
+  ctx.restore();
+}
+
+function drawChapterTitleCard(
+  ctx: CanvasRenderingContext2D,
+  scene: TimelineScene,
+  sceneElapsedSec: number,
+  W: number,
+  H: number,
+  isOpeningHook: boolean
+): void {
+  const S = W / 1280;
+  const dur = isOpeningHook ? 2.6 : 1.9;
+  if (sceneElapsedSec > dur) return;
+  const fadeIn = Math.min(1, sceneElapsedSec / 0.35);
+  const fadeOut = sceneElapsedSec > dur - 0.5 ? Math.max(0, (dur - sceneElapsedSec) / 0.5) : 1;
+  const alpha = fadeIn * fadeOut;
+  if (alpha <= 0.01) return;
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  const yBase = isOpeningHook ? H * 0.38 : 96 * S;
+  const slideOffset = (1 - easeInOutSine(fadeIn)) * 22 * S;
+
+  if (isOpeningHook) {
+    const grad = ctx.createRadialGradient(W / 2, yBase + 16 * S, 20 * S, W / 2, yBase + 16 * S, 460 * S);
+    grad.addColorStop(0, 'rgba(0,0,0,0.62)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `800 ${Math.round(18 * S)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    ctx.fillStyle = '#FACC15';
+    ctx.fillText(`CHAPTER ${String(scene.chapterNumber).padStart(2, '0')}`, W / 2, yBase - 30 * S + slideOffset);
+
+    ctx.font = `900 ${Math.round(48 * S)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    ctx.lineWidth = 10 * S;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(0,0,0,0.9)';
+    const title = scene.chapterTitle.toUpperCase();
+    ctx.strokeText(title, W / 2, yBase + 18 * S + slideOffset);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText(title, W / 2, yBase + 18 * S + slideOffset);
+
+    const lineW = 140 * S * easeInOutSine(fadeIn);
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(W / 2 - lineW / 2, yBase + 54 * S + slideOffset, lineW, 4 * S);
+  } else {
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    const x = 58 * S - slideOffset;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+    ctx.beginPath();
+    ctx.roundRect(x - 12 * S, yBase - 26 * S, 360 * S, 52 * S, 8 * S);
+    ctx.fill();
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(x - 12 * S, yBase - 26 * S, 5 * S, 52 * S);
+
+    ctx.font = `800 ${Math.round(12 * S)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    ctx.fillStyle = '#FACC15';
+    ctx.fillText(`CHAPTER ${String(scene.chapterNumber).padStart(2, '0')}`, x + 6 * S, yBase - 9 * S);
+    ctx.font = `800 ${Math.round(20 * S)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText(scene.chapterTitle, x + 6 * S, yBase + 12 * S);
+  }
+  ctx.restore();
+}
+
+function drawOutroEndCard(
+  ctx: CanvasRenderingContext2D,
+  sceneProgress: number,
+  sceneDurationSec: number,
+  W: number,
+  H: number
+): void {
+  const S = W / 1280;
+  const remaining = (1 - sceneProgress) * sceneDurationSec;
+  if (remaining > 2.3) return;
+  const alpha = Math.min(1, (2.3 - remaining) / 0.85);
+  ctx.save();
+  ctx.globalAlpha = alpha * 0.84;
+  ctx.fillStyle = '#040509';
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.globalAlpha = alpha;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `800 ${Math.round(16 * S)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+  ctx.fillStyle = '#FACC15';
+  ctx.fillText('NEXT EPISODE SOON', W / 2, H / 2 - 36 * S);
+
+  ctx.font = `900 ${Math.round(44 * S)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillText('TO BE CONTINUED...', W / 2, H / 2 + 12 * S);
+
+  const lineW = 160 * S * alpha;
+  ctx.fillStyle = '#FACC15';
+  ctx.fillRect(W / 2 - lineW / 2, H / 2 + 48 * S, lineW, 4 * S);
+  ctx.restore();
+}
+
+function drawHighlightedSubtitlePill(
+  ctx: CanvasRenderingContext2D,
+  narration: string,
+  progress: number,
+  W: number,
+  H: number,
+  style: SubtitleStyleId,
+  isPlaying: boolean
+): void {
+  const S = W / 1280;
+  const { words, activeWordIndex, chunkProgress } = getActiveCaptionWords(narration, progress);
+  if (words.length === 0) return;
+
+  ctx.save();
+  const fontSize = Math.round((style === 'minimal' ? 28 : 34) * S);
+  ctx.font = `800 ${fontSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+
+  const maxWidth = W - 220 * S;
+  const lines: Array<Array<{ word: string; globalIdx: number; w: number; isKeyword: boolean }>> = [];
+  let currentLine: Array<{ word: string; globalIdx: number; w: number; isKeyword: boolean }> = [];
+  let currentW = 0;
+  const spaceW = ctx.measureText(' ').width;
+
+  words.forEach((word, idx) => {
+    const clean = word.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const isKeyword = POWER_KEYWORDS.has(clean);
+    const w = ctx.measureText(word).width;
+    if (currentW + (currentLine.length > 0 ? spaceW : 0) + w > maxWidth && currentLine.length > 0) {
+      lines.push(currentLine);
+      currentLine = [{ word, globalIdx: idx, w, isKeyword }];
+      currentW = w;
+    } else {
+      currentLine.push({ word, globalIdx: idx, w, isKeyword });
+      currentW += (currentLine.length > 1 ? spaceW : 0) + w;
+    }
+  });
+  if (currentLine.length > 0) lines.push(currentLine);
+
+  const lineHeight = fontSize + 14 * S;
+  const totalTextH = lines.length * lineHeight;
+  const maxLineW = Math.max(
+    ...lines.map(
+      (line) =>
+        line.reduce((acc, item) => acc + item.w, 0) + Math.max(0, line.length - 1) * spaceW
+    )
+  );
+
+  const pop = isPlaying && chunkProgress < 0.08 ? 0.94 + (chunkProgress / 0.08) * 0.06 : 1;
+  const centerY = H - 72 * S;
+  ctx.translate(W / 2, centerY);
+  ctx.scale(pop, pop);
+  ctx.translate(-W / 2, -centerY);
+
+  const padX = 28 * S;
+  const padY = 16 * S;
+  const pillW = Math.min(W - 100 * S, maxLineW + padX * 2);
+  const pillH = totalTextH + padY * 2 - 6 * S;
+  const pillX = (W - pillW) / 2;
+  const pillY = centerY - pillH / 2;
+
+  if (style === 'comic') {
+    ctx.fillStyle = 'rgba(255, 253, 245, 0.95)';
+    ctx.strokeStyle = '#0f1016';
+    ctx.lineWidth = 4 * S;
+    ctx.beginPath();
+    ctx.roundRect(pillX, pillY, pillW, pillH, 16 * S);
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
+    ctx.beginPath();
+    ctx.roundRect(pillX, pillY, pillW, pillH, 18 * S);
+    ctx.fill();
+  }
+
+  const startY = centerY - totalTextH / 2 + lineHeight / 2;
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 7 * S;
+
+  lines.forEach((line, lineIdx) => {
+    const lineW =
+      line.reduce((acc, item) => acc + item.w, 0) + Math.max(0, line.length - 1) * spaceW;
+    let x = W / 2 - lineW / 2;
+    const y = startY + lineIdx * lineHeight;
+
+    line.forEach((item) => {
+      const isActive = isPlaying && item.globalIdx === activeWordIndex;
+      const highlightColor =
+        isActive && item.isKeyword
+          ? '#FDE047'
+          : isActive
+          ? '#FACC15'
+          : item.isKeyword
+          ? '#FCD34D'
+          : '#FFFFFF';
+
+      ctx.save();
+      if (isActive) {
+        const cx = x + item.w / 2;
+        const wordScale = item.isKeyword ? 1.1 : 1.05;
+        ctx.translate(cx, y);
+        ctx.scale(wordScale, wordScale);
+        ctx.translate(-cx, -y);
+      }
+
+      if (style === 'comic') {
+        ctx.fillStyle = isActive ? '#d97706' : item.isKeyword ? '#b91c1c' : '#111218';
+        ctx.fillText(item.word, x, y);
+      } else {
+        ctx.strokeStyle = '#050608';
+        ctx.strokeText(item.word, x, y);
+        ctx.fillStyle = highlightColor;
+        ctx.fillText(item.word, x, y);
+      }
+      ctx.restore();
+      x += item.w + spaceW;
+    });
+  });
+
+  ctx.restore();
 }
 
 export function drawStageFrame(
   ctx: CanvasRenderingContext2D,
   scene: TimelineScene,
-  bgImg: HTMLImageElement | null,
-  spriteClosedImg: HTMLImageElement | null,
-  spriteOpenImg: HTMLImageElement | null,
+  bgImg: VisualMediaSource | null,
+  _spriteClosedImg: HTMLImageElement | null,
+  _spriteOpenImg: HTMLImageElement | null,
   progress: number, // 0..1 within scene
   elapsedSec: number,
   options: {
@@ -136,221 +692,262 @@ export function drawStageFrame(
     subtitleStyle: SubtitleStyleId;
     showSafeGuides?: boolean;
     isPlaying: boolean;
-    mouthOpenOverride?: boolean;
-    mouthShapeOverride?: MouthShapeId;
-    audioAmplitude?: number;
+    prevBgImg?: VisualMediaSource | null;
+    prevScene?: TimelineScene | null;
+    sceneElapsedSec?: number;
     avatarConfig?: AvatarConfig;
+    mouthOpenOverride?: boolean;
+    audioAmplitude?: number;
+    cinematicBars?: boolean;
+    autoChapterCards?: boolean;
+    autoSpeedLines?: boolean;
+    autoOutroCard?: boolean;
+    isFirstScene?: boolean;
+    isLastScene?: boolean;
+    stageWidth?: number;
+    stageHeight?: number;
   }
 ): void {
-  const W = STAGE_WIDTH;
-  const H = STAGE_HEIGHT;
+  const W = options.stageWidth ?? STAGE_WIDTH;
+  const H = options.stageHeight ?? STAGE_HEIGHT;
+  const S = W / 1280;
+  const sceneElapsed = options.sceneElapsedSec ?? progress * Math.max(1, scene.durationSec);
+  const mood: SceneMoodId =
+    scene.mood ??
+    (scene.expression === 'god-mode'
+      ? 'power'
+      : scene.backgroundPreset === 'stormy-sky'
+      ? 'storm'
+      : 'dramatic');
+  const isDramaticCut =
+    scene.transitionType === 'flash-white' ||
+    scene.transitionType === 'flash-red' ||
+    scene.cameraMotion === 'shake' ||
+    scene.cameraMotion === 'crash-zoom';
+  const isGodMode =
+    mood === 'power' || scene.expression === 'god-mode' || Boolean(scene.powerAura);
+
   ctx.clearRect(0, 0, W, H);
-  ctx.fillStyle = '#0c0d10';
-  ctx.fillRect(0, 0, W, H);
+  drawAtmosphericBackdrop(ctx, W, H, mood);
 
-  // Camera Motion Math (Smooth Slow Push-In, Dramatic Pan, Impact Shake)
-  let camScale = 1.0;
-  let camX = 0;
-  let camY = 0;
+  const cam = getCameraTransform(scene, progress, sceneElapsed, options.isPlaying, S);
+  const transitionDur = scene.transitionType === 'panel-wipe' || scene.transitionType === 'zoom-through' ? 0.38 : 0.35;
+  const prevMedia = options.prevBgImg;
+  const hasPrev =
+    options.isPlaying &&
+    sceneElapsed < transitionDur &&
+    isMediaReady(prevMedia);
+  const tRatio = Math.min(1, Math.max(0, sceneElapsed / transitionDur));
+  const tEased = easeInOutSine(tRatio);
 
-  if (scene.cameraMotion === 'zoom-in') {
-    camScale = 1.0 + progress * 0.14;
-  } else if (scene.cameraMotion === 'pan-left') {
-    camScale = 1.09;
-    camX = 42 - progress * 84;
-  } else if (scene.cameraMotion === 'pan-right') {
-    camScale = 1.09;
-    camX = -42 + progress * 84;
-  } else if (scene.cameraMotion === 'shake' && options.isPlaying) {
-    camScale = 1.05;
-    camX = Math.sin(elapsedSec * 46) * 7.5;
-    camY = Math.cos(elapsedSec * 55) * 5;
-  }
+  const inImpactFrame =
+    options.isPlaying && options.autoSpeedLines !== false && sceneElapsed < 0.11 && isDramaticCut;
 
-  // Layer 1: Live Parallax 2D Vector Background (or custom uploaded AI image if provided)
-  const useLiveVectorBg =
-    scene.useVectorArt !== false &&
-    (!bgImg || !scene.backgroundUrl || scene.backgroundUrl.startsWith('data:image/png'));
-
-  if (useLiveVectorBg || !bgImg || !bgImg.complete || bgImg.naturalWidth === 0) {
-    drawLayeredBackground(
-      ctx,
-      scene.backgroundPreset || 'night-rooftop',
-      W,
-      H,
-      elapsedSec,
-      camScale,
-      camX,
-      camY
-    );
-  } else {
+  if (inImpactFrame) {
     ctx.save();
-    ctx.translate(W / 2 + camX, H / 2 + camY);
-    ctx.scale(camScale, camScale);
-    const ratio = Math.max(W / bgImg.width, H / bgImg.height);
-    const drawW = bgImg.width * ratio;
-    const drawH = bgImg.height * ratio;
-    ctx.drawImage(bgImg, -drawW / 2, -drawH / 2, drawW, drawH);
-    ctx.restore();
+    ctx.filter =
+      scene.transitionType === 'flash-red' || scene.expression === 'angry'
+        ? 'grayscale(1) contrast(2.3) brightness(0.95)'
+        : 'grayscale(1) invert(0.9) contrast(2.2)';
   }
 
-  // Layer 2: Character Acting (5-shape lip-sync, breathing, blinking, scarf sway, God-Mode aura)
-  const mouthShape: MouthShapeId = options.mouthShapeOverride
-    ? options.mouthShapeOverride
-    : options.mouthOpenOverride !== undefined
-    ? options.mouthOpenOverride
-      ? scene.expression === 'shocked'
-        ? 'shocked-o'
-        : 'wide-talk'
-      : 'closed'
-    : computeAutoMouthShape(scene, elapsedSec, options.isPlaying, options.audioAmplitude);
-
-  const talkingBob =
-    scene.lipSync && options.isPlaying && mouthShape !== 'closed'
-      ? Math.abs(Math.sin(elapsedSec * 8.5)) * -7
-      : 0;
-  const centerX = W / 2 + (scene.characterX / 100) * W + camX * 0.3;
-  const bottomY = H + talkingBob + camY * 0.3;
-  const drawH = 615 * scene.characterScale;
-
-  if (options.avatarConfig && scene.useVectorArt !== false) {
-    drawAvatarVectorLayer(
-      ctx,
-      {
-        ...options.avatarConfig,
-        expression: scene.expression,
-        flipHorizontal: scene.flipHorizontal,
-      },
-      centerX,
-      bottomY,
-      drawH,
-      {
-        mouthShape,
-        blink: shouldBlinkNow(elapsedSec),
-        breathPhase: elapsedSec * 2.15,
-        timeSec: elapsedSec,
-        powerAura: Boolean(scene.powerAura || scene.expression === 'god-mode'),
-      }
-    );
-  } else {
-    const isOpen = mouthShape !== 'closed';
-    const activeSprite =
-      isOpen && spriteOpenImg && spriteOpenImg.complete && spriteOpenImg.naturalWidth > 0
-        ? spriteOpenImg
-        : spriteClosedImg;
-
-    if (activeSprite && activeSprite.complete && activeSprite.naturalWidth > 0) {
-      const drawW = (activeSprite.width / activeSprite.height) * drawH;
+  if (hasPrev && prevMedia && scene.transitionType === 'panel-wipe') {
+    drawCoverImage(ctx, prevMedia, W, H, 1.08, -tEased * 48 * S, 0, false, 1);
+    if (isMediaReady(bgImg)) {
+      const cutX = W * (1 - tEased) + 120 * S * (1 - tEased);
       ctx.save();
-      ctx.translate(centerX, bottomY);
-      if (scene.flipHorizontal) {
-        ctx.scale(-1, 1);
-      }
-      ctx.drawImage(activeSprite, -drawW / 2, -drawH, drawW, drawH);
+      ctx.beginPath();
+      ctx.moveTo(cutX, 0);
+      ctx.lineTo(W + 200 * S, 0);
+      ctx.lineTo(W + 200 * S, H);
+      ctx.lineTo(cutX - 160 * S, H);
+      ctx.closePath();
+      ctx.clip();
+      drawCoverImage(ctx, bgImg, W, H, cam.scale, cam.tx + (1 - tEased) * 60 * S, cam.ty, scene.flipHorizontal, 1);
+      ctx.restore();
+
+      ctx.save();
+      ctx.strokeStyle = '#07080d';
+      ctx.lineWidth = 14 * S;
+      ctx.beginPath();
+      ctx.moveTo(cutX, -10 * S);
+      ctx.lineTo(cutX - 160 * S, H + 10 * S);
+      ctx.stroke();
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 3 * S;
+      ctx.stroke();
+      ctx.restore();
+    }
+  } else if (hasPrev && prevMedia && scene.transitionType === 'zoom-through') {
+    if (isMediaReady(bgImg)) {
+      drawCoverImage(ctx, bgImg, W, H, cam.scale, cam.tx, cam.ty, scene.flipHorizontal, 1);
+    }
+    drawCoverImage(ctx, prevMedia, W, H, 1.08 + tEased * 0.48, 0, 0, false, 1 - tEased);
+  } else {
+    if (hasPrev && prevMedia && (!scene.transitionType || scene.transitionType === 'crossfade')) {
+      const fadeOut = 1 - tRatio;
+      drawCoverImage(ctx, prevMedia, W, H, 1.08, 0, 0, false, fadeOut);
+    }
+    if (isMediaReady(bgImg)) {
+      const alpha =
+        hasPrev && (!scene.transitionType || scene.transitionType === 'crossfade')
+          ? tRatio
+          : 1;
+      drawCoverImage(ctx, bgImg, W, H, cam.scale, cam.tx, cam.ty, scene.flipHorizontal, alpha);
+    }
+  }
+
+  if (inImpactFrame) {
+    ctx.restore();
+    if (scene.transitionType === 'flash-red' || scene.expression === 'angry') {
+      ctx.save();
+      ctx.fillStyle = 'rgba(220, 38, 38, 0.35)';
+      ctx.fillRect(0, 0, W, H);
       ctx.restore();
     }
   }
 
-  // Layer 3: Animated Bold YouTube-Style Subtitles
-  if (options.showSubtitles && scene.narration.trim()) {
-    const { text: caption, chunkProgress } = getActiveCaptionChunk(scene.narration, progress);
-    // Subtle pop-in scale at the start of each phrase chunk
-    const popScale =
-      options.isPlaying && chunkProgress < 0.08
-        ? 0.93 + (chunkProgress / 0.08) * 0.07
-        : 1.0;
+  drawMoodColorGrade(ctx, W, H, mood);
+  drawParallaxDepthMotes(ctx, W, H, elapsedSec, cam.tx, cam.ty, mood);
 
+  if (
+    options.autoSpeedLines !== false &&
+    (isGodMode ||
+      scene.expression === 'shocked' ||
+      scene.expression === 'angry' ||
+      scene.cameraMotion === 'shake' ||
+      scene.cameraMotion === 'crash-zoom')
+  ) {
+    drawAnimeSpeedLines(
+      ctx,
+      W,
+      H,
+      elapsedSec,
+      isGodMode,
+      scene.expression === 'angry' || scene.transitionType === 'flash-red'
+    );
+  }
+
+  if (mood === 'rain' || mood === 'storm') {
+    drawRainOverlay(ctx, W, H, elapsedSec, mood === 'storm');
+  }
+  if (mood === 'embers' || isGodMode) {
+    drawEmbersOverlay(ctx, W, H, elapsedSec, isGodMode);
+  }
+
+  if (options.isPlaying && sceneElapsed < 0.16 && isDramaticCut) {
+    const splitAlpha = (1 - sceneElapsed / 0.16) * 0.22;
     ctx.save();
-    ctx.font = '800 34px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-
-    const lines = wrapLines(ctx, caption, W - 210, 2);
-    const lineHeight = 44;
-    const totalH = lines.length * lineHeight;
-    const startY = H - 58 - totalH / 2;
-
-    ctx.translate(W / 2, startY + totalH / 2 - lineHeight / 2);
-    ctx.scale(popScale, popScale);
-    ctx.translate(-W / 2, -(startY + totalH / 2 - lineHeight / 2));
-
-    if (options.subtitleStyle === 'minimal') {
-      ctx.fillStyle = 'rgba(10, 12, 16, 0.78)';
-      ctx.fillRect(0, startY - 30, W, totalH + 38);
-      ctx.fillStyle = '#ffffff';
-      lines.forEach((line, i) => {
-        ctx.fillText(line, W / 2, startY + i * lineHeight + 6);
-      });
-    } else if (options.subtitleStyle === 'comic') {
-      const boxW = Math.min(
-        W - 140,
-        Math.max(...lines.map((l) => ctx.measureText(l).width)) + 56
-      );
-      const boxX = (W - boxW) / 2;
-      const boxY = startY - 28;
-      ctx.fillStyle = '#fffdf7';
-      ctx.strokeStyle = '#121318';
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.roundRect(boxX, boxY, boxW, totalH + 30, 12);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = '#121318';
-      lines.forEach((line, i) => {
-        ctx.fillText(line, W / 2, startY + i * lineHeight + 7);
-      });
-    } else {
-      // YouTube Bold: thick dark ink outline + bright white/amber punch
-      ctx.lineJoin = 'round';
-      ctx.strokeStyle = '#090a0f';
-      ctx.lineWidth = 11;
-      lines.forEach((line, i) => {
-        const y = startY + i * lineHeight;
-        ctx.strokeText(line, W / 2, y);
-        ctx.fillStyle = i === 0 ? '#ffffff' : '#fde047';
-        ctx.fillText(line, W / 2, y);
-      });
-    }
+    ctx.strokeStyle = `rgba(56, 189, 248, ${splitAlpha})`;
+    ctx.lineWidth = 14 * S;
+    ctx.strokeRect(4 * S, 4 * S, W - 8 * S, H - 8 * S);
+    ctx.strokeStyle = `rgba(239, 68, 68, ${splitAlpha})`;
+    ctx.lineWidth = 8 * S;
+    ctx.strokeRect(10 * S, 10 * S, W - 20 * S, H - 20 * S);
     ctx.restore();
   }
 
-  // Optional Safe-Frame Guides (never drawn during video export)
+  drawVignetteAndGrain(ctx, W, H, elapsedSec);
+
+  if (options.isPlaying && sceneElapsed < 0.4 && isDramaticCut) {
+    const decay = Math.pow(1 - sceneElapsed / 0.4, 2);
+    ctx.save();
+    ctx.fillStyle =
+      scene.transitionType === 'flash-red' || scene.expression === 'angry'
+        ? `rgba(220, 38, 38, ${decay * 0.5})`
+        : `rgba(255, 255, 255, ${decay * 0.6})`;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
+
+  if (options.cinematicBars !== false) {
+    const barH = (isGodMode || scene.cameraMotion === 'shake' || scene.cameraMotion === 'crash-zoom' ? 42 : 28) * S;
+    drawLetterboxBars(ctx, W, H, barH);
+  }
+
+  if (
+    options.autoChapterCards !== false &&
+    options.isPlaying &&
+    (options.isFirstScene || scene.chapterNumber === 1 || isDramaticCut)
+  ) {
+    drawChapterTitleCard(
+      ctx,
+      scene,
+      sceneElapsed,
+      W,
+      H,
+      Boolean(options.isFirstScene || scene.chapterNumber === 1)
+    );
+  }
+
+  if (options.showSubtitles && scene.narration.trim()) {
+    drawHighlightedSubtitlePill(
+      ctx,
+      scene.narration,
+      progress,
+      W,
+      H,
+      options.subtitleStyle,
+      options.isPlaying
+    );
+  }
+
+  if (options.autoOutroCard !== false && options.isLastScene && options.isPlaying) {
+    drawOutroEndCard(ctx, progress, Math.max(1, scene.durationSec), W, H);
+  }
+
   if (options.showSafeGuides) {
     ctx.save();
     ctx.strokeStyle = 'rgba(245, 158, 11, 0.45)';
-    ctx.lineWidth = 2;
-    ctx.setLineDash([8, 6]);
+    ctx.lineWidth = 2 * S;
+    ctx.setLineDash([8 * S, 6 * S]);
     ctx.strokeRect(W * 0.05, H * 0.05, W * 0.9, H * 0.9);
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
     ctx.strokeRect(W * 0.1, H * 0.1, W * 0.8, H * 0.8);
     ctx.setLineDash([]);
-    ctx.beginPath();
-    ctx.moveTo(W / 2 - 14, H / 2);
-    ctx.lineTo(W / 2 + 14, H / 2);
-    ctx.moveTo(W / 2, H / 2 - 14);
-    ctx.lineTo(W / 2, H / 2 + 14);
-    ctx.stroke();
     ctx.restore();
   }
 }
 
 export function loadImageElement(src?: string): Promise<HTMLImageElement | null> {
   if (!src) return Promise.resolve(null);
+  return preloadImageWithCors(src, 22000);
+}
+
+export function loadVideoElement(src?: string): Promise<HTMLVideoElement | null> {
+  if (!src) return Promise.resolve(null);
   return new Promise((resolve) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
-    img.src = src;
+    const vid = document.createElement('video');
+    vid.crossOrigin = 'anonymous';
+    vid.muted = true;
+    vid.loop = true;
+    vid.playsInline = true;
+    vid.preload = 'auto';
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      resolve(ok ? vid : null);
+    };
+    const timer = window.setTimeout(() => finish(false), 18000);
+    vid.onloadeddata = () => finish(true);
+    vid.onerror = () => finish(false);
+    vid.src = src;
   });
 }
+
+export type ExportResolutionPreset = '720p' | '1080p' | '4k' | 'shorts-9x16';
 
 export interface RenderVideoOptions {
   project: StoryProject;
   mimeType: string;
   includeSubtitles: boolean;
   includeAmbientPad: boolean;
+  sfxVolume?: number;
+  enableBgm?: boolean;
+  bgmVolume?: number;
+  resolutionPreset?: ExportResolutionPreset;
   avatarConfig?: AvatarConfig;
   onProgress: (info: {
     percent: number;
@@ -369,7 +966,10 @@ export async function renderTimelineToVideoBlob(
     mimeType,
     includeSubtitles,
     includeAmbientPad,
-    avatarConfig,
+    sfxVolume = 0.55,
+    enableBgm = true,
+    bgmVolume = 0.34,
+    resolutionPreset = '720p',
     onProgress,
     signal,
   } = opts;
@@ -378,37 +978,78 @@ export async function renderTimelineToVideoBlob(
     throw new Error('Add at least one scene to the timeline before exporting.');
   }
 
-  // Preload all scene images (used for custom AI uploads or non-vector scenes)
-  const preloaded = await Promise.all(
-    scenes.map(async (scene) => ({
-      scene,
-      bg: await loadImageElement(scene.backgroundUrl),
-      closed: await loadImageElement(scene.spriteUrl),
-      open: await loadImageElement(scene.spriteOpenUrl || scene.spriteUrl),
-    }))
+  // Deduplicate unique media URLs so 45-80 scene long timelines preload instantaneously
+  const uniqueUrls = Array.from(
+    new Set(scenes.map((s) => s.backgroundUrl).filter(Boolean))
   );
+  const bgMap = new Map<string, HTMLImageElement | null>();
+  for (let i = 0; i < uniqueUrls.length; i++) {
+    if (signal?.aborted) throw new Error('Export cancelled.');
+    onProgress({
+      percent: Math.round((i / Math.max(1, uniqueUrls.length)) * 18),
+      sceneLabel: `Preloading 4K anime keyframe ${i + 1}/${uniqueUrls.length}...`,
+      elapsedSec: 0,
+      totalSec: 1,
+    });
+    bgMap.set(uniqueUrls[i], await preloadImageWithCors(uniqueUrls[i], 22000));
+  }
 
-  const canvas = document.createElement('canvas');
-  canvas.width = STAGE_WIDTH;
-  canvas.height = STAGE_HEIGHT;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Unable to initialize 2D export canvas.');
+  const videoMap = new Map<string, HTMLVideoElement | null>();
+  const uniqueVideos = Array.from(
+    new Set(scenes.map((s) => s.videoUrl).filter((v): v is string => Boolean(v)))
+  );
+  for (const vUrl of uniqueVideos) {
+    if (signal?.aborted) throw new Error('Export cancelled.');
+    videoMap.set(vUrl, await loadVideoElement(vUrl));
+  }
+
+  const preloaded = scenes.map((scene) => ({
+    scene,
+    bg: bgMap.get(scene.backgroundUrl) ?? null,
+    vid: scene.videoUrl ? videoMap.get(scene.videoUrl) ?? null : null,
+  }));
+
+  const isShorts = resolutionPreset === 'shorts-9x16';
+  const outW =
+    resolutionPreset === '4k'
+      ? 3840
+      : resolutionPreset === '1080p'
+      ? 1920
+      : resolutionPreset === 'shorts-9x16'
+      ? 1080
+      : 1280;
+  const outH =
+    resolutionPreset === '4k'
+      ? 2160
+      : resolutionPreset === '1080p'
+      ? 1080
+      : resolutionPreset === 'shorts-9x16'
+      ? 1920
+      : 720;
+
+  const stageW = isShorts ? STAGE_WIDTH : outW;
+  const stageH = isShorts ? STAGE_HEIGHT : outH;
+
+  const stageCanvas = document.createElement('canvas');
+  stageCanvas.width = stageW;
+  stageCanvas.height = stageH;
+  const stageCtx = stageCanvas.getContext('2d');
+  if (!stageCtx) throw new Error('Unable to initialize 60fps stage canvas.');
+
+  const outputCanvas = document.createElement('canvas');
+  outputCanvas.width = outW;
+  outputCanvas.height = outH;
+  const outCtx = outputCanvas.getContext('2d');
+  if (!outCtx) throw new Error('Unable to initialize export output canvas.');
 
   const totalDuration = scenes.reduce((acc, s) => acc + Math.max(1, s.durationSec), 0);
-  const canvasStream = canvas.captureStream(30);
+  const canvasStream = outputCanvas.captureStream(60);
 
-  // AudioContext for muxing voiceover MP3 blobs + real-time amplitude lip-sync analysis
   let audioCtx: AudioContext | null = null;
-  let analyser: AnalyserNode | null = null;
-  let timeDomainData: Uint8Array<ArrayBuffer> | null = null;
   let hasVoiceTracks = false;
-
   try {
     audioCtx = new AudioContext();
     const dest = audioCtx.createMediaStreamDestination();
-    analyser = audioCtx.createAnalyser();
-    analyser.fftSize = 256;
-    timeDomainData = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
 
     let offsetSec = 0;
     for (const s of scenes) {
@@ -420,7 +1061,6 @@ export async function renderTimelineToVideoBlob(
           const srcNode = audioCtx.createBufferSource();
           srcNode.buffer = buf;
           srcNode.connect(dest);
-          srcNode.connect(analyser);
           srcNode.start(audioCtx.currentTime + offsetSec + 0.05);
           hasVoiceTracks = true;
         } catch {
@@ -430,28 +1070,32 @@ export async function renderTimelineToVideoBlob(
       offsetSec += Math.max(1, s.durationSec);
     }
 
-    if (includeAmbientPad) {
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = 'sine';
-      osc.frequency.value = 110;
-      gain.gain.value = 0.014;
-      osc.connect(gain);
-      gain.connect(dest);
-      osc.start(audioCtx.currentTime);
-      osc.stop(audioCtx.currentTime + totalDuration + 0.5);
+    if (includeAmbientPad && (sfxVolume > 0.005 || (enableBgm && bgmVolume > 0.005))) {
+      scheduleSfxForTimeline(audioCtx, dest, scenes, sfxVolume, totalDuration, {
+        enableBgm,
+        bgmVolume,
+        bgmMood: project.bgmMood ?? 'dark-piano',
+      });
     }
 
     const audioTrack = dest.stream.getAudioTracks()[0];
     if (audioTrack) canvasStream.addTrack(audioTrack);
   } catch {
-    // Fallback cleanly to video-only stream if AudioContext blocked
+    // Fallback cleanly if AudioContext is blocked
   }
 
   const recorderMime = MediaRecorder.isTypeSupported(mimeType) ? mimeType : 'video/webm';
+  const videoBitrate =
+    resolutionPreset === '4k'
+      ? 24_000_000
+      : resolutionPreset === '1080p'
+      ? 12_000_000
+      : resolutionPreset === 'shorts-9x16'
+      ? 8_500_000
+      : 6_500_000;
   const recorder = new MediaRecorder(canvasStream, {
     mimeType: recorderMime,
-    videoBitsPerSecond: 5_000_000,
+    videoBitsPerSecond: videoBitrate,
   });
 
   const chunks: Blob[] = [];
@@ -459,14 +1103,20 @@ export async function renderTimelineToVideoBlob(
     if (ev.data && ev.data.size > 0) chunks.push(ev.data);
   };
 
+  const cleanupVideos = () => {
+    videoMap.forEach((v) => {
+      if (v) v.pause();
+    });
+  };
+
   const done = new Promise<Blob>((resolve, reject) => {
     recorder.onstop = () => {
-      if (audioCtx) {
-        audioCtx.close().catch(() => {});
-      }
+      cleanupVideos();
+      if (audioCtx) audioCtx.close().catch(() => {});
       resolve(new Blob(chunks, { type: recorderMime }));
     };
     recorder.onerror = () => {
+      cleanupVideos();
       if (audioCtx) audioCtx.close().catch(() => {});
       reject(new Error('Browser video recording failed.'));
     };
@@ -474,8 +1124,8 @@ export async function renderTimelineToVideoBlob(
 
   recorder.start(150);
 
-  // Real-time synced frame rendering loop (30fps)
   const startWall = performance.now();
+  let lastActiveVideo: HTMLVideoElement | null = null;
   await new Promise<void>((resolve, reject) => {
     const tick = () => {
       if (signal?.aborted) {
@@ -488,7 +1138,7 @@ export async function renderTimelineToVideoBlob(
       if (elapsed >= totalDuration) {
         onProgress({
           percent: 100,
-          sceneLabel: 'Finalizing video...',
+          sceneLabel: 'Finalizing 4K/HD video file...',
           elapsedSec: totalDuration,
           totalSec: totalDuration,
         });
@@ -497,53 +1147,120 @@ export async function renderTimelineToVideoBlob(
         return;
       }
 
-      // Compute RMS amplitude from live voice track for real lip-sync
-      let amplitude: number | undefined;
-      if (hasVoiceTracks && analyser && timeDomainData) {
-        analyser.getByteTimeDomainData(timeDomainData);
-        let sum = 0;
-        for (let i = 0; i < timeDomainData.length; i++) {
-          const v = (timeDomainData[i] - 128) / 128;
-          sum += v * v;
-        }
-        amplitude = Math.sqrt(sum / timeDomainData.length);
-      }
-
-      // Locate active scene
       let cursor = 0;
-      let activeItem = preloaded[0];
+      let activeIdx = 0;
+      let sceneElapsed = 0;
       let sceneProgress = 0;
-      for (const item of preloaded) {
-        const dur = Math.max(1, item.scene.durationSec);
-        if (elapsed <= cursor + dur) {
-          activeItem = item;
-          sceneProgress = (elapsed - cursor) / dur;
+      for (let i = 0; i < preloaded.length; i++) {
+        const dur = Math.max(1, preloaded[i].scene.durationSec);
+        if (elapsed <= cursor + dur || i === preloaded.length - 1) {
+          activeIdx = i;
+          sceneElapsed = elapsed - cursor;
+          sceneProgress = Math.min(1, Math.max(0, sceneElapsed / dur));
           break;
         }
         cursor += dur;
       }
 
-      drawStageFrame(
-        ctx,
-        activeItem.scene,
-        activeItem.bg,
-        activeItem.closed,
-        activeItem.open,
-        sceneProgress,
-        elapsed,
-        {
+      const activeItem = preloaded[activeIdx];
+      const prevItem = activeIdx > 0 ? preloaded[activeIdx - 1] : null;
+      if (activeItem.vid && activeItem.vid !== lastActiveVideo) {
+        if (lastActiveVideo) lastActiveVideo.pause();
+        activeItem.vid.currentTime = 0;
+        void activeItem.vid.play().catch(() => {});
+        lastActiveVideo = activeItem.vid;
+      } else if (!activeItem.vid && lastActiveVideo) {
+        lastActiveVideo.pause();
+        lastActiveVideo = null;
+      }
+
+      const activeVisual: VisualMediaSource | null =
+        isMediaReady(activeItem.vid) ? activeItem.vid : activeItem.bg;
+      const prevVisual: VisualMediaSource | null =
+        prevItem && isMediaReady(prevItem.vid) ? prevItem.vid : prevItem?.bg ?? null;
+
+      if (isShorts) {
+        drawStageFrame(stageCtx, activeItem.scene, activeVisual, null, null, sceneProgress, elapsed, {
+          showSubtitles: false,
+          subtitleStyle: project.subtitleStyle,
+          showSafeGuides: false,
+          isPlaying: true,
+          prevBgImg: prevVisual,
+          prevScene: prevItem?.scene ?? null,
+          sceneElapsedSec: sceneElapsed,
+          cinematicBars: false,
+          autoChapterCards: project.autoChapterCards !== false,
+          autoSpeedLines: project.autoSpeedLines !== false,
+          autoOutroCard: project.autoOutroCard !== false,
+          isFirstScene: activeIdx === 0,
+          isLastScene: activeIdx === preloaded.length - 1,
+          stageWidth: STAGE_WIDTH,
+          stageHeight: STAGE_HEIGHT,
+        });
+
+        outCtx.save();
+        outCtx.fillStyle = '#05060a';
+        outCtx.fillRect(0, 0, outW, outH);
+        const fillScale = outH / STAGE_HEIGHT;
+        const fillW = STAGE_WIDTH * fillScale;
+        outCtx.save();
+        outCtx.filter = 'blur(26px) brightness(0.45)';
+        outCtx.drawImage(stageCanvas, (outW - fillW) / 2, 0, fillW, outH);
+        outCtx.restore();
+
+        const viewW = outW;
+        const viewH = Math.round((outW / STAGE_WIDTH) * STAGE_HEIGHT);
+        const viewY = Math.round((outH - viewH) * 0.42);
+        outCtx.drawImage(stageCanvas, 0, viewY, viewW, viewH);
+
+        const topBlend = outCtx.createLinearGradient(0, viewY - 36, 0, viewY + 40);
+        topBlend.addColorStop(0, 'rgba(5, 6, 10, 0.9)');
+        topBlend.addColorStop(1, 'rgba(5, 6, 10, 0)');
+        outCtx.fillStyle = topBlend;
+        outCtx.fillRect(0, viewY - 36, outW, 76);
+
+        const botBlend = outCtx.createLinearGradient(0, viewY + viewH - 40, 0, viewY + viewH + 36);
+        botBlend.addColorStop(0, 'rgba(5, 6, 10, 0)');
+        botBlend.addColorStop(1, 'rgba(5, 6, 10, 0.92)');
+        outCtx.fillStyle = botBlend;
+        outCtx.fillRect(0, viewY + viewH - 40, outW, 76);
+
+        if (includeSubtitles && activeItem.scene.narration.trim()) {
+          drawHighlightedSubtitlePill(
+            outCtx,
+            activeItem.scene.narration,
+            sceneProgress,
+            outW,
+            outH - 360,
+            project.subtitleStyle,
+            true
+          );
+        }
+        outCtx.restore();
+      } else {
+        drawStageFrame(outCtx, activeItem.scene, activeVisual, null, null, sceneProgress, elapsed, {
           showSubtitles: includeSubtitles,
           subtitleStyle: project.subtitleStyle,
           showSafeGuides: false,
           isPlaying: true,
-          audioAmplitude: amplitude,
-          avatarConfig,
-        }
-      );
+          prevBgImg: prevVisual,
+          prevScene: prevItem?.scene ?? null,
+          sceneElapsedSec: sceneElapsed,
+          cinematicBars: project.cinematicBars !== false,
+          autoChapterCards: project.autoChapterCards !== false,
+          autoSpeedLines: project.autoSpeedLines !== false,
+          autoOutroCard: project.autoOutroCard !== false,
+          isFirstScene: activeIdx === 0,
+          isLastScene: activeIdx === preloaded.length - 1,
+          stageWidth: outW,
+          stageHeight: outH,
+        });
+      }
 
+      const pct = 18 + Math.round((elapsed / totalDuration) * 81);
       onProgress({
-        percent: Math.min(99, Math.round((elapsed / totalDuration) * 100)),
-        sceneLabel: `Scene ${activeItem.scene.chapterNumber}: ${activeItem.scene.chapterTitle}`,
+        percent: Math.min(99, pct),
+        sceneLabel: `Rendering Scene ${activeItem.scene.chapterNumber}/${scenes.length}: ${activeItem.scene.chapterTitle}`,
         elapsedSec: elapsed,
         totalSec: totalDuration,
       });

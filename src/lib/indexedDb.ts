@@ -78,6 +78,7 @@ export function createDefaultProfile(username = 'Creator'): CreatorProfile {
     freeBrowserMode: true,
     activeTextProvider: 'browser',
     activeImageProvider: 'browser',
+    activeVideoProvider: 'none',
     apiKeys: [],
     createdAt: Date.now(),
     updatedAt: Date.now(),

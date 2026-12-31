@@ -16,7 +16,7 @@ import {
 } from '../types/studio';
 
 export const ART_STYLE_LOCK =
-  'Flat 2D Adobe Animate / Flash vector cartoon illustration, thick clean black ink outlines, solid unshaded flat colors, zero 3D airbrushing, zero soft gradients, zero photorealistic lighting, hand-drawn indie YouTube animator look.';
+  '2D dark anime webtoon illustration, crisp ink lineart, dramatic rim lighting, expressive anime eyes, moody shadows, detailed background, manhwa key visual, masterpiece, no 3D render, no watermark';
 
 export const STARTER_BG_NIGHT_ROOFTOP = '/src/assets/images/bg_night_rooftop_1798675220288.jpg';
 export const STARTER_BG_HALLWAY = '/src/assets/images/bg_highschool_hallway_1798675219624.jpg';
@@ -25,33 +25,33 @@ export const STARTER_BG_STORMY = '/src/assets/images/bg_stormy_sky_1798675220379
 
 export const HAND_DRAWN_STYLES: HandDrawnStylePreset[] = [
   {
-    id: 'ifnation',
-    name: 'Flat 2D Vector',
-    tagline: 'Bold ink, dramatic unshaded color blocks',
+    id: 'manhwa',
+    name: 'Dark Manhwa Key Visual',
+    tagline: 'Crisp ink lineart & dramatic rim lighting',
     strokeWidth: 6.5,
     inkColor: '#121318',
     promptAddendum:
-      'IFNation / What-If YouTube explainer channel look, bold crisp vector linework, moody high-contrast flat color blocking.',
+      '2D dark anime manhwa key visual illustration, crisp ink lineart, moody high-contrast shadows, dramatic rim lighting.',
     palettePreview: ['#1c2438', '#364152', '#f59e0b', '#e6e8ec'],
   },
   {
     id: 'webcomic',
-    name: 'Indie Webcomic Ink',
-    tagline: 'Expressive thick ink, muted drama tones',
+    name: 'Expressive Webtoon Ink',
+    tagline: 'Bold ink strokes, moody atmospheric color',
     strokeWidth: 8,
     inkColor: '#18141c',
     promptAddendum:
-      'Hand-drawn indie webcomic panel illustration, thick expressive black ink lineart, desaturated atmospheric flat tones.',
+      'Hand-drawn indie webtoon panel illustration, thick expressive black ink lineart, atmospheric dramatic tones.',
     palettePreview: ['#2b2636', '#6b4d57', '#d89b79', '#f2ece4'],
   },
   {
     id: 'flash',
-    name: 'Clean Flash Cartoon',
-    tagline: 'Crisp classic Adobe Animate clarity',
+    name: 'Crisp Storytime Cel',
+    tagline: 'Clean cel-shaded anime clarity',
     strokeWidth: 5,
     inkColor: '#0e1116',
     promptAddendum:
-      'Classic clean Adobe Flash / Animate 2D cartoon rig aesthetic, uniform thin-to-medium black outlines, bright punchy flat fills.',
+      'Crisp 2D cel-shaded anime animation frame, uniform clean black outlines, vivid punchy cinematic fills.',
     palettePreview: ['#1e3a5f', '#38bdf8', '#facc15', '#f8fafc'],
   },
 ];
@@ -62,11 +62,13 @@ export const CAMERA_MOTION_PRESETS: Array<{
   shortLabel: string;
   description: string;
 }> = [
-  { id: 'static', label: 'Static Hold', shortLabel: 'Static', description: 'Locked frame' },
-  { id: 'zoom-in', label: 'Slow Zoom In', shortLabel: 'Zoom In', description: 'Builds tension' },
-  { id: 'shake', label: 'Dramatic Shake', shortLabel: 'Shake', description: 'Impact energy' },
-  { id: 'pan-left', label: 'Pan Left', shortLabel: 'Pan L', description: 'Smooth drift left' },
-  { id: 'pan-right', label: 'Pan Right', shortLabel: 'Pan R', description: 'Smooth drift right' },
+  { id: 'zoom-in', label: 'Slow Push-In', shortLabel: 'Push-In', description: '1.0x to 1.16x zoom' },
+  { id: 'pull-out', label: 'Dramatic Pull-Out', shortLabel: 'Pull-Out', description: '1.15x to 1.0x reveal' },
+  { id: 'crash-zoom', label: 'Crash Zoom', shortLabel: 'Crash', description: 'Fast punch-in hook' },
+  { id: 'shake', label: 'Impact Shake', shortLabel: 'Shake', description: '0.4s shake + impact' },
+  { id: 'pan-left', label: 'Cinematic Pan L', shortLabel: 'Pan L', description: 'Glide right to left' },
+  { id: 'pan-right', label: 'Cinematic Pan R', shortLabel: 'Pan R', description: 'Glide left to right' },
+  { id: 'static', label: 'Static Hold', shortLabel: 'Static', description: 'Subtle breathing drift' },
 ];
 
 export const SUBTITLE_STYLES: Array<{
@@ -117,9 +119,9 @@ export const DEFAULT_API_SETTINGS: ApiSettings = {
   freeBrowserMode: true,
   geminiKey: '',
   geminiTextModel: 'gemini-2.5-flash',
-  geminiImageModel: 'gemini-2.5-flash-image',
+  geminiImageModel: 'gemini-nano-banana-3',
   openrouterKey: '',
-  openrouterTextModel: 'google/gemini-2.0-flash-exp:free',
+  openrouterTextModel: 'meta-llama/llama-3.3-70b-instruct:free',
   openrouterImageModel: '',
   openaiKey: '',
   openaiTextModel: 'gpt-4o-mini',
@@ -127,8 +129,16 @@ export const DEFAULT_API_SETTINGS: ApiSettings = {
   openaiTtsVoice: 'onyx',
   anthropicKey: '',
   anthropicTextModel: 'claude-3-5-sonnet-20241022',
+  falKey: '',
+  falImageModel: 'fal-ai/flux-pro/v1.1-ultra',
+  falVideoModel: 'fal-ai/kling-video/v2/master/text-to-video',
+  runwayKey: '',
+  runwayVideoModel: 'gen4_turbo',
+  lumaKey: '',
+  lumaVideoModel: 'ray-2',
   activeTextProvider: 'browser',
   activeImageProvider: 'browser',
+  activeVideoProvider: 'none',
 };
 
 export const EXPRESSION_PRESETS: ExpressionPreset[] = [
@@ -195,8 +205,9 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
     id: 'night-rooftop',
     name: 'Night Rooftop',
     mood: 'Deep navy · moonlit urban',
+    category: 'urban',
     promptDetail:
-      'high school concrete rooftop at night with chain-link fence, water tower silhouette, AC unit, distant city skyline lights, deep navy sky, crescent moon, crisp flat stars',
+      'high school concrete rooftop at night with chain-link fence, water tower silhouette, AC unit, distant city skyline lights, deep navy sky, crescent moon',
     starterImage: STARTER_BG_NIGHT_ROOFTOP,
     swatches: ['#1d284d', '#545b6b', '#f8eb9c', '#0f131f'],
   },
@@ -204,8 +215,9 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
     id: 'highschool-hallway',
     name: 'High School Hallway',
     mood: 'Warm afternoon · lockers',
+    category: 'school',
     promptDetail:
-      'empty high school hallway in clean perspective, slate blue metal lockers along the left wall, tall windows casting flat pale yellow sunlight beams onto checkered floor tiles, bulletin board, wooden classroom doors',
+      'empty high school hallway in clean perspective, slate blue metal lockers along left wall, tall windows casting golden sunlight beams onto floor tiles',
     starterImage: STARTER_BG_HALLWAY,
     swatches: ['#5b7fa6', '#f2e89d', '#d8d4c8', '#5c4134'],
   },
@@ -213,8 +225,9 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
     id: 'suburban-street',
     name: 'Suburban Street',
     mood: 'Dusk lavender · power lines',
+    category: 'urban',
     promptDetail:
-      'quiet suburban neighborhood street at dusk, houses with flat warm orange lit windows, wooden utility poles with crisp black power lines, sidewalk, shrubs, asphalt road, flat muted lavender and peach horizon bands',
+      'quiet suburban neighborhood street at dusk, houses with warm lit windows, wooden utility poles with black power lines, lavender and amber sunset sky',
     starterImage: STARTER_BG_SUBURBAN,
     swatches: ['#637391', '#d89b79', '#5a616d', '#e8b365'],
   },
@@ -222,8 +235,9 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
     id: 'stormy-sky',
     name: 'Stormy Sky',
     mood: 'Charcoal storm · lightning',
+    category: 'action',
     promptDetail:
-      'dramatic stormy sky above a dark silhouetted city skyline ridge, bold layered charcoal and slate blue cartoon storm clouds, crisp jagged flat white lightning bolt on one side, open central composition',
+      'dramatic stormy sky above silhouetted city skyline ridge, layered charcoal storm clouds, jagged bright lightning bolt tearing through dark atmosphere',
     starterImage: STARTER_BG_STORMY,
     swatches: ['#36414f', '#52606e', '#ffffff', '#12161c'],
   },
@@ -231,41 +245,127 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
     id: 'abandoned-classroom',
     name: 'Abandoned Classroom',
     mood: 'Quiet dusk · empty desks',
+    category: 'school',
     promptDetail:
-      'empty high school classroom after hours with wooden desks in rows, green chalkboard with faint flat chalk lines, tall windows overlooking orange dusk sky, open center space for character',
+      'empty high school classroom after hours with wooden desks in rows, chalkboard, tall windows overlooking orange dusk sky with floating chalk dust',
     swatches: ['#2e4d3b', '#8c694a', '#d88b5b', '#232830'],
   },
   {
     id: 'train-station',
     name: 'Late Night Station',
-    mood: 'Cool slate · waiting platform',
+    mood: 'Cool slate · wet platform',
+    category: 'urban',
     promptDetail:
-      'empty commuter train station platform at night, flat yellow safety line, simple metal awning, distant tracks disappearing into dark horizon, minimalist overhead tube lights, flat unshaded colors',
+      'empty commuter train station platform at night in heavy rain, glowing yellow safety line, neon reflections on wet concrete, distant red signal lights',
     swatches: ['#2c3645', '#d6b744', '#6d7a8c', '#141921'],
   },
   {
     id: 'cliff-overlook',
     name: 'Cliff Overlook',
     mood: 'Golden dusk · vast valley',
+    category: 'action',
     promptDetail:
-      'dramatic rocky cliff edge overlooking a sprawling flat cartoon valley and distant mountain silhouettes at sunset, bold flat amber, muted crimson, and deep indigo sky bands',
+      'dramatic rocky cliff edge overlooking a sprawling misty valley and jagged mountain silhouettes at crimson sunset, windswept grass and epic scale',
     swatches: ['#3c3352', '#c86f49', '#e5b25d', '#1c1824'],
   },
   {
     id: 'celestial-realm',
     name: 'Celestial Realm',
-    mood: 'Indigo & gold · floating arches',
+    mood: 'Indigo & gold · monoliths',
+    category: 'fantasy',
     promptDetail:
-      'ethereal high-altitude celestial realm with indigo-to-gold sky gradient, concentric glowing golden rings, floating ancient stone monoliths, luminous cloud banks, drifting gold embers',
+      'ethereal high-altitude celestial realm with indigo-to-gold sky, concentric glowing golden rings, floating ancient stone monoliths, luminous clouds',
     swatches: ['#1d1838', '#4b3b75', '#fbbf24', '#fef08a'],
   },
   {
     id: 'cosmic-void',
     name: 'God-Mode Void',
     mood: 'Gold & obsidian · awakening',
+    category: 'fantasy',
     promptDetail:
-      'dramatic minimalist comic animation void, deep obsidian charcoal backdrop with jagged flat golden geometric lightning shards and stark concentric circular ink speed lines radiating outward',
+      'dramatic obsidian cosmic void pierced by jagged golden geometric lightning shards and stark circular ink shockwave speed lines radiating outward',
     swatches: ['#101116', '#f5b726', '#fef08a', '#262936'],
+  },
+  {
+    id: 'cyber-alley',
+    name: 'Neon Rain Alley',
+    mood: 'Teal & amber · cyberpunk',
+    category: 'scifi',
+    promptDetail:
+      'rain-soaked Tokyo cyber back alley at midnight, vertical glowing kanji neon signs, steam rising from vents, glossy puddle reflections, dramatic mist',
+    swatches: ['#0b192c', '#0ea5e9', '#f59e0b', '#070b12'],
+  },
+  {
+    id: 'shattered-arena',
+    name: 'Shattered Crater',
+    mood: 'Crimson embers · impact zone',
+    category: 'action',
+    promptDetail:
+      'massive cracked stone battle crater in downtown ruins, floating pulverized boulders, glowing orange magma fissures, swirling ash and dramatic rim light',
+    swatches: ['#1f1315', '#991b1b', '#f97316', '#0c0a0e'],
+  },
+  {
+    id: 'orbital-station',
+    name: 'Orbital Observation Deck',
+    mood: 'Starlight · earth horizon',
+    category: 'scifi',
+    promptDetail:
+      'vast futuristic glass observation deck aboard a silent space station overlooking blue glowing Earth curvature and drifting orbital debris in deep space',
+    swatches: ['#091326', '#2563eb', '#93c5fd', '#050810'],
+  },
+  {
+    id: 'ancient-shrine',
+    name: 'Moonlit Forest Shrine',
+    mood: 'Emerald mist · torii gates',
+    category: 'fantasy',
+    promptDetail:
+      'ancient mossy stone torii staircase inside a towering midnight bamboo forest, drifting spiritual fireflies, pale silver moonlight filtering through mist',
+    swatches: ['#0d1f1a', '#166534', '#fde68a', '#060c0a'],
+  },
+  {
+    id: 'penthouse-glass',
+    name: 'Skyscraper Penthouse',
+    mood: 'Cold luxury · skyline glass',
+    category: 'urban',
+    promptDetail:
+      'high-rise floor-to-ceiling glass penthouse lounge at midnight overlooking sprawling illuminated metropolis, stark moonlight and cold amber lamps',
+    swatches: ['#111827', '#334155', '#fbbf24', '#090d14'],
+  },
+  {
+    id: 'hospital-corridor',
+    name: 'Flickering Ward Corridor',
+    mood: 'Pale cyan · sterile dread',
+    category: 'school',
+    promptDetail:
+      'long dim quiet hospital corridor late at night with one flickering fluorescent ceiling lamp casting stark shadows across polished linoleum floor',
+    swatches: ['#162229', '#38bdf8', '#94a3b8', '#0b1014'],
+  },
+  {
+    id: 'throne-cathedral',
+    name: 'Obsidian Throne Hall',
+    mood: 'Violet shafts · cathedral',
+    category: 'fantasy',
+    promptDetail:
+      'colossal ruined gothic obsidian throne hall with shattered stained glass windows, volumetric violet and gold god-rays slicing through dust',
+    swatches: ['#1b122b', '#6d28d9', '#facc15', '#0b0812'],
+  },
+  {
+    id: 'holo-command',
+    name: 'Neural Command Core',
+    mood: 'Cyan matrix · dark tech',
+    category: 'scifi',
+    promptDetail:
+      'dark subterranean AI command chamber with floating amber and ice-blue holographic screens surrounding an elevated catwalk, moody backlight',
+    swatches: ['#0c1524', '#0284c7', '#f59e0b', '#050911'],
+  },
+  {
+    id: 'bridge-highway',
+    name: 'Midnight Suspension Bridge',
+    mood: 'Fog & headlights · overpass',
+    category: 'action',
+    promptDetail:
+      'wet highway suspension bridge stretching into thick midnight coastal fog, warm amber streetlights cutting through mist, dramatic anime wide shot',
+    swatches: ['#161c26', '#475569', '#f59e0b', '#090c12'],
   },
 ];
 
@@ -336,7 +436,7 @@ export const DEFAULT_AVATAR_CONFIG: AvatarConfig = {
   expression: 'neutral',
   backgroundMode: 'transparent',
   flipHorizontal: false,
-  styleId: 'ifnation',
+  styleId: 'manhwa',
 };
 
 export function buildRandomAvatarConfig(base: AvatarConfig): AvatarConfig {
@@ -417,7 +517,6 @@ export const STORY_IDEA_SEEDS = [
 ];
 
 export const FEATURED_OPENROUTER_FREE_MODELS = [
-  'google/gemini-2.0-flash-exp:free',
   'meta-llama/llama-3.3-70b-instruct:free',
   'deepseek/deepseek-r1:free',
 ];
@@ -427,7 +526,7 @@ export function buildCharacterPrompt(
   customPose: string,
   backgroundMode: string,
   hasReference: boolean,
-  styleId: HandDrawnStyleId = 'ifnation'
+  styleId: HandDrawnStyleId = 'manhwa'
 ): string {
   const style = HAND_DRAWN_STYLES.find((s) => s.id === styleId) ?? HAND_DRAWN_STYLES[0];
   const preset = EXPRESSION_PRESETS.find((e) => e.id === expressionId);
@@ -440,19 +539,19 @@ export function buildCharacterPrompt(
 
   const refLine = hasReference
     ? 'Strictly preserve the exact character face, hairstyle, hair color, eye color, and outfit design from the attached reference character image.'
-    : 'Single memorable young adult anime-influenced YouTube storytelling protagonist, waist-up character sprite centered with generous margin around head and shoulders.';
+    : 'Single memorable young adult anime storytelling protagonist, waist-up character portrait centered with generous margin around head and shoulders.';
 
   const poseLine = customPose.trim()
     ? `Custom pose and action: ${customPose.trim()}.`
     : `Expression and pose: ${preset?.promptDetail ?? 'calm neutral waist-up pose'}.`;
 
-  return `${ART_STYLE_LOCK} ${style.promptAddendum} ${refLine} ${poseLine} Framing: crisp character sprite ${bgInstruction}. No text, no speech bubbles, no watermarks.`;
+  return `${ART_STYLE_LOCK} ${style.promptAddendum} ${refLine} ${poseLine} Framing: crisp character portrait ${bgInstruction}. No text, no speech bubbles, no watermarks.`;
 }
 
 export function buildBackgroundPrompt(
   sceneDescription: string,
   mood?: string,
-  styleId: HandDrawnStyleId = 'ifnation'
+  styleId: HandDrawnStyleId = 'manhwa'
 ): string {
   const style = HAND_DRAWN_STYLES.find((s) => s.id === styleId) ?? HAND_DRAWN_STYLES[0];
   return `${ART_STYLE_LOCK} ${style.promptAddendum} Wide 16:9 widescreen animation background layout: ${sceneDescription.trim()}.${
@@ -460,8 +559,28 @@ export function buildBackgroundPrompt(
   } Leave open balanced negative space in the lower center for compositing a 2D character sprite. No characters, no people, no text, no watermarks.`;
 }
 
+export const DURATION_PRESETS: Array<{ minutes: number; label: string }> = [
+  { minutes: 1, label: '1m' },
+  { minutes: 5, label: '5m' },
+  { minutes: 10, label: '10m' },
+  { minutes: 20, label: '20m' },
+  { minutes: 30, label: '30m' },
+  { minutes: 60, label: '1h' },
+  { minutes: 80, label: '1h 20m' },
+];
+
+export function formatDurationLabel(totalSeconds: number): string {
+  const s = Math.max(0, Math.round(totalSeconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  if (h > 0) return `${h}h ${m}m ${String(r).padStart(2, '0')}s`;
+  if (m > 0) return `${m}m ${String(r).padStart(2, '0')}s`;
+  return `${r}s`;
+}
+
 export function estimateSceneDuration(narration: string, rate = 1.0): number {
   const words = narration.trim().split(/\s+/).filter(Boolean).length;
-  const raw = words / (2.55 * Math.max(0.65, rate));
-  return Math.max(4, Math.min(45, Math.round(raw * 10) / 10));
+  const raw = words / (2.45 * Math.max(0.65, rate));
+  return Math.max(4, Math.min(90, Math.round(raw * 10) / 10));
 }
