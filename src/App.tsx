@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Check,
   Film,
   FolderOpen,
@@ -87,6 +88,8 @@ import { TabStoryWriter } from './components/TabStoryWriter';
 import { StudioStage } from './components/StudioStage';
 import { MultiTrackTimeline } from './components/MultiTrackTimeline';
 import { RightInspectorDrawer } from './components/RightInspectorDrawer';
+import { predecodeStarterImages } from './components/StudioImage';
+import { ToastHost, ToastItem, ToastVariant } from './components/ToastHost';
 
 const RAIL_ITEMS: Array<{
   id: StudioMode;
@@ -248,6 +251,48 @@ export default function App() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [animatingSceneId, setAnimatingSceneId] = useState<string | null>(null);
   const [sceneVideoError, setSceneVideoError] = useState<string | null>(null);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const pushToast = useCallback(
+    (toast: { title: string; detail?: string; variant?: ToastVariant }) => {
+      const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const item: ToastItem = {
+        id,
+        title: toast.title,
+        detail: toast.detail,
+        variant: toast.variant ?? 'info',
+      };
+      setToasts((prev) => [...prev.slice(-3), item]);
+      window.setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 4200);
+    },
+    []
+  );
+
+  const pushSimpleToast = useCallback(
+    (message: string, variant?: ToastVariant) => {
+      pushToast({ title: message, variant });
+    },
+    [pushToast]
+  );
+
+  useEffect(() => {
+    void predecodeStarterImages();
+  }, []);
+
+  useEffect(() => {
+    if (!mobileInspectorOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileInspectorOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileInspectorOpen]);
 
   const openVault = (tab: 'cloud' | 'keys' | 'profile') => {
     setVaultInitialTab(tab);
@@ -502,6 +547,30 @@ export default function App() {
     setActiveSceneId(id);
     setMode('timeline');
     setMobileInspectorOpen(false);
+    pushToast({
+      title: `Applied ${asset.type === 'sprite' ? 'sprite' : 'background'} to scene`,
+      detail: asset.name,
+      variant: 'success',
+    });
+  };
+
+  const handleReplaceSceneMedia = (
+    sceneId: string,
+    target: 'background' | 'sprite',
+    asset: StudioAsset
+  ) => {
+    handleSaveAsset(asset);
+    if (target === 'background') {
+      updateScene(sceneId, {
+        backgroundUrl: asset.url,
+        videoUrl: asset.videoUrl,
+      });
+    } else {
+      updateScene(sceneId, {
+        spriteUrl: asset.url,
+        spriteOpenUrl: asset.url,
+      });
+    }
   };
 
   const handleAddScene = () => {
@@ -607,6 +676,16 @@ export default function App() {
         spriteOpenUrl: resolved.url,
         useVectorArt: false,
       });
+      pushToast({
+        title: `Scene ${String(target.chapterNumber).padStart(2, '0')} visual updated`,
+        variant: 'success',
+      });
+    } else if (resolved.notice) {
+      pushToast({
+        title: 'Rate-limit cooldown active',
+        detail: resolved.notice,
+        variant: 'warning',
+      });
     }
   };
 
@@ -636,12 +715,17 @@ export default function App() {
         durationSec: target.durationSec,
       });
       updateScene(sceneId, { videoUrl: vidUrl });
+      pushToast({
+        title: `Scene ${String(target.chapterNumber).padStart(2, '0')} video clip attached`,
+        variant: 'success',
+      });
     } catch (err) {
-      setSceneVideoError(
+      const msg =
         err instanceof Error
           ? err.message
-          : 'Paid AI video clip generation failed. Verify API key and credits.'
-      );
+          : 'Paid AI video clip generation failed. Verify API key and credits.';
+      setSceneVideoError(msg);
+      pushToast({ title: 'AI Video Clip Error', detail: msg, variant: 'error' });
     } finally {
       setAnimatingSceneId(null);
     }
@@ -657,7 +741,10 @@ export default function App() {
 
   const handleProjectBuilt = (nextProject: StoryProject, newAssets: StudioAsset[]) => {
     setStory(nextProject);
-    setAssets((prev) => [...newAssets, ...prev]);
+    setAssets((prev) => {
+      const incomingIds = new Set(newAssets.map((a) => a.id));
+      return [...newAssets, ...prev.filter((a) => !incomingIds.has(a.id))];
+    });
     setActiveSceneId(nextProject.scenes[0]?.id ?? null);
     setCurrentTimeSec(0);
     setIsPlaying(false);
@@ -725,6 +812,17 @@ export default function App() {
       activeTextProvider: nextTextProvider,
       activeImageProvider: nextImageProvider,
     }));
+    if (freeOffline) {
+      pushToast({ title: 'Switched to Free Offline Mode', variant: 'success' });
+    } else if (activeProfile.apiKeys.length === 0) {
+      pushToast({
+        title: 'API Key Mode selected (0 keys saved)',
+        detail: 'Add a free Gemini/OpenRouter key or switch back to Free Offline Mode.',
+        variant: 'warning',
+      });
+    } else {
+      pushToast({ title: 'Switched to API Key Mode', variant: 'success' });
+    }
   };
 
   const handleSettingsChange = (next: ApiSettings) => {
@@ -821,6 +919,11 @@ export default function App() {
       return [record, ...rest].sort((a, b) => b.updatedAt - a.updatedAt);
     });
     flashSaved();
+    pushToast({
+      title: 'Project saved',
+      detail: record.title,
+      variant: 'success',
+    });
     if (authUser?.emailVerified) {
       try {
         await ensureCloudUserProfile(authUser, {
@@ -1115,6 +1218,7 @@ export default function App() {
           >
             <button
               type="button"
+              aria-pressed={settings.freeBrowserMode}
               onClick={() => handleSwitchCreatorMode(true)}
               className={`rounded-md px-2.5 py-1 text-[11px] font-bold whitespace-nowrap transition-colors ${
                 settings.freeBrowserMode
@@ -1126,6 +1230,7 @@ export default function App() {
             </button>
             <button
               type="button"
+              aria-pressed={!settings.freeBrowserMode}
               onClick={() => handleSwitchCreatorMode(false)}
               className={`rounded-md px-2.5 py-1 text-[11px] font-bold whitespace-nowrap transition-colors ${
                 !settings.freeBrowserMode
@@ -1201,10 +1306,43 @@ export default function App() {
         </div>
       </header>
 
+      {/* Zero-Key Notice Banner when API Key Mode is active without saved keys */}
+      {vaultReady && !settings.freeBrowserMode && activeProfile.apiKeys.length === 0 && (
+        <div
+          role="status"
+          className="z-20 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-amber-500/40 bg-amber-950/50 px-4 py-2 text-xs text-amber-100"
+        >
+          <span className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-[#f59e0b]" />
+            <span>
+              <strong className="font-semibold text-[#fcd34d]">API Key Mode active with 0 keys:</strong>{' '}
+              Add a free Gemini or OpenRouter key, or switch back to 100% Free Offline Mode.
+            </span>
+          </span>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => openVault('keys')}
+              className="rounded-md border border-amber-400/50 bg-[#161922] px-2.5 py-1 text-[11px] font-semibold text-[#fcd34d] hover:bg-[#1f2431]"
+            >
+              Set Up API Key
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSwitchCreatorMode(true)}
+              className="rounded-md bg-[#f59e0b] px-2.5 py-1 text-[11px] font-bold text-[#0c0d10] hover:bg-[#fbbf24]"
+            >
+              Switch to Free Offline Mode
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Main 3-Panel Studio Body */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* Panel 1: Left Icon Rail (Desktop) */}
         <nav
+          role="tablist"
           aria-label="Studio tools"
           className="hidden w-[78px] shrink-0 flex-col items-center gap-1.5 border-r border-[#20242e] bg-[#0e1015] py-3 md:flex"
         >
@@ -1215,6 +1353,8 @@ export default function App() {
               <button
                 key={item.id}
                 type="button"
+                role="tab"
+                aria-selected={active}
                 onClick={() => {
                   setMode(item.id);
                   if (item.id !== 'timeline') setIsPlaying(false);
@@ -1256,6 +1396,16 @@ export default function App() {
                   autoChapterCards={story.autoChapterCards !== false}
                   autoSpeedLines={story.autoSpeedLines !== false}
                   autoOutroCard={story.autoOutroCard !== false}
+                  onOpenApiKeys={() => openVault('keys')}
+                  onAttachNarrationMp3={(dataUrl, fileName) => {
+                    const targetId = activeScene?.id ?? story.scenes[0]?.id;
+                    if (targetId) updateScene(targetId, { audioUrl: dataUrl });
+                    pushToast({
+                      title: 'Narration MP3 attached',
+                      detail: fileName,
+                      variant: 'success',
+                    });
+                  }}
                 />
               </div>
               <MultiTrackTimeline
@@ -1291,8 +1441,16 @@ export default function App() {
                     setStory((prev) => ({ ...prev, ...patch, updatedAt: Date.now() }))
                   }
                   onProjectBuilt={handleProjectBuilt}
-                  onOpenTimeline={() => setMode('timeline')}
+                  onOpenTimeline={() => {
+                    setCurrentTimeSec(0);
+                    setIsPlaying(false);
+                    setMode('timeline');
+                  }}
                   onOpenExport={() => setExportModalOpen(true)}
+                  savedKeyCount={activeProfile.apiKeys.length}
+                  onOpenApiKeys={() => openVault('keys')}
+                  onSwitchCreatorMode={handleSwitchCreatorMode}
+                  onToast={pushToast}
                 />
               )}
 
@@ -1331,6 +1489,7 @@ export default function App() {
                       setMode('timeline');
                     }}
                     onOpenApiKeys={() => openVault('keys')}
+                    onToast={pushToast}
                   />
                 </div>
               )}
@@ -1350,6 +1509,7 @@ export default function App() {
                       setMode('timeline');
                     }}
                     onOpenApiKeys={() => openVault('keys')}
+                    onToast={pushSimpleToast}
                   />
                 </div>
               )}
@@ -1362,6 +1522,7 @@ export default function App() {
                   onStoryChange={setStory}
                   onPreviewScene={handlePreviewSceneFromScript}
                   onOpenApiKeys={() => openVault('keys')}
+                  onToast={pushToast}
                 />
               )}
 
@@ -1399,14 +1560,18 @@ export default function App() {
             onAnimateSceneClip={handleAnimateSceneClip}
             videoErrorMsg={sceneVideoError}
             onApplyAsset={(asset) => handleApplyAssetToScene(asset)}
+            onSaveAsset={handleSaveAsset}
+            onReplaceSceneMedia={handleReplaceSceneMedia}
             onDownloadAsset={handleDownloadAsset}
             onDeleteAsset={handleDeleteAsset}
+            onToast={pushSimpleToast}
           />
         </div>
       </div>
 
       {/* Mobile Bottom Navigation Bar */}
       <nav
+        role="tablist"
         aria-label="Mobile studio navigation"
         className="flex h-14 shrink-0 items-center justify-around border-t border-[#20242e] bg-[#0e1015] md:hidden"
       >
@@ -1417,6 +1582,8 @@ export default function App() {
             <button
               key={item.id}
               type="button"
+              role="tab"
+              aria-selected={active}
               onClick={() => setMode(item.id)}
               className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 px-0.5 py-1 text-[9.5px] font-medium ${
                 active ? 'text-[#f59e0b]' : 'text-[#8891a2]'
@@ -1431,8 +1598,17 @@ export default function App() {
 
       {/* Mobile Inspector Slide-Over */}
       {mobileInspectorOpen && (
-        <div className="studio-backdrop-enter fixed inset-0 z-40 flex justify-end bg-black/70 lg:hidden">
-          <div className="studio-modal-enter h-full w-[310px] max-w-[90vw]">
+        <div
+          className="studio-backdrop-enter fixed inset-0 z-40 flex justify-end bg-black/70 lg:hidden"
+          onClick={() => setMobileInspectorOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Mobile inspector drawer"
+            className="studio-modal-enter h-full w-[310px] max-w-[90vw]"
+            onClick={(e) => e.stopPropagation()}
+          >
             <RightInspectorDrawer
               activeScene={activeScene}
               subtitleStyle={story.subtitleStyle}
@@ -1448,9 +1624,12 @@ export default function App() {
               onAnimateSceneClip={handleAnimateSceneClip}
               videoErrorMsg={sceneVideoError}
               onApplyAsset={(asset) => handleApplyAssetToScene(asset)}
+              onSaveAsset={handleSaveAsset}
+              onReplaceSceneMedia={handleReplaceSceneMedia}
               onDownloadAsset={handleDownloadAsset}
               onDeleteAsset={handleDeleteAsset}
               onCloseMobile={() => setMobileInspectorOpen(false)}
+              onToast={pushSimpleToast}
             />
           </div>
         </div>
@@ -1483,6 +1662,7 @@ export default function App() {
           setAuthUser(u);
           if (u?.emailVerified) setEmailVerifiedTick((t) => t + 1);
         }}
+        onToast={pushSimpleToast}
       />
 
       <ExportVideoModal
@@ -1515,6 +1695,8 @@ export default function App() {
         onJumpToMode={(m) => setMode(m)}
         onOpenKeys={() => openVault('keys')}
       />
+
+      <ToastHost toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }

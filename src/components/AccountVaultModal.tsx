@@ -46,6 +46,8 @@ import { FEATURED_OPENROUTER_FREE_MODELS } from '../lib/constants';
 import { User } from 'firebase/auth';
 import { ProfileAvatarIcon } from './ProfileAvatarIcon';
 import { FirebaseAuthTab } from './FirebaseAuthTab';
+import { useModalAccessibility } from '../hooks/useModalAccessibility';
+import { ToastVariant } from './ToastHost';
 
 interface AccountVaultModalProps {
   isOpen: boolean;
@@ -70,6 +72,7 @@ interface AccountVaultModalProps {
   onCloudSyncNow: () => Promise<void>;
   onCloudPull: () => Promise<void>;
   onAuthUserRefreshed: (user: User | null) => void;
+  onToast?: (message: string, variant?: ToastVariant) => void;
 }
 
 const PROVIDER_META: Record<
@@ -143,6 +146,7 @@ export function AccountVaultModal({
   onCloudSyncNow,
   onCloudPull,
   onAuthUserRefreshed,
+  onToast,
 }: AccountVaultModalProps) {
   const [tab, setTab] = useState<'cloud' | 'keys' | 'profile'>(initialTab);
   useEffect(() => {
@@ -181,6 +185,20 @@ export function AccountVaultModal({
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
   const [confirmDeleteProfileId, setConfirmDeleteProfileId] = useState<string | null>(null);
   const backupInputRef = useRef<HTMLInputElement | null>(null);
+  const keyInputRef = useRef<HTMLInputElement | null>(null);
+  const modalRef = useRef<HTMLDivElement | null>(null);
+
+  useModalAccessibility(
+    isOpen,
+    () => {
+      if (unlockTarget) {
+        setUnlockTarget(null);
+      } else {
+        onClose();
+      }
+    },
+    modalRef
+  );
 
   const filteredOrModels = useMemo(() => {
     const q = orSearch.trim().toLowerCase();
@@ -333,6 +351,7 @@ export function AccountVaultModal({
         activeImageProvider: 'browser',
         activeVideoProvider: 'none',
       });
+      onToast?.('Switched to Free Offline Mode', 'success');
     } else {
       const textCapable = activeProfile.apiKeys.find(
         (k) =>
@@ -372,6 +391,12 @@ export function AccountVaultModal({
         activeTextProvider: firstText,
         activeImageProvider: firstImg,
       });
+      onToast?.(
+        activeProfile.apiKeys.length === 0
+          ? 'API Key Mode enabled — add a key below or switch back to Free Offline Mode'
+          : 'Switched to API Key Mode',
+        activeProfile.apiKeys.length === 0 ? 'warning' : 'success'
+      );
     }
   };
 
@@ -441,7 +466,12 @@ export function AccountVaultModal({
       onClick={onClose}
     >
       <div
-        className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[#2a2f3c] bg-[#111318] shadow-2xl"
+        ref={modalRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="vault-modal-title"
+        tabIndex={-1}
+        className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[#2a2f3c] bg-[#111318] shadow-2xl focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -449,7 +479,7 @@ export function AccountVaultModal({
           <div className="flex items-center gap-3">
             <ProfileAvatarIcon avatarId={activeProfile.avatarId} size={36} />
             <div>
-              <h2 className="font-display text-base font-bold text-[#f1f3f5]">
+              <h2 id="vault-modal-title" className="font-display text-base font-bold text-[#f1f3f5]">
                 {authUser?.displayName || activeProfile.username} — Account &amp; API Vault
               </h2>
               <p className="flex items-center gap-1.5 text-xs text-[#8d95a6]">
@@ -485,9 +515,15 @@ export function AccountVaultModal({
         </div>
 
         {/* Tab Bar */}
-        <div className="flex items-center gap-6 overflow-x-auto border-b border-[#20242e] bg-[#0e1015] px-6">
+        <div
+          role="tablist"
+          aria-label="Account and API vault tabs"
+          className="flex items-center gap-6 overflow-x-auto border-b border-[#20242e] bg-[#0e1015] px-6"
+        >
           <button
             type="button"
+            role="tab"
+            aria-selected={tab === 'cloud'}
             onClick={() => setTab('cloud')}
             className={`relative flex shrink-0 items-center gap-1.5 py-3 text-xs font-semibold ${
               tab === 'cloud' ? 'text-[#f1f3f5]' : 'text-[#8891a2] hover:text-white'
@@ -503,6 +539,8 @@ export function AccountVaultModal({
 
           <button
             type="button"
+            role="tab"
+            aria-selected={tab === 'keys'}
             onClick={() => setTab('keys')}
             className={`relative flex shrink-0 items-center gap-1.5 py-3 text-xs font-semibold ${
               tab === 'keys' ? 'text-[#f1f3f5]' : 'text-[#8891a2] hover:text-white'
@@ -517,6 +555,8 @@ export function AccountVaultModal({
 
           <button
             type="button"
+            role="tab"
+            aria-selected={tab === 'profile'}
             onClick={() => setTab('profile')}
             className={`relative flex shrink-0 items-center gap-1.5 py-3 text-xs font-semibold ${
               tab === 'profile' ? 'text-[#f1f3f5]' : 'text-[#8891a2] hover:text-white'
@@ -563,6 +603,7 @@ export function AccountVaultModal({
                 <div className="flex items-center gap-1 rounded-lg bg-[#0b0d11] p-1">
                   <button
                     type="button"
+                    aria-pressed={activeProfile.freeBrowserMode}
                     onClick={() => handleToggleMode(true)}
                     className={`rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                       activeProfile.freeBrowserMode
@@ -574,10 +615,11 @@ export function AccountVaultModal({
                   </button>
                   <button
                     type="button"
+                    aria-pressed={!activeProfile.freeBrowserMode}
                     onClick={() => handleToggleMode(false)}
                     className={`rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                       !activeProfile.freeBrowserMode
-                        ? 'bg-[#252b38] text-[#fcd34d]'
+                        ? 'bg-emerald-400 text-[#041d12]'
                         : 'text-[#8d95a6] hover:text-white'
                     }`}
                   >
@@ -586,22 +628,62 @@ export function AccountVaultModal({
                 </div>
               </div>
 
+              {/* Zero-Key Notice Banner inside API Keys Tab */}
+              {!activeProfile.freeBrowserMode && activeProfile.apiKeys.length === 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/45 bg-amber-950/35 px-4 py-3 text-xs text-amber-100">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-[#fcd34d]">
+                      API Key Mode is active with 0 saved keys
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-amber-200/85">
+                      Paste a free Gemini or OpenRouter key below, or switch right back to 100% Free Offline Mode.
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => keyInputRef.current?.focus()}
+                      className="rounded-lg border border-amber-400/50 bg-[#161922] px-3 py-1.5 text-[11px] font-semibold text-[#fcd34d] hover:bg-[#1f2431]"
+                    >
+                      Add Key Below
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleMode(true)}
+                      className="rounded-lg bg-[#f59e0b] px-3 py-1.5 text-[11px] font-bold text-[#0c0d10] hover:bg-[#fbbf24]"
+                    >
+                      Switch to Free Offline Mode
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {/* Plain-English Guide */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="rounded-lg border border-[#232732] bg-[#13161d] px-3.5 py-2.5 text-[11px] text-[#a5aebf]">
-                  <span className="font-semibold text-[#fcd34d]">Offline Mode:</span> Built-in 2D
+                  <span className="font-semibold text-[#fcd34d]">Offline Mode (Free):</span> Built-in 2D
                   character builder, starter backgrounds, story templates &amp; device voice. No key needed.
                 </div>
                 <div className="rounded-lg border border-[#232732] bg-[#13161d] px-3.5 py-2.5 text-[11px] text-[#a5aebf]">
-                  <span className="font-semibold text-[#f1f3f5]">API Key Mode:</span> Your own free
-                  or paid keys unlock AI scripts, reference-locked AI sprites &amp; MP3 voiceovers.
+                  <span className="font-semibold text-[#f1f3f5]">API Key Mode (Free Tier / Paid):</span> Your own
+                  free-tier or paid keys unlock AI scripts, reference-locked sprites &amp; MP3 voiceovers.
                 </div>
               </div>
 
               {/* Active Routing */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <label className="flex flex-col gap-1.5">
-                  <span className="text-xs font-medium text-[#b5bcc9]">Active Script AI</span>
+                  <span className="flex items-center justify-between text-xs font-medium text-[#b5bcc9]">
+                    <span>Active Script AI</span>
+                    <span className="rounded bg-[#1a1f29] px-1.5 py-0.5 font-mono text-[10px] text-[#fcd34d]">
+                      {activeProfile.freeBrowserMode || activeProfile.activeTextProvider === 'browser'
+                        ? 'Free'
+                        : activeProfile.activeTextProvider === 'gemini' ||
+                          activeProfile.activeTextProvider === 'openrouter'
+                        ? 'Free Tier'
+                        : 'Paid API'}
+                    </span>
+                  </span>
                   <select
                     value={activeProfile.freeBrowserMode ? 'browser' : activeProfile.activeTextProvider}
                     onChange={(e) => {
@@ -617,18 +699,28 @@ export function AccountVaultModal({
                     }}
                     className="h-9 rounded-lg border border-[#2b303c] bg-[#0c0e13] px-3 text-xs text-[#f1f3f5]"
                   >
-                    <option value="browser">Built-in Story Blueprints (Free)</option>
-                    <option value="gemini">Google AI Studio (Gemini)</option>
+                    <option value="browser">Built-in Story Blueprints [Free]</option>
+                    <option value="gemini">Google AI Studio (Gemini) [Free Tier]</option>
                     <option value="openrouter">
-                      OpenRouter ({settings.openrouterTextModel || ':free'})
+                      OpenRouter ({settings.openrouterTextModel || ':free'}) [Free Tier]
                     </option>
-                    <option value="openai">OpenAI (GPT)</option>
-                    <option value="anthropic">Anthropic (Claude)</option>
+                    <option value="openai">OpenAI (GPT) [Paid API]</option>
+                    <option value="anthropic">Anthropic (Claude) [Paid API]</option>
                   </select>
                 </label>
 
                 <label className="flex flex-col gap-1.5">
-                  <span className="text-xs font-medium text-[#b5bcc9]">Active 4K Image AI</span>
+                    <span className="flex items-center justify-between text-xs font-medium text-[#b5bcc9]">
+                    <span>Active 4K Image AI</span>
+                    <span className="rounded bg-[#1a1f29] px-1.5 py-0.5 font-mono text-[10px] text-[#fcd34d]">
+                      {activeProfile.freeBrowserMode || activeProfile.activeImageProvider === 'browser'
+                        ? 'Free'
+                        : activeProfile.activeImageProvider === 'gemini' ||
+                          activeProfile.activeImageProvider === 'openrouter'
+                        ? 'Free Tier'
+                        : 'Paid API'}
+                    </span>
+                  </span>
                   <select
                     value={activeProfile.freeBrowserMode ? 'browser' : activeProfile.activeImageProvider}
                     onChange={(e) => {
@@ -644,16 +736,31 @@ export function AccountVaultModal({
                     }}
                     className="h-9 rounded-lg border border-[#2b303c] bg-[#0c0e13] px-3 text-xs text-[#f1f3f5]"
                   >
-                    <option value="browser">Pollinations Flux + 4K Upscaler (Free)</option>
-                    <option value="fal">Fal.ai (Flux Pro 1.1 Ultra 4K)</option>
-                    <option value="gemini">Google AI Studio (Nano Banana 3 4K)</option>
-                    <option value="openai">OpenAI (gpt-image-1 / dall-e-3)</option>
-                    <option value="openrouter">OpenRouter Image Model</option>
+                    <option value="browser">Cloudflare Flux / Pollinations Fallback [Free]</option>
+                    <option value="gemini">Google AI Studio (Nano Banana 3 4K) [Free Tier]</option>
+                    <option value="openrouter">OpenRouter Image Model [Free Tier / Paid]</option>
+                    <option value="fal">Fal.ai (Flux Pro 1.1 Ultra 4K) [Paid API]</option>
+                    <option value="openai">OpenAI (gpt-image-1 / dall-e-3) [Paid API]</option>
                   </select>
                 </label>
 
                 <label className="flex flex-col gap-1.5">
-                  <span className="text-xs font-medium text-[#b5bcc9]">Paid AI Video Engine</span>
+                  <span className="flex items-center justify-between text-xs font-medium text-[#b5bcc9]">
+                    <span>AI Video Engine</span>
+                    <span
+                      className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
+                        activeProfile.freeBrowserMode ||
+                        (activeProfile.activeVideoProvider ?? 'none') === 'none'
+                          ? 'bg-emerald-500/15 text-emerald-300'
+                          : 'bg-amber-500/15 text-[#fcd34d]'
+                      }`}
+                    >
+                      {activeProfile.freeBrowserMode ||
+                      (activeProfile.activeVideoProvider ?? 'none') === 'none'
+                        ? 'Free Default'
+                        : 'Paid API'}
+                    </span>
+                  </span>
                   <select
                     value={
                       activeProfile.freeBrowserMode
@@ -673,11 +780,11 @@ export function AccountVaultModal({
                     }}
                     className="h-9 rounded-lg border border-[#2b303c] bg-[#0c0e13] px-3 text-xs text-[#f1f3f5]"
                   >
-                    <option value="none">None (60fps Motion-Comic Engine)</option>
-                    <option value="fal">Fal.ai Kling v2 Master (.mp4)</option>
-                    <option value="gemini-veo">Google Veo 2 (Gemini Key)</option>
-                    <option value="runway">Runway Gen-4 Turbo (.mp4)</option>
-                    <option value="luma">Luma Dream Machine Ray-2 (.mp4)</option>
+                    <option value="none">None (60fps Motion-Comic Engine) [Free Default]</option>
+                    <option value="fal">Fal.ai Kling v2 Master (.mp4) [Paid API]</option>
+                    <option value="gemini-veo">Google Veo 2 (Gemini Key) [Paid API]</option>
+                    <option value="runway">Runway Gen-4 Turbo (.mp4) [Paid API]</option>
+                    <option value="luma">Luma Dream Machine Ray-2 (.mp4) [Paid API]</option>
                   </select>
                 </label>
               </div>
@@ -713,13 +820,13 @@ export function AccountVaultModal({
                     }}
                     className="h-9 rounded-lg border border-[#2b303c] bg-[#0c0e13] px-2.5 text-xs text-[#f1f3f5] sm:col-span-3"
                   >
-                    <option value="gemini">Gemini + Veo 4K</option>
-                    <option value="fal">Fal.ai (Flux Ultra + Kling v2)</option>
-                    <option value="runway">Runway ML (Gen-4 Video)</option>
-                    <option value="luma">Luma Dream Machine (Ray-2)</option>
-                    <option value="openrouter">OpenRouter (:free)</option>
-                    <option value="openai">OpenAI (GPT + TTS)</option>
-                    <option value="anthropic">Claude (Anthropic)</option>
+                    <option value="gemini">Gemini + Veo 4K [Free Tier]</option>
+                    <option value="openrouter">OpenRouter (:free) [Free Tier]</option>
+                    <option value="fal">Fal.ai Flux/Kling v2 [Paid API]</option>
+                    <option value="runway">Runway Gen-4 Video [Paid API]</option>
+                    <option value="luma">Luma Dream Ray-2 [Paid API]</option>
+                    <option value="openai">OpenAI GPT + TTS [Paid API]</option>
+                    <option value="anthropic">Claude Anthropic [Paid API]</option>
                   </select>
 
                   <input
@@ -731,6 +838,7 @@ export function AccountVaultModal({
                   />
 
                   <input
+                    ref={keyInputRef}
                     type="password"
                     value={newKeyValue}
                     onChange={(e) => setNewKeyValue(e.target.value)}
@@ -777,6 +885,7 @@ export function AccountVaultModal({
                             <button
                               key={f}
                               type="button"
+                              aria-pressed={orFilter === f}
                               onClick={() => setOrFilter(f)}
                               className={`flex-1 rounded py-0.5 text-[10px] font-medium ${
                                 orFilter === f ? 'bg-[#252a36] text-[#fcd34d]' : 'text-[#8891a2]'

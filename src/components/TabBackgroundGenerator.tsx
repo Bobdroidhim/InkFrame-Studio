@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { DragEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Download,
@@ -9,6 +9,7 @@ import {
   MonitorPlay,
   Plus,
   Sparkles,
+  Upload,
   Video,
 } from 'lucide-react';
 import {
@@ -37,12 +38,16 @@ import {
   isQuotaOrLimitZeroError,
   shouldUseTextOnlyFreeTier,
 } from '../lib/providers';
+import { StudioImage } from './StudioImage';
+import { ACCEPTED_MEDIA_ACCEPT, importLocalMediaFile } from '../lib/mediaImport';
+import { ToastVariant } from './ToastHost';
 
 interface TabBackgroundGeneratorProps {
   settings: ApiSettings;
   onSaveAsset: (asset: StudioAsset) => void;
   onSendBackgroundToStage: (url: string, label: string, videoUrl?: string) => void;
   onOpenApiKeys: () => void;
+  onToast?: (message: string, variant?: ToastVariant) => void;
 }
 
 const MOOD_OPTIONS = [
@@ -71,6 +76,7 @@ export function TabBackgroundGenerator({
   onSaveAsset,
   onSendBackgroundToStage,
   onOpenApiKeys,
+  onToast,
 }: TabBackgroundGeneratorProps) {
   const [selectedPreset, setSelectedPreset] = useState<BackgroundPreset>(BACKGROUND_PRESETS[0]);
   const [categoryFilter, setCategoryFilter] = useState<'all' | 'urban' | 'school' | 'action' | 'fantasy' | 'scifi'>('all');
@@ -94,10 +100,58 @@ export function TabBackgroundGenerator({
   });
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [importingMedia, setImportingMedia] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [dragActive, setDragActive] = useState(false);
+  const mediaInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     return subscribePollinationsQueue(setQueueStatus);
   }, []);
+
+  const handleImportMediaFiles = async (fileList: FileList | null) => {
+    const file = fileList?.[0];
+    if (!file) return;
+    setImportingMedia(true);
+    setImportError(null);
+    const result = await importLocalMediaFile(file);
+    setImportingMedia(false);
+    if (!result.ok) {
+      setImportError(result.error);
+      onToast?.(result.error, 'error');
+      return;
+    }
+    const posterUrl = result.thumbnailUrl;
+    const videoUrl = result.mediaKind === 'video' ? result.url : undefined;
+    const asset: StudioAsset = {
+      id: `bg-upload-${Date.now()}`,
+      type: 'background',
+      name: result.cleanName,
+      url: posterUrl,
+      videoUrl,
+      mediaKind: result.mediaKind,
+      source: 'upload',
+      resolution: '4k',
+      createdAt: Date.now(),
+    };
+    setPreviewUrl(posterUrl);
+    setPreviewVideoUrl(videoUrl ?? null);
+    setPreviewTitle(result.cleanName);
+    onSaveAsset(asset);
+    const okMsg =
+      result.mediaKind === 'video'
+        ? `Imported video "${result.cleanName}" into 4K Library & Assets`
+        : `Imported image "${result.cleanName}" into 4K Library & Assets`;
+    setToast(okMsg);
+    setTimeout(() => setToast(null), 2600);
+    onToast?.(okMsg, 'success');
+  };
+
+  const handleMediaDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setDragActive(false);
+    void handleImportMediaFiles(e.dataTransfer.files);
+  };
 
   const isPaidAiActive =
     !settings.freeBrowserMode &&
@@ -159,10 +213,11 @@ export function TabBackgroundGenerator({
         );
 
         if (resolved.isFallback && resolved.rateLimited) {
-          setErrorMsg(
+          const msg =
             resolved.notice ||
-              'Pollinations free tier is limited to 1 image per 45 seconds. Please wait for cooldown before retrying.'
-          );
+            'Pollinations free tier is limited to 1 image per 45 seconds. Please wait for cooldown before retrying.';
+          setErrorMsg(msg);
+          onToast?.(msg, 'warning');
           return;
         }
         imageUrl = resolved.url;
@@ -182,10 +237,14 @@ export function TabBackgroundGenerator({
         createdAt: Date.now(),
       });
       onSendBackgroundToStage(imageUrl, name);
-      setToast(`Generated ${resolutionTier.toUpperCase()} world & loaded onto stage`);
+      const msg = `Generated ${resolutionTier.toUpperCase()} world & loaded onto stage`;
+      setToast(msg);
       setTimeout(() => setToast(null), 2400);
+      onToast?.(msg, 'success');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : '4K backdrop generation failed.');
+      const msg = err instanceof Error ? err.message : '4K backdrop generation failed.';
+      setErrorMsg(msg);
+      onToast?.(msg, 'error');
     } finally {
       setGenerating(false);
     }
@@ -219,14 +278,17 @@ export function TabBackgroundGenerator({
         createdAt: Date.now(),
       });
       onSendBackgroundToStage(previewUrl || BACKGROUND_PRESETS[0].starterImage || '', name, vidUrl);
-      setToast(`Animated video clip rendered via ${settings.activeVideoProvider}`);
+      const ok = `Animated video clip rendered via ${settings.activeVideoProvider}`;
+      setToast(ok);
       setTimeout(() => setToast(null), 2800);
+      onToast?.(ok, 'success');
     } catch (err) {
-      setErrorMsg(
+      const errMsg =
         err instanceof Error
           ? err.message
-          : 'Paid video clip request failed. Verify provider key or network access.'
-      );
+          : 'Paid video clip request failed. Verify provider key or network access.';
+      setErrorMsg(errMsg);
+      onToast?.(errMsg, 'error');
     } finally {
       setGeneratingVideo(false);
       setVideoStatus(null);
@@ -308,6 +370,7 @@ export function TabBackgroundGenerator({
               <button
                 key={tier}
                 type="button"
+                aria-pressed={resolutionTier === tier}
                 onClick={() => setResolutionTier(tier)}
                 className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold uppercase transition-colors ${
                   resolutionTier === tier
@@ -368,12 +431,12 @@ export function TabBackgroundGenerator({
               className="h-full w-full object-cover"
             />
           ) : previewUrl ? (
-            <img
+            <StudioImage
               src={previewUrl}
               alt={`4K anime world: ${previewTitle}`}
               crossOrigin="anonymous"
-              referrerPolicy="no-referrer"
-              className="h-full w-full object-cover"
+              className="h-full w-full"
+              imgClassName="object-cover"
             />
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
@@ -442,6 +505,7 @@ export function TabBackgroundGenerator({
               <button
                 key={cat.id}
                 type="button"
+                aria-pressed={categoryFilter === cat.id}
                 onClick={() => setCategoryFilter(cat.id)}
                 className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
                   categoryFilter === cat.id
@@ -461,6 +525,7 @@ export function TabBackgroundGenerator({
                 <button
                   key={preset.id}
                   type="button"
+                  aria-pressed={active}
                   title={`${preset.name} — ${preset.mood}`}
                   onClick={() => handleSelectPreset(preset)}
                   className={`studio-card studio-card-rise group flex flex-col overflow-hidden rounded-lg border text-left ${
@@ -472,11 +537,11 @@ export function TabBackgroundGenerator({
                 >
                   <div className="relative aspect-video w-full overflow-hidden bg-zinc-900">
                     {preset.starterImage ? (
-                      <img
+                      <StudioImage
                         src={preset.starterImage}
                         alt={preset.name}
-                        referrerPolicy="no-referrer"
-                        className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+                        className="h-full w-full"
+                        imgClassName="object-cover transition-transform duration-200 group-hover:scale-105"
                       />
                     ) : (
                       <div className="flex h-full w-full flex-col justify-between p-2.5">
@@ -595,6 +660,59 @@ export function TabBackgroundGenerator({
                   Retry
                 </button>
               </div>
+            )}
+          </div>
+
+          {/* Unified + Import Media Drop Zone */}
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragActive(true);
+            }}
+            onDragLeave={() => setDragActive(false)}
+            onDrop={handleMediaDrop}
+            className={`space-y-2.5 rounded-xl border p-4 transition-colors ${
+              dragActive
+                ? 'border-[#f59e0b] bg-[#f59e0b]/10'
+                : 'border-dashed border-[#343a49] bg-[#13161d]'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-[#f1f3f5]">+ Import Media</p>
+                <p className="text-[11px] text-[#8d95a6]">
+                  Drop or browse PNG, JPG, WebP, MP4, or WebM to use as a backdrop or video plate.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={importingMedia}
+                onClick={() => mediaInputRef.current?.click()}
+                className="flex shrink-0 items-center gap-1.5 rounded-lg border border-[#f59e0b]/50 bg-[#f59e0b]/15 px-3 py-1.5 text-xs font-semibold text-[#fcd34d] hover:bg-[#f59e0b]/25 disabled:opacity-60"
+              >
+                {importingMedia ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Upload className="h-3.5 w-3.5" />
+                )}
+                Import Media
+              </button>
+              <input
+                ref={mediaInputRef}
+                type="file"
+                accept={ACCEPTED_MEDIA_ACCEPT}
+                onChange={(e) => {
+                  void handleImportMediaFiles(e.target.files);
+                  e.target.value = '';
+                }}
+                className="hidden"
+              />
+            </div>
+
+            {importError && (
+              <p role="alert" className="rounded-md border border-red-500/40 bg-red-950/35 px-3 py-1.5 text-[11px] text-red-200">
+                {importError}
+              </p>
             )}
           </div>
 

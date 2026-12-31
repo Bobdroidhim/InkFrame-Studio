@@ -24,6 +24,8 @@ export async function testProviderApiKey(
   }
 
   try {
+
+
     if (provider === 'gemini') {
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`

@@ -1,6 +1,8 @@
+import { useRef } from 'react';
 import { RotateCcw, Sparkles, X } from 'lucide-react';
 import { SUBTITLE_STYLES } from '../lib/constants';
 import { SubtitleStyleId } from '../types/studio';
+import { useModalAccessibility } from '../hooks/useModalAccessibility';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -25,6 +27,9 @@ export function SettingsModal({
   onOpenApiKeys,
   onResetProject,
 }: SettingsModalProps) {
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  useModalAccessibility(isOpen, onClose, modalRef);
+
   if (!isOpen) return null;
 
   return (
@@ -33,11 +38,18 @@ export function SettingsModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md overflow-hidden rounded-xl border border-[#2a2f3c] bg-[#111318] shadow-2xl"
+        ref={modalRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-modal-title"
+        tabIndex={-1}
+        className="w-full max-w-md overflow-hidden rounded-xl border border-[#2a2f3c] bg-[#111318] shadow-2xl focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-[#222630] px-5 py-4">
-          <h2 className="font-display text-base font-bold text-[#f1f3f5]">Studio Settings</h2>
+          <h2 id="settings-modal-title" className="font-display text-base font-bold text-[#f1f3f5]">
+            Studio Settings
+          </h2>
           <button
             type="button"
             onClick={onClose}
@@ -90,6 +102,7 @@ export function SettingsModal({
                 <button
                   key={st.id}
                   type="button"
+                  aria-pressed={subtitleStyle === st.id}
                   onClick={() => onSubtitleStyleChange(st.id)}
                   className={`rounded-md py-1.5 text-xs font-medium transition-colors ${
                     subtitleStyle === st.id

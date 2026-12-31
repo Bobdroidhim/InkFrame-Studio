@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Grid3x3,
+  KeyRound,
   Pause,
   Play,
   SkipBack,
   SkipForward,
+  Sparkles,
   Square,
   Subtitles,
+  Upload,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -27,6 +30,7 @@ import {
   VisualMediaSource,
 } from '../lib/videoRenderer';
 import { LiveSfxController } from '../lib/sfxEngine';
+import { blobToDataUrl } from '../lib/indexedDb';
 
 interface StudioStageProps {
   scenes: TimelineScene[];
@@ -47,6 +51,10 @@ interface StudioStageProps {
   autoChapterCards?: boolean;
   autoSpeedLines?: boolean;
   autoOutroCard?: boolean;
+  paperGrainInkContrast?: boolean;
+  onTogglePaperGrainInkContrast?: (next: boolean) => void;
+  onAttachNarrationMp3?: (dataUrl: string, fileName: string) => void;
+  onOpenApiKeys?: () => void;
 }
 
 function fmtTime(sec: number): string {
@@ -77,8 +85,13 @@ export function StudioStage({
   autoChapterCards = true,
   autoSpeedLines = true,
   autoOutroCard = true,
+  paperGrainInkContrast = true,
+  onTogglePaperGrainInkContrast,
+  onAttachNarrationMp3,
+  onOpenApiKeys,
 }: StudioStageProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const mp3UploadRef = useRef<HTMLInputElement | null>(null);
   const [zoom, setZoom] = useState<'fit' | '75' | '100' | '125'>('fit');
   const [showGuides, setShowGuides] = useState(false);
   const [showSubtitles, setShowSubtitles] = useState(true);
@@ -96,6 +109,7 @@ export function StudioStage({
   const playStartWallRef = useRef<number>(0);
   const playStartOffsetRef = useRef<number>(0);
 
+  const hasBakedAudio = scenes.some((s) => Boolean(s.audioUrl));
   const totalDuration = scenes.reduce((sum, s) => sum + Math.max(1, s.durationSec), 0);
 
   // Determine active scene & local progress from currentTimeSec
@@ -197,6 +211,10 @@ export function StudioStage({
     const vid = hit.scene.videoUrl ? videoCacheRef.current.get(hit.scene.videoUrl) ?? null : null;
     const bg: VisualMediaSource | null =
       vid && vid.readyState >= 2 ? vid : imgCacheRef.current.get(hit.scene.backgroundUrl) ?? null;
+    const spriteSrc: VisualMediaSource | null =
+      hit.scene.spriteUrl && hit.scene.spriteUrl !== hit.scene.backgroundUrl
+        ? imgCacheRef.current.get(hit.scene.spriteUrl) ?? null
+        : null;
     const prevScene = hit.index > 0 ? scenes[hit.index - 1] : null;
     const prevVid = prevScene?.videoUrl ? videoCacheRef.current.get(prevScene.videoUrl) ?? null : null;
     const prevBg: VisualMediaSource | null = prevScene
@@ -206,7 +224,19 @@ export function StudioStage({
       : null;
     const sceneElapsedSec = Math.max(0, currentTimeSec - hit.sceneStart);
 
-    drawStageFrame(ctx, hit.scene, bg, null, null, hit.progress, currentTimeSec, {
+    let audioAmplitude = 0;
+    if (isPlaying && analyserRef.current && amplitudeBufRef.current) {
+      analyserRef.current.getByteTimeDomainData(amplitudeBufRef.current);
+      let sum = 0;
+      const buf = amplitudeBufRef.current;
+      for (let k = 0; k < buf.length; k++) {
+        const d = (buf[k] - 128) / 128;
+        sum += d * d;
+      }
+      audioAmplitude = Math.min(1, Math.sqrt(sum / buf.length) * 3.4);
+    }
+
+    drawStageFrame(ctx, hit.scene, bg, spriteSrc, null, hit.progress, currentTimeSec, {
       showSubtitles,
       subtitleStyle,
       showSafeGuides: showGuides,
@@ -215,10 +245,12 @@ export function StudioStage({
       prevScene,
       sceneElapsedSec,
       avatarConfig,
+      audioAmplitude,
       cinematicBars,
       autoChapterCards,
       autoSpeedLines,
       autoOutroCard,
+      paperGrainInkContrast,
       isFirstScene: hit.index === 0,
       isLastScene: hit.index === scenes.length - 1,
     });
@@ -236,6 +268,7 @@ export function StudioStage({
     autoChapterCards,
     autoSpeedLines,
     autoOutroCard,
+    paperGrainInkContrast,
   ]);
 
   // Speak narration for current scene while playing
@@ -403,6 +436,53 @@ export function StudioStage({
         </div>
       </div>
 
+      {/* Device Voiceover Notice & 1-Click Narration MP3 Fallback Strip */}
+      {!hasBakedAudio && (onAttachNarrationMp3 || onOpenApiKeys) && (
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[#1e222b] bg-[#0e1118] px-4 py-1.5 text-[11px] text-[#a5aebf]">
+          <span>
+            Live device speech preview active on Timeline · Add studio voice for exported video:
+          </span>
+          <div className="flex items-center gap-2">
+            {onAttachNarrationMp3 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => mp3UploadRef.current?.click()}
+                  className="flex items-center gap-1 rounded border border-[#2f3545] bg-[#161922] px-2.5 py-1 text-[11px] font-medium text-[#f1f3f5] whitespace-nowrap hover:border-[#f59e0b]"
+                >
+                  <Upload className="h-3 w-3 text-[#f59e0b]" />
+                  Upload Narration MP3
+                </button>
+                <input
+                  ref={mp3UploadRef}
+                  type="file"
+                  accept="audio/mpeg,audio/mp3,audio/wav,audio/*"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    if (f && onAttachNarrationMp3) {
+                      const dataUrl = await blobToDataUrl(f);
+                      if (dataUrl) onAttachNarrationMp3(dataUrl, f.name);
+                    }
+                    e.target.value = '';
+                  }}
+                />
+              </>
+            )}
+            {onOpenApiKeys && (
+              <button
+                type="button"
+                onClick={onOpenApiKeys}
+                className="flex items-center gap-1 rounded border border-[#f59e0b]/40 bg-[#f59e0b]/10 px-2.5 py-1 text-[11px] font-semibold text-[#fcd34d] whitespace-nowrap hover:bg-[#f59e0b]/20"
+              >
+                <KeyRound className="h-3 w-3" />
+                Add OpenAI Key
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Transport Controls Strip */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[#1e222b] bg-[#101217] px-4 py-2.5">
         {/* Left: Timecode */}
@@ -483,6 +563,23 @@ export function StudioStage({
             <Subtitles className="h-3.5 w-3.5" />
             CC
           </button>
+
+          {onTogglePaperGrainInkContrast && (
+            <button
+              type="button"
+              aria-pressed={paperGrainInkContrast}
+              onClick={() => onTogglePaperGrainInkContrast(!paperGrainInkContrast)}
+              title="Toggle Subtle Paper Grain + Crisp Ink Contrast"
+              className={`flex h-8 items-center gap-1 rounded-md border px-2 text-[11px] font-medium whitespace-nowrap ${
+                paperGrainInkContrast
+                  ? 'border-[#f59e0b]/50 bg-[#f59e0b]/15 text-[#fcd34d]'
+                  : 'border-transparent text-[#8891a2] hover:bg-[#1c202a] hover:text-white'
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              Ink Paper
+            </button>
+          )}
 
           <button
             type="button"

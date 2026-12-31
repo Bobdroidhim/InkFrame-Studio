@@ -44,6 +44,8 @@ import {
   subscribePollinationsQueue,
 } from '../lib/animeImageEngine';
 
+import type { ToastVariant } from './ToastHost';
+
 interface TabStoryWriterProps {
   settings: ApiSettings;
   story: StoryProject;
@@ -51,6 +53,7 @@ interface TabStoryWriterProps {
   onStoryChange: (next: StoryProject) => void;
   onPreviewScene: (scene: TimelineScene) => void;
   onOpenApiKeys: () => void;
+  onToast?: (toast: { title: string; detail?: string; variant?: ToastVariant }) => void;
 }
 
 function AutoResizeTextarea({
@@ -90,6 +93,7 @@ export function TabStoryWriter({
   onStoryChange,
   onPreviewScene,
   onOpenApiKeys,
+  onToast,
 }: TabStoryWriterProps) {
   const [generating, setGenerating] = useState(false);
   const [regenSceneId, setRegenSceneId] = useState<string | null>(null);
@@ -159,12 +163,14 @@ export function TabStoryWriter({
         scenes: res.scenes,
         updatedAt: Date.now(),
       });
-      setScriptToast(
-        `Generated ${res.scenes.length} scenes · ${generatedWords} words · Seed #${nextSeed}`
-      );
+      const msg = `Generated ${res.scenes.length} scenes · ${generatedWords} words · Seed #${nextSeed}`;
+      setScriptToast(msg);
+      onToast?.({ title: 'Script regenerated', detail: msg, variant: 'success' });
       window.setTimeout(() => setScriptToast(null), 4000);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Story generation failed.');
+      const msg = err instanceof Error ? err.message : 'Story generation failed.';
+      setErrorMsg(msg);
+      onToast?.({ title: 'Script generation failed', detail: msg, variant: 'error' });
     } finally {
       setGenerating(false);
     }
@@ -320,10 +326,11 @@ export function TabStoryWriter({
         onQueueStatus: setQueueStatus,
       });
       if (resolved.isFallback && resolved.rateLimited) {
-        setErrorMsg(
+        const msg =
           resolved.notice ||
-            'Pollinations rate-limit active (1 image per 45s). Please wait for cooldown before retrying.'
-        );
+          'Pollinations rate-limit active (1 image per 45s). Please wait for cooldown before retrying.';
+        setErrorMsg(msg);
+        onToast?.({ title: 'Image cooldown active', detail: msg, variant: 'warning' });
         return;
       }
       updateScene(scene.id, {
@@ -433,13 +440,14 @@ export function TabStoryWriter({
       {/* Prompt Bar */}
       <div className="space-y-4 rounded-xl border border-[#242833] bg-[#12141a] p-5">
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-          <label className="flex flex-col gap-1.5 lg:col-span-5">
+          <label className="flex flex-col gap-1.5 lg:col-span-6">
             <span className="text-xs font-medium text-[#c5cbd6]">Video Title</span>
             <input
               type="text"
               value={story.title}
+              title={story.title}
               onChange={(e) => onStoryChange({ ...story, title: e.target.value, updatedAt: Date.now() })}
-              className="h-10 rounded-lg border border-[#2c313d] bg-[#0b0d11] px-3 text-sm text-[#f1f3f5]"
+              className="h-10 w-full rounded-lg border border-[#2c313d] bg-[#0b0d11] px-3 text-sm text-[#f1f3f5]"
             />
           </label>
           <label className="flex flex-col gap-1.5 lg:col-span-2">
@@ -447,13 +455,14 @@ export function TabStoryWriter({
             <input
               type="text"
               value={story.protagonistName}
+              title={story.protagonistName}
               onChange={(e) =>
                 onStoryChange({ ...story, protagonistName: e.target.value, updatedAt: Date.now() })
               }
-              className="h-10 rounded-lg border border-[#2c313d] bg-[#0b0d11] px-3 text-sm text-[#f1f3f5]"
+              className="h-10 w-full rounded-lg border border-[#2c313d] bg-[#0b0d11] px-3 text-sm text-[#f1f3f5]"
             />
           </label>
-          <div className="flex flex-col gap-1.5 lg:col-span-5">
+          <div className="flex flex-col gap-1.5 lg:col-span-4">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-[#c5cbd6]">Target Length</span>
               <input
@@ -477,6 +486,7 @@ export function TabStoryWriter({
                 <button
                   key={preset.minutes}
                   type="button"
+                  aria-pressed={story.lengthMinutes === preset.minutes}
                   onClick={() =>
                     onStoryChange({ ...story, lengthMinutes: preset.minutes, updatedAt: Date.now() })
                   }
@@ -547,25 +557,26 @@ export function TabStoryWriter({
       <div className="divide-y divide-[#20242e] rounded-xl border border-[#242833] bg-[#12141a]">
         {story.scenes.map((scene) => (
           <div key={scene.id} className="space-y-3 p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                <span className="font-mono text-xs font-semibold text-[#f59e0b] tabular-nums">
+            <div className="space-y-2.5">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="shrink-0 font-mono text-xs font-semibold text-[#f59e0b] tabular-nums">
                   {String(scene.chapterNumber).padStart(2, '0')}
                 </span>
                 <input
                   type="text"
                   value={scene.chapterTitle}
+                  title={scene.chapterTitle}
                   onChange={(e) => updateScene(scene.id, { chapterTitle: e.target.value })}
-                  className="min-w-0 flex-1 bg-transparent font-display text-sm font-semibold text-[#f1f3f5] focus:rounded focus:bg-[#0b0d11] focus:px-2"
+                  className="min-w-0 flex-1 rounded px-1.5 py-0.5 font-display text-sm font-semibold text-[#f1f3f5] focus:bg-[#0b0d11]"
                 />
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5 sm:flex-nowrap">
                 <select
                   value={scene.expression}
                   title={`Expression: ${EXPRESSION_PRESETS.find((e) => e.id === scene.expression)?.label ?? scene.expression}`}
                   onChange={(e) => handleSwapExpression(scene.id, e.target.value as ExpressionId)}
-                  className="h-8 min-w-[120px] rounded-md border border-[#2a2f3c] bg-[#0b0d11] px-2.5 text-xs text-[#e2e6ed]"
+                  className="h-8 min-w-[106px] max-w-[138px] flex-1 rounded-md border border-[#2a2f3c] bg-[#0b0d11] px-2 text-xs text-[#e2e6ed]"
                 >
                   {EXPRESSION_PRESETS.map((ex) => (
                     <option key={ex.id} value={ex.id}>
@@ -584,7 +595,7 @@ export function TabStoryWriter({
                       backgroundUrl: resolveBackgroundUrl(bgId),
                     });
                   }}
-                  className="h-8 min-w-[175px] rounded-md border border-[#2a2f3c] bg-[#0b0d11] px-2.5 text-xs text-[#e2e6ed]"
+                  className="h-8 min-w-[140px] max-w-[205px] flex-1 rounded-md border border-[#2a2f3c] bg-[#0b0d11] px-2 text-xs text-[#e2e6ed]"
                 >
                   {BACKGROUND_PRESETS.map((b) => (
                     <option key={b.id} value={b.id}>
@@ -598,7 +609,7 @@ export function TabStoryWriter({
                   disabled={regenSceneId === scene.id}
                   onClick={() => void handleRegenSceneArt(scene)}
                   title="Roll a fresh anime composition for this scene (45s safe queue)"
-                  className="studio-btn flex h-8 items-center gap-1 rounded-md border border-[#2a2f3c] bg-[#181c25] px-2.5 text-xs font-medium text-[#c5cbd6] hover:border-[#f59e0b] hover:text-white disabled:opacity-50"
+                  className="studio-btn flex h-8 shrink-0 items-center gap-1 rounded-md border border-[#2a2f3c] bg-[#181c25] px-2 text-xs font-medium whitespace-nowrap text-[#c5cbd6] hover:border-[#f59e0b] hover:text-white disabled:opacity-50"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${regenSceneId === scene.id ? 'animate-spin' : ''}`} />
                   {regenSceneId === scene.id ? 'Drawing...' : 'New Art'}
@@ -608,7 +619,7 @@ export function TabStoryWriter({
                   type="button"
                   onClick={() => void handleToggleMicRecord(scene.id)}
                   title={recordingSceneId === scene.id ? 'Stop microphone recording' : 'Record live mic voiceover'}
-                  className={`studio-btn flex h-8 items-center gap-1 rounded-md border px-2.5 text-xs font-medium ${
+                  className={`studio-btn flex h-8 shrink-0 items-center gap-1 rounded-md border px-2 text-xs font-medium whitespace-nowrap ${
                     recordingSceneId === scene.id
                       ? 'border-red-500/70 bg-red-500/20 text-red-200'
                       : 'border-[#2a2f3c] bg-[#181c25] text-[#c5cbd6] hover:border-[#f59e0b]'
@@ -626,7 +637,7 @@ export function TabStoryWriter({
                   type="button"
                   disabled={ttsSceneId === scene.id}
                   onClick={() => void handleSceneTts(scene)}
-                  className="studio-btn flex h-8 items-center gap-1 rounded-md border border-[#2a2f3c] bg-[#181c25] px-2.5 text-xs font-medium text-[#e2e6ed] hover:border-[#f59e0b]"
+                  className="studio-btn flex h-8 shrink-0 items-center gap-1 rounded-md border border-[#2a2f3c] bg-[#181c25] px-2 text-xs font-medium whitespace-nowrap text-[#e2e6ed] hover:border-[#f59e0b]"
                 >
                   {ttsSceneId === scene.id ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -640,7 +651,7 @@ export function TabStoryWriter({
                   type="button"
                   onClick={() => fileRefs.current[scene.id]?.click()}
                   title="Upload custom voiceover MP3 or WAV"
-                  className="studio-btn flex h-8 items-center gap-1 rounded-md border border-[#2a2f3c] bg-[#181c25] px-2.5 text-xs font-medium text-[#c5cbd6] hover:border-[#495164]"
+                  className="studio-btn flex h-8 shrink-0 items-center gap-1 rounded-md border border-[#2a2f3c] bg-[#181c25] px-2 text-xs font-medium whitespace-nowrap text-[#c5cbd6] hover:border-[#495164]"
                 >
                   <Upload className="h-3.5 w-3.5" />
                   MP3
@@ -658,7 +669,7 @@ export function TabStoryWriter({
                 <button
                   type="button"
                   onClick={() => onPreviewScene(scene)}
-                  className="studio-btn flex h-8 items-center gap-1 rounded-md bg-[#f59e0b] px-2.5 text-xs font-semibold text-[#0c0d10] hover:bg-[#fbbf24]"
+                  className="studio-btn flex h-8 shrink-0 items-center gap-1 rounded-md bg-[#f59e0b] px-2.5 text-xs font-semibold whitespace-nowrap text-[#0c0d10] hover:bg-[#fbbf24]"
                 >
                   <Play className="h-3 w-3 fill-current" />
                   Timeline
@@ -669,7 +680,8 @@ export function TabStoryWriter({
                   disabled={story.scenes.length <= 1}
                   onClick={() => removeScene(scene.id)}
                   aria-label={`Remove scene ${scene.chapterNumber}`}
-                  className="studio-btn flex h-8 w-8 items-center justify-center rounded-md text-[#767f91] hover:bg-[#1d212b] hover:text-red-300 disabled:opacity-30"
+                  title={`Remove Scene ${scene.chapterNumber}`}
+                  className="studio-btn ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[#262b36] bg-[#161922] text-[#767f91] hover:border-red-500/40 hover:text-red-300 disabled:opacity-30"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>

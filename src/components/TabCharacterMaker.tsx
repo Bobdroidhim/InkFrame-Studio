@@ -44,6 +44,10 @@ import {
   shouldUseTextOnlyFreeTier,
 } from '../lib/providers';
 
+import { AnimeHeroSprite, renderHeroSpriteToDataUrl } from './AnimeHeroSprite';
+import { StudioImage } from './StudioImage';
+import type { ToastVariant } from './ToastHost';
+
 interface TabCharacterMakerProps {
   settings: ApiSettings;
   avatarConfig: AvatarConfig;
@@ -59,6 +63,7 @@ interface TabCharacterMakerProps {
   onSaveAsset: (asset: StudioAsset) => void;
   onSendToStage: (spriteUrl: string, label: string) => void;
   onOpenApiKeys: () => void;
+  onToast?: (toast: { title: string; detail?: string; variant?: ToastVariant }) => void;
 }
 
 export function TabCharacterMaker({
@@ -75,14 +80,15 @@ export function TabCharacterMaker({
   onReferenceChange,
   onSaveAsset,
   onSendToStage,
+  onToast,
 }: TabCharacterMakerProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const spriteStageRef = useRef<HTMLDivElement | null>(null);
   const [customPose, setCustomPose] = useState('');
   const [isDragging, setIsDragging] = useState(false);
   const [generating, setGenerating] = useState(false);
-  const [previewUrl, setPreviewUrl] = useState<string>(() =>
-    resolveBackgroundUrl('night-rooftop')
-  );
+  const [aiPortraitUrl, setAiPortraitUrl] = useState<string | null>(null);
+  const [previewLayer, setPreviewLayer] = useState<'sprite' | 'ai'>('sprite');
   const [queueStatus, setQueueStatus] = useState<PollinationsQueueStatus>({
     busy: false,
     waitingSec: 0,
@@ -178,16 +184,18 @@ export function TabCharacterMaker({
         );
 
         if (resolved.isFallback && resolved.rateLimited) {
-          setErrorMsg(
+          const msg =
             resolved.notice ||
-              'Pollinations free tier is limited to 1 image per 45 seconds. Please wait for the cooldown before retrying.'
-          );
+            'Pollinations free tier is limited to 1 image per 45 seconds. Please wait for the cooldown before retrying.';
+          setErrorMsg(msg);
+          onToast?.({ title: 'Image cooldown active', detail: msg, variant: 'warning' });
           return;
         }
         imageUrl = resolved.url;
       }
 
-      setPreviewUrl(imageUrl);
+      setAiPortraitUrl(imageUrl);
+      setPreviewLayer('ai');
       const label = `Anime · ${activeExpression.shortLabel}`;
       onSaveAsset({
         id: `sprite-anime-${Date.now()}`,
@@ -201,39 +209,54 @@ export function TabCharacterMaker({
         createdAt: Date.now(),
       });
       showNotice('Generated & saved 2D anime portrait');
+      onToast?.({ title: 'Generated 2D anime portrait', detail: label, variant: 'success' });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Anime portrait generation failed.');
+      const msg = err instanceof Error ? err.message : 'Anime portrait generation failed.';
+      setErrorMsg(msg);
+      onToast?.({ title: 'Portrait generation failed', detail: msg, variant: 'error' });
     } finally {
       setGenerating(false);
     }
   };
 
-  const handleSaveCurrentSprite = () => {
+  const captureSpritePng = async (bgMode: SpriteBackgroundMode): Promise<string> => {
+    if (previewLayer === 'ai' && aiPortraitUrl) return aiPortraitUrl;
+    const svg = spriteStageRef.current?.querySelector('svg') ?? null;
+    return renderHeroSpriteToDataUrl(svg, { backgroundMode: bgMode, size: 768 });
+  };
+
+  const handleSaveCurrentSprite = async () => {
     const label = customPose.trim()
       ? `${activeExpression.shortLabel} · Custom`
       : `Anime · ${activeExpression.shortLabel}`;
+    const captured = await captureSpritePng('transparent');
+    if (!captured) return;
     onSaveAsset({
       id: `sprite-${Date.now()}`,
       type: 'sprite',
       name: label,
-      url: previewUrl,
+      url: captured,
       expression: avatarConfig.expression,
-      backgroundMode: avatarConfig.backgroundMode,
+      backgroundMode: 'transparent',
       prompt: effectiveAnchor,
-      source: 'ai',
+      source: previewLayer === 'ai' ? 'ai' : 'canvas',
       createdAt: Date.now(),
     });
-    onSendToStage(previewUrl, label);
+    onSendToStage(captured, label);
     showNotice('Saved anime portrait to gallery & stage');
+    onToast?.({ title: 'Sent sprite to stage', detail: label, variant: 'success' });
   };
 
-  const handleDownloadPng = () => {
+  const handleDownloadPng = async () => {
+    const captured = await captureSpritePng(avatarConfig.backgroundMode);
+    if (!captured) return;
     const link = document.createElement('a');
-    link.href = previewUrl;
+    link.href = captured;
     link.download = `anime-${(heroName || 'hero').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${avatarConfig.expression}.png`;
     document.body.appendChild(link);
     link.click();
     link.remove();
+    onToast?.({ title: 'Downloaded character PNG', variant: 'success' });
   };
 
   const handleRandomize = () => {
@@ -248,7 +271,7 @@ export function TabCharacterMaker({
       ? 'checkerboard-bg'
       : avatarConfig.backgroundMode === 'chroma'
       ? 'bg-[#00FF00]'
-      : 'bg-zinc-900';
+      : 'bg-gradient-to-b from-[#070c1a] via-[#101935] to-[#1a2240]';
 
   return (
     <div className="space-y-6">
@@ -273,7 +296,7 @@ export function TabCharacterMaker({
           </button>
           <button
             type="button"
-            onClick={handleDownloadPng}
+            onClick={() => void handleDownloadPng()}
             className="studio-btn flex items-center gap-2 rounded-lg border border-[#2c313d] bg-[#181b22] px-3.5 py-2 text-xs font-medium text-[#e2e6ed] whitespace-nowrap hover:border-[#434a5c]"
           >
             <Download className="h-3.5 w-3.5" />
@@ -281,7 +304,7 @@ export function TabCharacterMaker({
           </button>
           <button
             type="button"
-            onClick={handleSaveCurrentSprite}
+            onClick={() => void handleSaveCurrentSprite()}
             className="studio-btn flex items-center gap-2 rounded-lg bg-[#f59e0b] px-4 py-2 text-xs font-semibold text-[#0c0d10] whitespace-nowrap hover:bg-[#fbbf24]"
           >
             <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
@@ -302,19 +325,75 @@ export function TabCharacterMaker({
         {/* Left: Live Anime Portrait Stage + Reference Uploader */}
         <div className="space-y-4 xl:col-span-6">
           <div className="overflow-hidden rounded-xl border border-[#272b35] bg-[#14161b]">
-            <div className={`relative flex aspect-square w-full items-center justify-center overflow-hidden ${previewBgClass}`}>
-              <img
-                src={previewUrl}
-                alt={`2D anime character portrait - ${activeExpression.label}`}
-                crossOrigin="anonymous"
-                referrerPolicy="no-referrer"
-                className={`h-full w-full object-cover transition-transform duration-300 ${
-                  avatarConfig.flipHorizontal ? '-scale-x-100' : ''
-                }`}
-              />
+            <div
+              ref={spriteStageRef}
+              className={`relative flex aspect-square w-full items-center justify-center overflow-hidden transition-colors duration-200 ${previewBgClass}`}
+            >
+              {/* Dark Sky Decorative Crescent & Stars */}
+              {avatarConfig.backgroundMode === 'dark-sky' && previewLayer === 'sprite' && (
+                <svg
+                  viewBox="0 0 400 400"
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 h-full w-full opacity-75"
+                >
+                  <circle cx="318" cy="74" r="24" fill="#fde68a" opacity="0.22" />
+                  <circle cx="318" cy="74" r="16" fill="#fef3c7" opacity="0.72" />
+                  <circle cx="64" cy="58" r="1.8" fill="#ffffff" />
+                  <circle cx="114" cy="96" r="1.2" fill="#cbd5e1" />
+                  <circle cx="212" cy="48" r="1.6" fill="#fef08a" />
+                  <circle cx="256" cy="110" r="1.1" fill="#ffffff" />
+                  <circle cx="88" cy="160" r="1.4" fill="#bae6fd" />
+                  <circle cx="348" cy="158" r="1.4" fill="#ffffff" />
+                </svg>
+              )}
+
+              {previewLayer === 'ai' && aiPortraitUrl ? (
+                <StudioImage
+                  src={aiPortraitUrl}
+                  alt={`AI 2D anime portrait - ${activeExpression.label}`}
+                  crossOrigin="anonymous"
+                  referrerPolicy="no-referrer"
+                  className={`h-full w-full object-cover transition-transform duration-300 ${
+                    avatarConfig.flipHorizontal ? '-scale-x-100' : ''
+                  }`}
+                />
+              ) : (
+                <div className="relative z-[1] flex h-full w-full items-end justify-center pt-4">
+                  <AnimeHeroSprite
+                    avatarConfig={avatarConfig}
+                    godModeAura={avatarConfig.expression === 'god-mode'}
+                    className="h-[92%] w-[92%] drop-shadow-[0_10px_20px_rgba(0,0,0,0.45)] transition-transform duration-200"
+                  />
+                </div>
+              )}
+
+              {aiPortraitUrl && (
+                <div className="absolute right-2.5 top-2.5 z-10 flex items-center gap-1 rounded-md border border-white/15 bg-black/75 p-0.5 backdrop-blur-xs">
+                  <button
+                    type="button"
+                    aria-pressed={previewLayer === 'sprite'}
+                    onClick={() => setPreviewLayer('sprite')}
+                    className={`rounded px-2 py-0.5 text-[10px] font-semibold ${
+                      previewLayer === 'sprite' ? 'bg-[#f59e0b] text-[#0c0d10]' : 'text-[#cbd5e1]'
+                    }`}
+                  >
+                    2D Sprite
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={previewLayer === 'ai'}
+                    onClick={() => setPreviewLayer('ai')}
+                    className={`rounded px-2 py-0.5 text-[10px] font-semibold ${
+                      previewLayer === 'ai' ? 'bg-[#f59e0b] text-[#0c0d10]' : 'text-[#cbd5e1]'
+                    }`}
+                  >
+                    AI Portrait
+                  </button>
+                </div>
+              )}
 
               {generating && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#0c0d10]/85 px-6 text-center backdrop-blur-xs">
+                <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-[#0c0d10]/85 px-6 text-center backdrop-blur-xs">
                   <Loader2 className="h-8 w-8 animate-spin text-[#f59e0b]" />
                   <p className="text-sm font-medium text-[#f1f3f5]">
                     {queueStatus.message || `Illustrating ${activeExpression.shortLabel} anime portrait...`}
@@ -323,7 +402,7 @@ export function TabCharacterMaker({
               )}
 
               {savedToast && (
-                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-md border border-[#f59e0b]/40 bg-[#0c0d10]/90 px-3 py-1.5 text-xs font-medium text-[#fcd34d]">
+                <div className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 rounded-md border border-[#f59e0b]/40 bg-[#0c0d10]/90 px-3 py-1.5 text-xs font-medium text-[#fcd34d]">
                   {savedToast}
                 </div>
               )}
@@ -342,7 +421,11 @@ export function TabCharacterMaker({
                   <button
                     key={mode.id}
                     type="button"
-                    onClick={() => updateAvatar({ backgroundMode: mode.id })}
+                    aria-pressed={avatarConfig.backgroundMode === mode.id}
+                    onClick={() => {
+                      setPreviewLayer('sprite');
+                      updateAvatar({ backgroundMode: mode.id });
+                    }}
                     className={`rounded-md px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
                       avatarConfig.backgroundMode === mode.id
                         ? mode.id === 'chroma'
@@ -358,6 +441,7 @@ export function TabCharacterMaker({
 
               <button
                 type="button"
+                aria-pressed={avatarConfig.flipHorizontal}
                 onClick={() => updateAvatar({ flipHorizontal: !avatarConfig.flipHorizontal })}
                 className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
                   avatarConfig.flipHorizontal
@@ -382,8 +466,10 @@ export function TabCharacterMaker({
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  onReferenceChange(previewUrl);
+                onClick={async () => {
+                  const captured = await captureSpritePng(avatarConfig.backgroundMode);
+                  if (!captured) return;
+                  onReferenceChange(captured);
                   showNotice('Locked current anime portrait as reference');
                 }}
                 className="rounded-md border border-[#2c313d] bg-[#1b1f27] px-2.5 py-1.5 text-[11px] font-medium text-[#d4dae4] whitespace-nowrap transition-colors hover:border-[#f59e0b]/60"
@@ -471,6 +557,7 @@ export function TabCharacterMaker({
                   <button
                     key={expr.id}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => updateAvatar({ expression: expr.id as ExpressionId })}
                     className={`rounded-lg border px-3 py-2.5 text-left text-xs font-medium transition-colors ${
                       active
@@ -647,20 +734,25 @@ export function TabCharacterMaker({
                 <div key={row.label} className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs text-[#b0b7c4]">{row.label}</span>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {row.swatches.map((s) => (
-                      <button
-                        key={s.hex}
-                        type="button"
-                        title={s.label}
-                        onClick={() => row.onPick(s.hex)}
-                        className={`h-6 w-6 rounded-md border transition-transform hover:scale-110 ${
-                          row.value.toLowerCase() === s.hex.toLowerCase()
-                            ? 'border-white ring-2 ring-[#f59e0b]'
-                            : 'border-[#333947]'
-                        }`}
-                        style={{ backgroundColor: s.hex }}
-                      />
-                    ))}
+                    {row.swatches.map((s) => {
+                      const active = row.value.toLowerCase() === s.hex.toLowerCase();
+                      return (
+                        <button
+                          key={s.hex}
+                          type="button"
+                          aria-label={`${row.label}: ${s.label}`}
+                          aria-pressed={active}
+                          title={s.label}
+                          onClick={() => row.onPick(s.hex)}
+                          className={`h-6 w-6 rounded-md border transition-transform hover:scale-110 ${
+                            active
+                              ? 'border-white ring-2 ring-[#f59e0b]'
+                              : 'border-[#333947]'
+                          }`}
+                          style={{ backgroundColor: s.hex }}
+                        />
+                      );
+                    })}
                   </div>
                 </div>
               ))}

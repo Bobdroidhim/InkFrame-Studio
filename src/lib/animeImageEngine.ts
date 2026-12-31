@@ -1,10 +1,30 @@
 import { AssetResolutionTier, AvatarConfig, ExpressionId, SceneMoodId } from '../types/studio';
 
+export const CLEAN_2D_STYLE_LABEL = 'Clean 2D Ink Cutout';
+
+export const CLEAN_2D_CHAR_WRAPPER =
+  'flat 2D cartoon illustration, thick uniform dark ink outlines, solid flat cel colors, minimal 1-step shadow, expressive simple eyes, clean readable silhouette, centered upper-body character sprite, solid flat chroma background #00FF00 for clean cutout, consistent outfit across poses';
+
+export const CLEAN_2D_BG_WRAPPER =
+  'flat 2D animated series background art, clean simple architecture, soft muted flat color palette, subtle atmospheric depth, thick-to-thin clean lineart, no text, no signs, no characters, uncluttered space for foreground hero';
+
+export const CLEAN_2D_NEGATIVE_PROMPT =
+  '3D render, photorealistic, glossy skin, plastic texture, neon glow, lens flare, heavy fog, muddy gradients, messy double lines, garbled text, watermark, signature, extra fingers, distorted face, overly detailed background';
+
 /**
- * Locked Dark Anime / Webtoon style suffix injected into every scene & character prompt.
+ * Locked Clean 2D Ink Cutout suffix injected into generated scenes & portraits.
  */
 export const ANIME_STYLE_SUFFIX =
-  ', 2D dark anime webtoon illustration, crisp ink lineart, dramatic rim lighting, expressive anime eyes, moody shadows, detailed background, manhwa key visual, masterpiece, no 3D render, no watermark';
+  ', flat 2D cartoon illustration, thick uniform dark ink outlines, solid flat cel colors, minimal 1-step shadow, expressive simple eyes, clean readable silhouette';
+
+const SKIN_COLOR_NAMES: Record<string, string> = {
+  '#f7dfd0': 'fair porcelain skin',
+  '#f2cbb0': 'warm fair skin',
+  '#e0ad86': 'warm honey skin',
+  '#c78c62': 'golden tan skin',
+  '#96613e': 'warm brown skin',
+  '#633d28': 'deep rich brown skin',
+};
 
 const HAIR_COLOR_NAMES: Record<string, string> = {
   '#1f2430': 'ink-black',
@@ -79,6 +99,7 @@ function colorName(hex: string, map: Record<string, string>, fallback: string): 
  * so the protagonist stays visually consistent across the entire anime story.
  */
 export function buildCharacterAnchor(cfg: AvatarConfig, name?: string): string {
+  const skinDesc = colorName(cfg.skinColor, SKIN_COLOR_NAMES, 'warm fair skin');
   const hairCol = colorName(cfg.hairColor, HAIR_COLOR_NAMES, 'silver-white');
   const hairDesc = HAIR_STYLE_DESC[cfg.hairStyle] ?? 'messy layered hair';
   const eyeCol = colorName(cfg.eyeColor, EYE_COLOR_NAMES, 'golden-amber');
@@ -87,8 +108,16 @@ export function buildCharacterAnchor(cfg: AvatarConfig, name?: string): string {
   const accentCol = colorName(cfg.accessoryColor || cfg.outfitAccent, ACCENT_COLOR_NAMES, 'crimson');
   const accDesc = ACCESSORY_DESC[cfg.accessory]?.(accentCol) ?? '';
 
-  const who = name?.trim() ? `young protagonist ${name.trim()}` : 'young anime protagonist';
-  return [who, `with ${hairCol} ${hairDesc}`, `${eyeCol} eyes`, `${outfitCol} ${outfitDesc}`, accDesc]
+  const who = name?.trim() ? `young 2D animated protagonist ${name.trim()}` : 'young 2D animated protagonist';
+  return [
+    who,
+    skinDesc,
+    `${hairCol} ${hairDesc}`,
+    `${eyeCol} eyes`,
+    `${outfitCol} ${outfitDesc} with ${accentCol} trim`,
+    accDesc,
+    'consistent color palette and outfit',
+  ]
     .filter(Boolean)
     .join(', ');
 }
@@ -100,6 +129,7 @@ const EXPRESSION_CUES: Record<ExpressionId, string> = {
   angry: 'fierce furrowed brows, clenched jaw, intense glare, ominous dark shadow across forehead',
   sad: 'downcast haunted eyes, melancholic quiet sorrow, moody rainlight on face',
   pointing: 'confident smug smirk, arm raised pointing forward decisively',
+  laughing: 'joyful laughing expression, bright squinted eyes, wide cheerful open smile',
   'god-mode':
     'overwhelming power awakening, blinding glowing golden eyes, crackling golden lightning aura enveloping body, wind blowing hair upward, godlike presence',
 };
@@ -126,13 +156,13 @@ const BG_PROMPT_DESC: Record<string, string> = {
 };
 
 const MOOD_LIGHTING: Record<SceneMoodId, string> = {
-  neutral: 'cinematic twilight atmosphere',
-  calm: 'soft moody golden dusk lighting',
-  dramatic: 'high-contrast chiaroscuro dramatic shadows and bright rim light',
-  rain: 'heavy angled pouring rain, wet glossy reflections, cool blue-slate atmosphere',
-  storm: 'violent lightning storm, stark white-blue flashes, whipping rain and wind',
-  embers: 'floating glowing orange embers and smoke, intense fiery backlight',
-  power: 'explosive golden-amber aura energy sparks, blazing backlight, lens flare',
+  neutral: 'clean flat dusk atmosphere',
+  calm: 'soft muted golden dusk cel tones',
+  dramatic: 'crisp 1-step graphic shadows and clean flat cel contrast',
+  rain: 'clean angled 2D rain streaks, cool muted blue-slate cel palette',
+  storm: 'stark lightning bolt silhouette, cool charcoal cloud layers',
+  embers: 'simple graphic orange embers, warm flat twilight palette',
+  power: 'crisp golden vector aura sparks, bold graphic contrast, clean energy arcs',
 };
 
 export function buildAnimeScenePrompt(params: {
@@ -150,9 +180,9 @@ export function buildAnimeScenePrompt(params: {
   const moodCue = mood ? MOOD_LIGHTING[mood] : MOOD_LIGHTING.dramatic;
   const sceneAction = visualPrompt?.trim()
     ? visualPrompt.trim()
-    : `${exprCue}, cinematic medium shot set in ${bgCue}`;
+    : `${exprCue}, medium shot set in ${bgCue}`;
 
-  return `${characterAnchor}, ${sceneAction}, ${exprCue}, ${bgCue}, ${moodCue}${ANIME_STYLE_SUFFIX}`;
+  return `${CLEAN_2D_CHAR_WRAPPER}, ${characterAnchor}, ${sceneAction}, ${exprCue}, ${bgCue}, ${moodCue}`;
 }
 
 export function buildAnimeCharacterPortraitPrompt(params: {
@@ -164,12 +194,10 @@ export function buildAnimeCharacterPortraitPrompt(params: {
   const exprCue = EXPRESSION_CUES[params.expression] ?? EXPRESSION_CUES.neutral;
   const pose = params.customPose?.trim() ? `, ${params.customPose.trim()}` : '';
   const bg =
-    params.backgroundMode === 'chroma'
-      ? ', isolated on solid flat pure chroma green background #00FF00'
-      : params.backgroundMode === 'dark-sky'
-      ? ', against moody dark indigo night sky with glowing embers'
-      : ', dramatic dark webtoon bust portrait background';
-  return `${params.characterAnchor}, waist-up close anime character portrait, ${exprCue}${pose}${bg}${ANIME_STYLE_SUFFIX}`;
+    params.backgroundMode === 'dark-sky'
+      ? ', simple flat dark navy night sky background #101526 with crisp distant stars'
+      : ', solid flat chroma background #00FF00 for clean cutout, zero ground shadows';
+  return `${CLEAN_2D_CHAR_WRAPPER}, ${params.characterAnchor}, ${exprCue}${pose}${bg}`;
 }
 
 /**
@@ -192,14 +220,15 @@ export function computeStorySeed(input: string): number {
 export function buildPollinationsUrl(
   fullPrompt: string,
   seed: number,
-  options: { width?: number; height?: number; model?: 'flux' | 'turbo' } = {}
+  options: { width?: number; height?: number; model?: 'flux' | 'turbo'; negativePrompt?: string } = {}
 ): string {
   const width = options.width ?? 1280;
   const height = options.height ?? 720;
   const model = options.model ?? 'flux';
+  const negative = options.negativePrompt ?? CLEAN_2D_NEGATIVE_PROMPT;
   return `https://image.pollinations.ai/prompt/${encodeURIComponent(
     fullPrompt
-  )}?width=${width}&height=${height}&nologo=true&enhance=true&seed=${seed}&model=${model}`;
+  )}?width=${width}&height=${height}&nologo=true&enhance=false&seed=${seed}&model=${model}&negative=${encodeURIComponent(negative)}`;
 }
 
 /**
@@ -467,6 +496,39 @@ async function fetchPollinationsFrameOnce(
 }
 
 /**
+ * Free-tier image resolver: resolves clean 2D ink anime illustration via Pollinations.ai 46s safe queue
+ * and fallback starter art so the canvas stays clean and watermark-free.
+ */
+export async function resolveFreeImageWithFallback(
+  fullPrompt: string,
+  seed: number,
+  fallbackUrl: string,
+  options: {
+    width?: number;
+    height?: number;
+    model?: 'flux' | 'turbo';
+    negativePrompt?: string;
+    allowSolidBg?: boolean;
+    skipCooldownWait?: boolean;
+    signal?: AbortSignal;
+    onQueueStatus?: (status: PollinationsQueueStatus) => void;
+  } = {}
+): Promise<{
+  url: string;
+  img: HTMLImageElement | null;
+  isFallback: boolean;
+  rateLimited: boolean;
+  provider: 'pollinations' | 'fallback';
+  notice?: string;
+}> {
+  const poll = await resolvePreloadedAnimeImage(fullPrompt, seed, fallbackUrl, options);
+  return {
+    ...poll,
+    provider: poll.isFallback ? 'fallback' : 'pollinations',
+  };
+}
+
+/**
  * Loads a Pollinations.ai anime illustration strictly through the 46-second queue
  * cooldown & rate-limit banner detector so canvases never display Pollinations
  * warning graphics. Automatically retries once after cooldown if rate-limited.
@@ -479,6 +541,7 @@ export async function resolvePreloadedAnimeImage(
     width?: number;
     height?: number;
     model?: 'flux' | 'turbo';
+    negativePrompt?: string;
     allowSolidBg?: boolean;
     skipCooldownWait?: boolean;
     signal?: AbortSignal;
@@ -529,7 +592,12 @@ export async function resolvePreloadedAnimeImage(
     emitQueueStatus(activeStatus);
     options.onQueueStatus?.(activeStatus);
 
-    const fluxUrl = buildPollinationsUrl(fullPrompt, seed, { width, height, model });
+    const fluxUrl = buildPollinationsUrl(fullPrompt, seed, {
+      width,
+      height,
+      model,
+      negativePrompt: options.negativePrompt,
+    });
     let attempt = await fetchPollinationsFrameOnce(fluxUrl, width, height, allowSolidBg, options.signal);
 
     if (attempt.rateLimited) {
@@ -540,7 +608,12 @@ export async function resolvePreloadedAnimeImage(
         options.onQueueStatus,
         options.signal
       );
-      const retryUrl = buildPollinationsUrl(fullPrompt, seed + 1, { width, height, model: 'turbo' });
+      const retryUrl = buildPollinationsUrl(fullPrompt, seed + 1, {
+        width,
+        height,
+        model: 'turbo',
+        negativePrompt: options.negativePrompt,
+      });
       attempt = await fetchPollinationsFrameOnce(retryUrl, width, height, allowSolidBg, options.signal);
     } else if (!attempt.ok) {
       // Wait cooldown before turbo retry so we don't trigger a 429 burst
@@ -551,7 +624,12 @@ export async function resolvePreloadedAnimeImage(
         options.onQueueStatus,
         options.signal
       );
-      const turboUrl = buildPollinationsUrl(fullPrompt, seed, { width, height, model: 'turbo' });
+      const turboUrl = buildPollinationsUrl(fullPrompt, seed, {
+        width,
+        height,
+        model: 'turbo',
+        negativePrompt: options.negativePrompt,
+      });
       attempt = await fetchPollinationsFrameOnce(turboUrl, width, height, allowSolidBg, options.signal);
     }
 

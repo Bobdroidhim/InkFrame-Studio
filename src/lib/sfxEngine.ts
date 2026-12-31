@@ -124,6 +124,32 @@ export function triggerTensionRiser(
   }
 }
 
+export function triggerSparkChime(
+  audioCtx: BaseAudioContext,
+  destination: AudioNode,
+  whenSec: number,
+  volume = 0.25
+): void {
+  if (volume <= 0.001) return;
+  try {
+    [880, 1318.5].forEach((freq, idx) => {
+      const osc = audioCtx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, whenSec + idx * 0.045);
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(0.0001, whenSec + idx * 0.045);
+      gain.gain.linearRampToValueAtTime(0.14 * volume, whenSec + idx * 0.045 + 0.018);
+      gain.gain.exponentialRampToValueAtTime(0.0001, whenSec + idx * 0.045 + 0.42);
+      osc.connect(gain);
+      gain.connect(destination);
+      osc.start(whenSec + idx * 0.045);
+      osc.stop(whenSec + idx * 0.045 + 0.46);
+    });
+  } catch {
+    // Ignore audio scheduling errors safely
+  }
+}
+
 const PROGRESSIONS: Record<MusicTrackMoodId, number[][]> = {
   'dark-piano': [
     [146.83, 174.61, 220.0, 293.66], // Dm
@@ -374,15 +400,21 @@ export function scheduleSfxForTimeline(
   let cursor = 0;
   scenes.forEach((scene, idx) => {
     const startAt = now + cursor;
-    if (idx > 0) {
-      const isWhip = scene.transitionType === 'panel-wipe' || scene.transitionType === 'zoom-through';
-      triggerWhoosh(audioCtx, master, startAt, isWhip ? 0.85 : 0.72, isWhip);
-    }
-    if (isDramaticScene(scene)) {
-      if (idx > 0 && cursor > 1.2) {
-        triggerTensionRiser(audioCtx, master, startAt, 1.25, 0.58);
+    const cue = scene.sfxCue;
+    if (cue !== 'none') {
+      if (idx > 0 || cue === 'whoosh') {
+        const isWhip = scene.transitionType === 'panel-wipe' || scene.transitionType === 'zoom-through';
+        triggerWhoosh(audioCtx, master, startAt, isWhip ? 0.85 : 0.72, isWhip);
       }
-      triggerBassBoom(audioCtx, master, startAt + 0.02, 0.88);
+      if (cue === 'boom' || isDramaticScene(scene)) {
+        if (idx > 0 && cursor > 1.2) {
+          triggerTensionRiser(audioCtx, master, startAt, 1.25, 0.58);
+        }
+        triggerBassBoom(audioCtx, master, startAt + 0.02, 0.88);
+      }
+      if (cue === 'spark') {
+        triggerSparkChime(audioCtx, master, startAt + 0.03, 0.7);
+      }
     }
     cursor += Math.max(1, scene.durationSec);
   });
@@ -516,12 +548,18 @@ export class LiveSfxController {
   public playCutCues(scene: TimelineScene): void {
     if (!this.ctx || !this.masterGain || this.volume <= 0.005) return;
     const now = this.ctx.currentTime;
-    const isWhip = scene.transitionType === 'panel-wipe' || scene.transitionType === 'zoom-through';
-    triggerWhoosh(this.ctx, this.masterGain, now, isWhip ? 0.85 : 0.7, isWhip);
-    if (isDramaticScene(scene)) {
-      triggerBassBoom(this.ctx, this.masterGain, now + 0.015, 0.88);
+    const cue = scene.sfxCue;
+    if (cue !== 'none') {
+      const isWhip = scene.transitionType === 'panel-wipe' || scene.transitionType === 'zoom-through';
+      triggerWhoosh(this.ctx, this.masterGain, now, isWhip ? 0.85 : 0.7, isWhip);
+      if (cue === 'boom' || isDramaticScene(scene)) {
+        triggerBassBoom(this.ctx, this.masterGain, now + 0.015, 0.88);
+      }
+      if (cue === 'spark') {
+        triggerSparkChime(this.ctx, this.masterGain, now + 0.02, 0.72);
+      }
     }
-    this.setMood(scene.mood ?? 'dramatic');
+    this.setMood(scene.sfxCue === 'rain' ? 'rain' : scene.mood ?? 'dramatic');
   }
 
   public stop(): void {

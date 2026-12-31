@@ -26,6 +26,7 @@ import {
   renderYouTubeThumbnailDataUrl,
 } from '../lib/thumbnailGenerator';
 import { formatDurationLabel } from '../lib/constants';
+import { useModalAccessibility } from '../hooks/useModalAccessibility';
 
 interface ExportVideoModalProps {
   isOpen: boolean;
@@ -78,6 +79,8 @@ export function ExportVideoModal({
   const [hasVoice, setHasVoice] = useState(false);
   const [zipping, setZipping] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  useModalAccessibility(isOpen, () => !rendering && onClose(), modalRef, rendering);
 
   const uploadKit = useMemo(() => buildYouTubeUploadKit(project), [project]);
 
@@ -241,7 +244,12 @@ export function ExportVideoModal({
       onClick={() => !rendering && onClose()}
     >
       <div
-        className="studio-modal-enter flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[#2a2f3c] bg-[#111318] shadow-2xl"
+        ref={modalRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="export-modal-title"
+        tabIndex={-1}
+        className="studio-modal-enter flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[#2a2f3c] bg-[#111318] shadow-2xl focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -249,7 +257,7 @@ export function ExportVideoModal({
           <div className="flex items-center gap-2.5">
             <Film className="h-5 w-5 text-[#f59e0b]" />
             <div>
-              <h2 className="font-display text-base font-bold text-[#f1f3f5]">
+              <h2 id="export-modal-title" className="font-display text-base font-bold text-[#f1f3f5]">
                 Export Video (60fps Studio Render)
               </h2>
               <p className="text-xs text-[#8d95a6] tabular-nums">
@@ -269,9 +277,11 @@ export function ExportVideoModal({
         </div>
 
         {/* Tab Switcher */}
-        <div className="flex gap-1 border-b border-[#222630] bg-[#0e1015] px-6 py-2">
+        <div role="tablist" aria-label="Export mode" className="flex gap-1 border-b border-[#222630] bg-[#0e1015] px-6 py-2">
           <button
             type="button"
+            role="tab"
+            aria-selected={modalTab === 'video'}
             onClick={() => setModalTab('video')}
             className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
               modalTab === 'video'
@@ -284,6 +294,8 @@ export function ExportVideoModal({
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={modalTab === 'youtube'}
             onClick={() => setModalTab('youtube')}
             className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
               modalTab === 'youtube'
@@ -424,6 +436,7 @@ export function ExportVideoModal({
                   <button
                     key={preset.id}
                     type="button"
+                    aria-pressed={active}
                     disabled={rendering}
                     onClick={() => setResolutionPreset(preset.id)}
                     className={`studio-btn rounded-lg border px-3 py-2 text-left ${

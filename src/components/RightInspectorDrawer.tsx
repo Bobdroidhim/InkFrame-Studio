@@ -1,11 +1,15 @@
-import { useMemo, useState } from 'react';
+import { DragEvent, useMemo, useRef, useState } from 'react';
 import {
   Download,
+  Film,
   FlipHorizontal2,
+  ImagePlus,
   Loader2,
   RefreshCw,
   SlidersHorizontal,
   Trash2,
+  Upload,
+  UserPlus,
   Video,
   X,
 } from 'lucide-react';
@@ -25,6 +29,9 @@ import {
   TimelineScene,
   VideoProvider,
 } from '../types/studio';
+import { StudioImage } from './StudioImage';
+import { ACCEPTED_MEDIA_ACCEPT, importLocalMediaFile } from '../lib/mediaImport';
+import { ToastVariant } from './ToastHost';
 
 interface RightInspectorDrawerProps {
   activeScene: TimelineScene | null;
@@ -39,9 +46,16 @@ interface RightInspectorDrawerProps {
   onAnimateSceneClip?: (sceneId: string) => void;
   videoErrorMsg?: string | null;
   onApplyAsset: (asset: StudioAsset) => void;
+  onSaveAsset?: (asset: StudioAsset) => void;
+  onReplaceSceneMedia?: (
+    sceneId: string,
+    target: 'background' | 'sprite',
+    asset: StudioAsset
+  ) => void;
   onDownloadAsset: (asset: StudioAsset) => void;
   onDeleteAsset: (id: string) => void;
   onCloseMobile?: () => void;
+  onToast?: (message: string, variant?: ToastVariant) => void;
 }
 
 export function RightInspectorDrawer({
@@ -57,12 +71,96 @@ export function RightInspectorDrawer({
   onAnimateSceneClip,
   videoErrorMsg = null,
   onApplyAsset,
+  onSaveAsset,
+  onReplaceSceneMedia,
   onDownloadAsset,
   onDeleteAsset,
   onCloseMobile,
+  onToast,
 }: RightInspectorDrawerProps) {
   const [tab, setTab] = useState<'properties' | 'assets'>('properties');
   const [assetFilter, setAssetFilter] = useState<'all' | 'sprite' | 'background'>('all');
+  const [dragActive, setDragActive] = useState(false);
+  const [importingMedia, setImportingMedia] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+  const assetImportInputRef = useRef<HTMLInputElement | null>(null);
+  const replaceBgInputRef = useRef<HTMLInputElement | null>(null);
+  const replaceSpriteInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleUploadFiles = async (
+    files: FileList | null,
+    target: 'library' | 'background' | 'sprite'
+  ) => {
+    const file = files?.[0];
+    if (!file) return;
+    setImportingMedia(true);
+    setImportError(null);
+    const res = await importLocalMediaFile(file);
+    setImportingMedia(false);
+    if (!res.ok) {
+      setImportError(res.error);
+      onToast?.(res.error, 'error');
+      return;
+    }
+
+    const assetType: 'sprite' | 'background' =
+      target === 'sprite' ? 'sprite' : 'background';
+    const posterUrl = res.thumbnailUrl;
+    const videoUrl = res.mediaKind === 'video' ? res.url : undefined;
+
+    const newAsset: StudioAsset = {
+      id: `${assetType}-upload-${Date.now()}`,
+      type: assetType,
+      name: res.cleanName,
+      url: posterUrl,
+      videoUrl,
+      mediaKind: res.mediaKind,
+      source: 'upload',
+      resolution: '1080p',
+      createdAt: Date.now(),
+    };
+
+    if (target === 'library') {
+      onSaveAsset?.(newAsset);
+      onToast?.(
+        res.mediaKind === 'video'
+          ? `Imported video "${res.cleanName}" to Assets`
+          : `Imported image "${res.cleanName}" to Assets`,
+        'success'
+      );
+    } else if (activeScene) {
+      if (onReplaceSceneMedia) {
+        onReplaceSceneMedia(activeScene.id, target, newAsset);
+      } else {
+        onSaveAsset?.(newAsset);
+        if (target === 'background') {
+          onUpdateScene(activeScene.id, {
+            backgroundUrl: posterUrl,
+            videoUrl,
+          });
+        } else {
+          onUpdateScene(activeScene.id, {
+            spriteUrl: posterUrl,
+            spriteOpenUrl: posterUrl,
+          });
+        }
+      }
+      onToast?.(
+        `Replaced Scene ${String(activeScene.chapterNumber).padStart(2, '0')} ${
+          target === 'background' ? 'background' : 'sprite'
+        }`,
+        'success'
+      );
+    }
+  };
+
+  const handleAssetDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setDragActive(false);
+    if (e.dataTransfer.files?.length) {
+      void handleUploadFiles(e.dataTransfer.files, 'library');
+    }
+  };
 
   const filteredAssets = useMemo(() => {
     if (assetFilter === 'all') return assets;
@@ -73,9 +171,11 @@ export function RightInspectorDrawer({
     <aside className="flex h-full w-full flex-col border-l border-[#222630] bg-[#101217]">
       {/* Segmented Top Switch */}
       <div className="flex items-center justify-between gap-2 border-b border-[#222630] px-3.5 py-2.5">
-        <div className="flex flex-1 items-center gap-1 rounded-lg bg-[#0b0d11] p-1">
+        <div role="tablist" aria-label="Inspector panel" className="flex flex-1 items-center gap-1 rounded-lg bg-[#0b0d11] p-1">
           <button
             type="button"
+            role="tab"
+            aria-selected={tab === 'properties'}
             onClick={() => setTab('properties')}
             className={`flex-1 rounded-md py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
               tab === 'properties'
@@ -87,6 +187,8 @@ export function RightInspectorDrawer({
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={tab === 'assets'}
             onClick={() => setTab('assets')}
             className={`flex-1 rounded-md py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
               tab === 'assets'
@@ -170,6 +272,7 @@ export function RightInspectorDrawer({
                       <button
                         key={expr.id}
                         type="button"
+                        aria-pressed={active}
                         onClick={() => onSwapExpression(activeScene.id, expr.id)}
                         className={`rounded-md border px-2 py-1.5 text-left text-[11px] font-medium transition-colors ${
                           active
@@ -194,6 +297,7 @@ export function RightInspectorDrawer({
                       <button
                         key={cam.id}
                         type="button"
+                        aria-pressed={active}
                         onClick={() =>
                           onUpdateScene(activeScene.id, {
                             cameraMotion: cam.id as CameraMotionId,
@@ -232,6 +336,7 @@ export function RightInspectorDrawer({
                         <button
                           key={tr.id}
                           type="button"
+                          aria-pressed={active}
                           onClick={() =>
                             onUpdateScene(activeScene.id, { transitionType: tr.id })
                           }
@@ -266,6 +371,7 @@ export function RightInspectorDrawer({
                         <button
                           key={m.id}
                           type="button"
+                          aria-pressed={active}
                           onClick={() => onUpdateScene(activeScene.id, { mood: m.id })}
                           className={`rounded-md border px-2 py-1 text-center text-[11px] font-medium transition-colors ${
                             active
@@ -361,6 +467,55 @@ export function RightInspectorDrawer({
                     </option>
                   ))}
                 </select>
+
+                {/* Per-Scene Direct Photo/Video & Sprite Replacement */}
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    disabled={importingMedia}
+                    onClick={() => replaceBgInputRef.current?.click()}
+                    className="flex items-center justify-center gap-1 rounded-md border border-[#2c313d] bg-[#161922] px-2 py-1.5 text-[11px] font-medium text-[#e2e6ed] hover:border-[#f59e0b] disabled:opacity-50"
+                  >
+                    <ImagePlus className="h-3 w-3 text-[#f59e0b]" />
+                    <span className="truncate">Replace Background</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={importingMedia}
+                    onClick={() => replaceSpriteInputRef.current?.click()}
+                    className="flex items-center justify-center gap-1 rounded-md border border-[#2c313d] bg-[#161922] px-2 py-1.5 text-[11px] font-medium text-[#e2e6ed] hover:border-[#f59e0b] disabled:opacity-50"
+                  >
+                    <UserPlus className="h-3 w-3 text-[#f59e0b]" />
+                    <span className="truncate">Replace Sprite</span>
+                  </button>
+                  <input
+                    ref={replaceBgInputRef}
+                    type="file"
+                    accept={ACCEPTED_MEDIA_ACCEPT}
+                    onChange={(e) => {
+                      void handleUploadFiles(e.target.files, 'background');
+                      e.target.value = '';
+                    }}
+                    className="hidden"
+                  />
+                  <input
+                    ref={replaceSpriteInputRef}
+                    type="file"
+                    accept={ACCEPTED_MEDIA_ACCEPT}
+                    onChange={(e) => {
+                      void handleUploadFiles(e.target.files, 'sprite');
+                      e.target.value = '';
+                    }}
+                    className="hidden"
+                  />
+                </div>
+
+                {importError && (
+                  <p role="alert" className="rounded-md border border-red-500/40 bg-red-950/35 px-2.5 py-1.5 text-[11px] text-red-200">
+                    {importError}
+                  </p>
+                )}
+
                 <input
                   type="text"
                   value={activeScene.visualPrompt || ''}
@@ -416,9 +571,52 @@ export function RightInspectorDrawer({
                   />
                 </label>
 
+                <div className="flex items-center gap-1.5">
+                  {(
+                    [
+                      { id: 'wide', label: 'Wide' },
+                      { id: 'medium', label: 'Medium' },
+                      { id: 'close-up', label: 'Close-Up' },
+                    ] as const
+                  ).map((fr) => {
+                    const active = (activeScene.cameraFraming ?? 'medium') === fr.id;
+                    return (
+                      <button
+                        key={fr.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() =>
+                          onUpdateScene(activeScene.id, { cameraFraming: fr.id })
+                        }
+                        className={`flex-1 rounded-md border py-1 text-[11px] font-medium ${
+                          active
+                            ? 'border-[#f59e0b] bg-[#f59e0b]/15 text-[#fcd34d]'
+                            : 'border-[#252a36] bg-[#0d0f14] text-[#b0b7c4]'
+                        }`}
+                      >
+                        {fr.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <label className="flex flex-col gap-1">
+                  <span className="text-[11px] text-[#9098a9]">Callout Stamp (Optional)</span>
+                  <input
+                    type="text"
+                    value={activeScene.propOrCallout || ''}
+                    placeholder="e.g. WAIT WHAT?!"
+                    onChange={(e) =>
+                      onUpdateScene(activeScene.id, { propOrCallout: e.target.value })
+                    }
+                    className="h-8 w-full rounded-lg border border-[#262b36] bg-[#0b0d11] px-2.5 text-[11px] text-[#f1f3f5] placeholder-[#555d6e]"
+                  />
+                </label>
+
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
+                    aria-pressed={activeScene.flipHorizontal}
                     onClick={() =>
                       onUpdateScene(activeScene.id, {
                         flipHorizontal: !activeScene.flipHorizontal,
@@ -435,6 +633,7 @@ export function RightInspectorDrawer({
                   </button>
                   <button
                     type="button"
+                    aria-pressed={activeScene.lipSync}
                     onClick={() =>
                       onUpdateScene(activeScene.id, { lipSync: !activeScene.lipSync })
                     }
@@ -457,6 +656,7 @@ export function RightInspectorDrawer({
                     <button
                       key={st.id}
                       type="button"
+                      aria-pressed={subtitleStyle === st.id}
                       onClick={() => onSubtitleStyleChange(st.id)}
                       className={`rounded py-1 text-[10px] font-medium ${
                         subtitleStyle === st.id
@@ -484,12 +684,13 @@ export function RightInspectorDrawer({
       ) : (
         /* Saved Assets Panel */
         <div className="flex min-h-0 flex-1 flex-col">
-          <div className="border-b border-[#1d212a] px-4 py-2.5">
+          <div className="space-y-2 border-b border-[#1d212a] px-3.5 py-2.5">
             <div className="flex items-center gap-1 rounded-md bg-[#0b0d11] p-0.5">
               {(['all', 'sprite', 'background'] as const).map((f) => (
                 <button
                   key={f}
                   type="button"
+                  aria-pressed={assetFilter === f}
                   onClick={() => setAssetFilter(f)}
                   className={`flex-1 rounded py-1 text-[11px] font-medium ${
                     assetFilter === f ? 'bg-[#222734] text-[#fcd34d]' : 'text-[#8891a2]'
@@ -499,7 +700,60 @@ export function RightInspectorDrawer({
                 </button>
               ))}
             </div>
-            <p className="mt-1.5 text-[10px] text-[#737c8f]">
+
+            {/* + Import Media Drop Zone */}
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragActive(true);
+              }}
+              onDragLeave={() => setDragActive(false)}
+              onDrop={handleAssetDrop}
+              className={`rounded-lg border px-2.5 py-2 transition-colors ${
+                dragActive
+                  ? 'border-[#f59e0b] bg-[#f59e0b]/10'
+                  : 'border-dashed border-[#303645] bg-[#13161e]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold text-[#f1f3f5]">+ Import Media</p>
+                  <p className="text-[10px] text-[#8891a2]">
+                    PNG, JPG, WebP, MP4, WebM
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={importingMedia}
+                  onClick={() => assetImportInputRef.current?.click()}
+                  className="flex shrink-0 items-center gap-1 rounded border border-[#f59e0b]/50 bg-[#f59e0b]/15 px-2.5 py-1 text-[11px] font-semibold text-[#fcd34d] hover:bg-[#f59e0b]/25 disabled:opacity-60"
+                >
+                  {importingMedia ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <Upload className="h-3 w-3" />
+                  )}
+                  Browse
+                </button>
+                <input
+                  ref={assetImportInputRef}
+                  type="file"
+                  accept={ACCEPTED_MEDIA_ACCEPT}
+                  onChange={(e) => {
+                    void handleUploadFiles(e.target.files, 'library');
+                    e.target.value = '';
+                  }}
+                  className="hidden"
+                />
+              </div>
+              {importError && (
+                <p role="alert" className="mt-1.5 text-[10px] text-red-300">
+                  {importError}
+                </p>
+              )}
+            </div>
+
+            <p className="text-[10px] text-[#737c8f]">
               Click Apply or drag any asset straight onto the timeline.
             </p>
           </div>
@@ -512,7 +766,7 @@ export function RightInspectorDrawer({
                     ? 'No character sprites saved yet — generate or save one in Character Studio'
                     : assetFilter === 'background'
                     ? 'No 4K backgrounds saved yet — render or save one in 4K Library'
-                    : 'No saved assets yet — create characters or backgrounds to inspect them here.'}
+                    : 'No saved assets yet — create characters or import media to inspect them here.'}
                 </p>
               </div>
             ) : (
@@ -523,6 +777,7 @@ export function RightInspectorDrawer({
                     : asset.type === 'sprite'
                     ? 'checkerboard-bg-sm bg-zinc-900'
                     : 'bg-zinc-900';
+                const isVideo = asset.mediaKind === 'video' || Boolean(asset.videoUrl);
                 return (
                   <div
                     key={asset.id}
@@ -537,14 +792,18 @@ export function RightInspectorDrawer({
                         asset.type === 'background' ? 'aspect-video' : 'aspect-[4/3]'
                       } ${bgClass}`}
                     >
-                      <img
+                      <StudioImage
                         src={asset.url}
                         alt={asset.name}
-                        referrerPolicy="no-referrer"
-                        className={`h-full w-full ${
-                          asset.type === 'sprite' ? 'object-contain' : 'object-cover'
-                        }`}
+                        className="h-full w-full"
+                        imgClassName={asset.type === 'sprite' ? 'object-contain' : 'object-cover'}
                       />
+                      {isVideo && (
+                        <span className="absolute left-1.5 top-1.5 flex items-center gap-1 rounded bg-black/75 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-[#fcd34d]">
+                          <Film className="h-2.5 w-2.5" />
+                          CLIP
+                        </span>
+                      )}
                     </div>
                     <div className="space-y-2 p-2">
                       <p
@@ -567,7 +826,7 @@ export function RightInspectorDrawer({
                           className="flex flex-1 items-center justify-center gap-1 rounded bg-[#f59e0b] py-1 text-[10px] font-semibold text-[#0c0d10] hover:bg-[#fbbf24]"
                         >
                           <Download className="h-3 w-3" />
-                          PNG
+                          {isVideo ? 'Save' : 'PNG'}
                         </button>
                         <button
                           type="button"

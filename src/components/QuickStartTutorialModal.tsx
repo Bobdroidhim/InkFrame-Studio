@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -12,6 +12,7 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
+import { useModalAccessibility } from '../hooks/useModalAccessibility';
 
 interface QuickStartTutorialModalProps {
   isOpen: boolean;
@@ -108,25 +109,31 @@ function AnimatedStepPreview({
       <div className="flex w-full flex-col gap-3 overflow-hidden rounded-xl border border-[#282d3a] bg-[#0b0d12] p-4">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-medium text-[#9ea7b8]">Active Studio Mode:</span>
-          <div className="flex items-center gap-1 rounded-lg border border-[#262b38] bg-[#13161f] p-0.5">
+          <div
+            role="group"
+            aria-label="Walkthrough creator mode selector"
+            className="flex items-center gap-1 rounded-lg border border-[#262b38] bg-[#13161f] p-0.5"
+          >
             <button
               type="button"
+              aria-pressed={freeBrowserMode}
               onClick={() => onSwitchCreatorMode(true)}
               className={`rounded-md px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap transition-colors ${
                 freeBrowserMode
                   ? 'bg-[#f59e0b] text-[#0c0d10]'
-                  : 'text-[#b5bcc9] hover:text-white'
+                  : 'text-[#8d95a6] hover:text-white'
               }`}
             >
               Offline Mode
             </button>
             <button
               type="button"
+              aria-pressed={!freeBrowserMode}
               onClick={() => onSwitchCreatorMode(false)}
               className={`rounded-md px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap transition-colors ${
                 !freeBrowserMode
                   ? 'bg-emerald-500 text-[#052e16]'
-                  : 'text-[#b5bcc9] hover:text-white'
+                  : 'text-[#8d95a6] hover:text-white'
               }`}
             >
               API Key Mode
@@ -137,22 +144,28 @@ function AnimatedStepPreview({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <button
             type="button"
+            aria-pressed={freeBrowserMode}
             onClick={() => onSwitchCreatorMode(true)}
             className={`relative flex flex-col justify-between rounded-lg border p-3 text-left transition-colors ${
               freeBrowserMode
-                ? 'border-[#f59e0b]/75 bg-[#f59e0b]/10'
-                : 'border-[#2c313f] bg-[#13161f] hover:border-[#495166]'
+                ? 'border-emerald-400 bg-[#f59e0b]/10 shadow-[0_0_0_1px_rgba(52,211,153,0.35)]'
+                : 'border-[#252a36] bg-[#11141c] opacity-80 hover:border-[#3e4556] hover:opacity-100'
             }`}
           >
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <p className={`text-xs font-bold ${freeBrowserMode ? 'text-[#fcd34d]' : 'text-[#f1f3f5]'}`}>
+                <p className={`text-xs font-bold ${freeBrowserMode ? 'text-[#fcd34d]' : 'text-[#cbd5e1]'}`}>
                   Offline Mode
                 </p>
-                {freeBrowserMode && (
-                  <span className="flex h-4 w-4 items-center justify-center rounded bg-[#f59e0b] text-[#0c0d10]">
+                {freeBrowserMode ? (
+                  <span
+                    aria-label="Offline Mode selected"
+                    className="flex h-4 w-4 items-center justify-center rounded bg-emerald-500 text-[#052e16]"
+                  >
                     <Check className="h-3 w-3 stroke-[3]" />
                   </span>
+                ) : (
+                  <span className="text-[10px] font-medium text-[#7c8597]">Free</span>
                 )}
               </div>
               <p className="text-[11px] font-medium text-[#e6e9ef]">No keys · Start right away</p>
@@ -163,32 +176,36 @@ function AnimatedStepPreview({
                 <li>• Your device&apos;s built-in voice</li>
               </ul>
             </div>
-            <p className="mt-2 text-[10px] font-medium text-[#fcd34d]/90">Best for trying it fast &amp; free</p>
+            <p className={`mt-2 text-[10px] font-medium ${freeBrowserMode ? 'text-[#fcd34d]' : 'text-[#7c8597]'}`}>
+              Best for trying it fast &amp; free
+            </p>
           </button>
 
           <button
             type="button"
+            aria-pressed={!freeBrowserMode}
             onClick={() => onSwitchCreatorMode(false)}
             className={`relative flex flex-col justify-between rounded-lg border p-3 text-left transition-colors ${
               !freeBrowserMode
-                ? 'border-emerald-500/75 bg-emerald-500/10'
-                : 'border-[#2c313f] bg-[#13161f] hover:border-[#495166]'
+                ? 'border-emerald-400 bg-emerald-500/10 shadow-[0_0_0_1px_rgba(52,211,153,0.35)]'
+                : 'border-[#252a36] bg-[#11141c] opacity-80 hover:border-[#3e4556] hover:opacity-100'
             }`}
           >
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <p className={`flex items-center gap-1.5 text-xs font-bold ${!freeBrowserMode ? 'text-emerald-300' : 'text-[#f1f3f5]'}`}>
-                  <KeyRound className="h-3.5 w-3.5 text-[#f59e0b]" />
+                <p className={`flex items-center gap-1.5 text-xs font-bold ${!freeBrowserMode ? 'text-emerald-300' : 'text-[#cbd5e1]'}`}>
+                  <KeyRound className={`h-3.5 w-3.5 ${!freeBrowserMode ? 'text-emerald-400' : 'text-[#8d95a6]'}`} />
                   API Key Mode
                 </p>
                 {!freeBrowserMode ? (
-                  <span className="flex h-4 w-4 items-center justify-center rounded bg-emerald-500 text-[#052e16]">
+                  <span
+                    aria-label="API Key Mode selected"
+                    className="flex h-4 w-4 items-center justify-center rounded bg-emerald-500 text-[#052e16]"
+                  >
                     <Check className="h-3 w-3 stroke-[3]" />
                   </span>
                 ) : (
-                  <span className="rounded bg-[#222736] px-1.5 py-0.5 font-mono text-[9px] text-[#fcd34d]">
-                    :free
-                  </span>
+                  <span className="font-mono text-[10px] text-[#7c8597]">Free Tier / Paid</span>
                 )}
               </div>
               <p className="font-mono text-[10px] text-[#8d95a6]">
@@ -201,7 +218,9 @@ function AnimatedStepPreview({
                 <li>• Downloadable MP3 voiceover</li>
               </ul>
             </div>
-            <p className="mt-2 text-[10px] text-[#8d95a6]">Keys stay private in this browser</p>
+            <p className={`mt-2 text-[10px] ${!freeBrowserMode ? 'text-emerald-300' : 'text-[#7c8597]'}`}>
+              Keys stay private in this browser
+            </p>
           </button>
         </div>
       </div>
@@ -501,6 +520,9 @@ export function QuickStartTutorialModal({
 }: QuickStartTutorialModalProps) {
   const [stepIndex, setStepIndex] = useState(0);
   const [dontShowAgain, setDontShowAgain] = useState(false);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useModalAccessibility(isOpen, () => onClose(dontShowAgain), dialogRef);
 
   // Reset to step 1 only when transitioning from closed -> open
   useEffect(() => {
@@ -518,13 +540,24 @@ export function QuickStartTutorialModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-[#2d3342] bg-[#11131a] shadow-2xl">
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+      onClick={() => onClose(dontShowAgain)}
+    >
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="walkthrough-modal-title"
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-xl overflow-hidden rounded-2xl border border-[#2d3342] bg-[#11131a] shadow-2xl"
+      >
         {/* Top Bar */}
         <div className="flex items-center justify-between border-b border-[#222631] px-6 py-4">
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-[#f59e0b]" />
-            <span className="font-display text-sm font-bold text-[#f1f3f5]">
+            <span id="walkthrough-modal-title" className="font-display text-sm font-bold text-[#f1f3f5]">
               Quick-Start Studio Walkthrough
             </span>
           </div>

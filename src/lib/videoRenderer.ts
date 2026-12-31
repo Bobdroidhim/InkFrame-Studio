@@ -132,7 +132,14 @@ function getCameraTransform(
       break;
   }
 
-  return { scale, tx: tx * scaleFactor, ty: ty * scaleFactor };
+  const framingMult =
+    scene.cameraFraming === 'close-up'
+      ? 1.18
+      : scene.cameraFraming === 'wide'
+      ? 0.94
+      : 1.0;
+
+  return { scale: scale * framingMult, tx: tx * scaleFactor, ty: ty * scaleFactor };
 }
 
 function drawParallaxDepthMotes(
@@ -322,29 +329,32 @@ function drawVignetteAndGrain(
   ctx: CanvasRenderingContext2D,
   W: number,
   H: number,
-  timeSec: number
+  timeSec: number,
+  paperInkFinish = true
 ): void {
-  // Theatrical dark edge vignette
+  // Subtle dark edge vignette (kept cleaner on cel ink mode so flat colors pop)
   const vig = ctx.createRadialGradient(W * 0.5, H * 0.48, W * 0.24, W * 0.5, H * 0.5, W * 0.74);
   vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
-  vig.addColorStop(0.7, 'rgba(4, 6, 12, 0.28)');
-  vig.addColorStop(1, 'rgba(2, 3, 8, 0.72)');
+  vig.addColorStop(0.7, paperInkFinish ? 'rgba(4, 6, 12, 0.18)' : 'rgba(4, 6, 12, 0.28)');
+  vig.addColorStop(1, paperInkFinish ? 'rgba(2, 3, 8, 0.54)' : 'rgba(2, 3, 8, 0.72)');
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, W, H);
 
-  // Subtle animated micro film grain
-  ctx.save();
-  const grain = getGrainCanvas();
-  const gx = Math.floor((timeSec * 120) % 40) - 20;
-  const gy = Math.floor((timeSec * 97) % 40) - 20;
-  const pattern = ctx.createPattern(grain, 'repeat');
-  if (pattern) {
-    ctx.globalAlpha = 0.48;
-    ctx.translate(gx, gy);
-    ctx.fillStyle = pattern;
-    ctx.fillRect(-40, -40, W + 80, H + 80);
+  if (paperInkFinish) {
+    // Subtle paper grain texture uniting backgrounds, uploads & hero cutouts
+    ctx.save();
+    const grain = getGrainCanvas();
+    const gx = Math.floor((timeSec * 24) % 32) - 16;
+    const gy = Math.floor((timeSec * 19) % 32) - 16;
+    const pattern = ctx.createPattern(grain, 'repeat');
+    if (pattern) {
+      ctx.globalAlpha = 0.58;
+      ctx.translate(gx, gy);
+      ctx.fillStyle = pattern;
+      ctx.fillRect(-40, -40, W + 80, H + 80);
+    }
+    ctx.restore();
   }
-  ctx.restore();
 }
 
 function getActiveCaptionWords(
@@ -555,6 +565,45 @@ function drawOutroEndCard(
   ctx.restore();
 }
 
+function drawMangaCalloutBadge(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  sceneElapsedSec: number,
+  W: number,
+  H: number,
+  isPlaying: boolean
+): void {
+  const clean = text.trim();
+  if (!clean) return;
+  const S = W / 1280;
+  const pop = isPlaying && sceneElapsedSec < 0.22 ? 0.8 + (sceneElapsedSec / 0.22) * 0.2 : 1;
+  ctx.save();
+  const cx = W * 0.78;
+  const cy = H * 0.24;
+  ctx.translate(cx, cy);
+  ctx.rotate(-0.06);
+  ctx.scale(pop, pop);
+
+  ctx.font = `900 ${Math.round(24 * S)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+  const textW = ctx.measureText(clean.toUpperCase()).width;
+  const boxW = Math.min(360 * S, textW + 44 * S);
+  const boxH = 54 * S;
+
+  ctx.fillStyle = '#FACC15';
+  ctx.strokeStyle = '#090b10';
+  ctx.lineWidth = 4.5 * S;
+  ctx.beginPath();
+  ctx.roundRect(-boxW / 2, -boxH / 2, boxW, boxH, 10 * S);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#090b10';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(clean.toUpperCase(), 0, 1 * S, boxW - 24 * S);
+  ctx.restore();
+}
+
 function drawHighlightedSubtitlePill(
   ctx: CanvasRenderingContext2D,
   narration: string,
@@ -683,7 +732,7 @@ export function drawStageFrame(
   ctx: CanvasRenderingContext2D,
   scene: TimelineScene,
   bgImg: VisualMediaSource | null,
-  _spriteClosedImg: HTMLImageElement | null,
+  spriteClosedImg: VisualMediaSource | null,
   _spriteOpenImg: HTMLImageElement | null,
   progress: number, // 0..1 within scene
   elapsedSec: number,
@@ -702,6 +751,7 @@ export function drawStageFrame(
     autoChapterCards?: boolean;
     autoSpeedLines?: boolean;
     autoOutroCard?: boolean;
+    paperGrainInkContrast?: boolean;
     isFirstScene?: boolean;
     isLastScene?: boolean;
     stageWidth?: number;
@@ -740,6 +790,7 @@ export function drawStageFrame(
   const tRatio = Math.min(1, Math.max(0, sceneElapsed / transitionDur));
   const tEased = easeInOutSine(tRatio);
 
+  const usePaperInk = options.paperGrainInkContrast !== false;
   const inImpactFrame =
     options.isPlaying && options.autoSpeedLines !== false && sceneElapsed < 0.11 && isDramaticCut;
 
@@ -749,6 +800,9 @@ export function drawStageFrame(
       scene.transitionType === 'flash-red' || scene.expression === 'angry'
         ? 'grayscale(1) contrast(2.3) brightness(0.95)'
         : 'grayscale(1) invert(0.9) contrast(2.2)';
+  } else if (usePaperInk) {
+    ctx.save();
+    ctx.filter = 'contrast(1.07) saturate(0.94)';
   }
 
   if (hasPrev && prevMedia && scene.transitionType === 'panel-wipe') {
@@ -805,10 +859,65 @@ export function drawStageFrame(
       ctx.fillRect(0, 0, W, H);
       ctx.restore();
     }
+  } else if (usePaperInk) {
+    ctx.restore();
   }
 
   drawMoodColorGrade(ctx, W, H, mood);
   drawParallaxDepthMotes(ctx, W, H, elapsedSec, cam.tx, cam.ty, mood);
+
+  // Foreground character sprite overlay when distinct from the background image (e.g. Pose Pack or Character Studio sprite)
+  if (isMediaReady(spriteClosedImg) && scene.spriteUrl && scene.spriteUrl !== scene.backgroundUrl) {
+    const dims = getMediaDims(spriteClosedImg);
+    const framingCharScale =
+      scene.cameraFraming === 'close-up'
+        ? 1.24
+        : scene.cameraFraming === 'wide'
+        ? 0.8
+        : 1.0;
+    const scale = Math.max(0.45, Math.min(1.65, (scene.characterScale || 1) * framingCharScale));
+    const maxH = H * 0.86 * scale;
+    const drawH = maxH;
+    const drawW = (dims.w / Math.max(1, dims.h)) * drawH;
+    const centerX = W / 2 + ((scene.characterX || 0) / 100) * W;
+
+    // Procedural breathing + talking bounce + subtle natural blink dip
+    const breathWave = Math.sin(elapsedSec * 2.1);
+    const breathScaleY = options.isPlaying ? 1 + breathWave * 0.014 : 1;
+    const amp =
+      typeof options.audioAmplitude === 'number' && options.audioAmplitude > 0.01
+        ? options.audioAmplitude
+        : scene.lipSync && options.isPlaying
+        ? 0.35 + 0.35 * Math.abs(Math.sin(elapsedSec * 12.5))
+        : 0;
+    const bounceY = options.isPlaying
+      ? -Math.abs(Math.sin(elapsedSec * 14.5)) * (2.5 + amp * 8.5) * S + breathWave * 2 * S
+      : 0;
+    const blinkCycle = elapsedSec % 3.8;
+    const blinkSquint =
+      options.isPlaying && scene.expression !== 'shocked' && blinkCycle > 3.64 ? 0.985 : 1;
+    const bottomY = H - 4 * S + bounceY;
+
+    ctx.save();
+    if (usePaperInk && !inImpactFrame) {
+      ctx.filter = 'contrast(1.08) saturate(0.95)';
+    }
+    if (isGodMode) {
+      ctx.shadowColor = 'rgba(250, 204, 21, 0.72)';
+      ctx.shadowBlur = 32 * S;
+    } else {
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+      ctx.shadowBlur = 18 * S;
+    }
+    ctx.translate(centerX, bottomY - drawH / 2);
+    ctx.scale(scene.flipHorizontal ? -1 : 1, breathScaleY * blinkSquint);
+    ctx.drawImage(spriteClosedImg, -drawW / 2, -drawH / 2, drawW, drawH);
+    ctx.restore();
+  }
+
+  if (scene.propOrCallout?.trim()) {
+    drawMangaCalloutBadge(ctx, scene.propOrCallout, sceneElapsed, W, H, options.isPlaying);
+  }
 
   if (
     options.autoSpeedLines !== false &&
@@ -847,7 +956,7 @@ export function drawStageFrame(
     ctx.restore();
   }
 
-  drawVignetteAndGrain(ctx, W, H, elapsedSec);
+  drawVignetteAndGrain(ctx, W, H, elapsedSec, usePaperInk);
 
   if (options.isPlaying && sceneElapsed < 0.4 && isDramaticCut) {
     const decay = Math.pow(1 - sceneElapsed / 0.4, 2);
@@ -994,6 +1103,18 @@ export async function renderTimelineToVideoBlob(
     bgMap.set(uniqueUrls[i], await preloadImageWithCors(uniqueUrls[i], 22000));
   }
 
+  const uniqueSpriteUrls = Array.from(
+    new Set(
+      scenes
+        .map((s) => s.spriteUrl)
+        .filter((u): u is string => Boolean(u) && !uniqueUrls.includes(u))
+    )
+  );
+  for (const sUrl of uniqueSpriteUrls) {
+    if (signal?.aborted) throw new Error('Export cancelled.');
+    bgMap.set(sUrl, await preloadImageWithCors(sUrl, 22000));
+  }
+
   const videoMap = new Map<string, HTMLVideoElement | null>();
   const uniqueVideos = Array.from(
     new Set(scenes.map((s) => s.videoUrl).filter((v): v is string => Boolean(v)))
@@ -1006,6 +1127,10 @@ export async function renderTimelineToVideoBlob(
   const preloaded = scenes.map((scene) => ({
     scene,
     bg: bgMap.get(scene.backgroundUrl) ?? null,
+    sprite:
+      scene.spriteUrl && scene.spriteUrl !== scene.backgroundUrl
+        ? bgMap.get(scene.spriteUrl) ?? null
+        : null,
     vid: scene.videoUrl ? videoMap.get(scene.videoUrl) ?? null : null,
   }));
 
@@ -1180,7 +1305,15 @@ export async function renderTimelineToVideoBlob(
         prevItem && isMediaReady(prevItem.vid) ? prevItem.vid : prevItem?.bg ?? null;
 
       if (isShorts) {
-        drawStageFrame(stageCtx, activeItem.scene, activeVisual, null, null, sceneProgress, elapsed, {
+        drawStageFrame(
+          stageCtx,
+          activeItem.scene,
+          activeVisual,
+          activeItem.sprite,
+          null,
+          sceneProgress,
+          elapsed,
+          {
           showSubtitles: false,
           subtitleStyle: project.subtitleStyle,
           showSafeGuides: false,
@@ -1192,6 +1325,7 @@ export async function renderTimelineToVideoBlob(
           autoChapterCards: project.autoChapterCards !== false,
           autoSpeedLines: project.autoSpeedLines !== false,
           autoOutroCard: project.autoOutroCard !== false,
+          paperGrainInkContrast: project.paperGrainInkContrast !== false,
           isFirstScene: activeIdx === 0,
           isLastScene: activeIdx === preloaded.length - 1,
           stageWidth: STAGE_WIDTH,
@@ -1238,7 +1372,15 @@ export async function renderTimelineToVideoBlob(
         }
         outCtx.restore();
       } else {
-        drawStageFrame(outCtx, activeItem.scene, activeVisual, null, null, sceneProgress, elapsed, {
+        drawStageFrame(
+          outCtx,
+          activeItem.scene,
+          activeVisual,
+          activeItem.sprite,
+          null,
+          sceneProgress,
+          elapsed,
+          {
           showSubtitles: includeSubtitles,
           subtitleStyle: project.subtitleStyle,
           showSafeGuides: false,
@@ -1250,6 +1392,7 @@ export async function renderTimelineToVideoBlob(
           autoChapterCards: project.autoChapterCards !== false,
           autoSpeedLines: project.autoSpeedLines !== false,
           autoOutroCard: project.autoOutroCard !== false,
+          paperGrainInkContrast: project.paperGrainInkContrast !== false,
           isFirstScene: activeIdx === 0,
           isLastScene: activeIdx === preloaded.length - 1,
           stageWidth: outW,

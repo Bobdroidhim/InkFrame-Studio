@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -7,12 +7,15 @@ import {
   Dices,
   Download,
   Film,
+  KeyRound,
   Loader2,
   Lock,
   Play,
   RefreshCw,
+  RotateCcw,
   Sparkles,
   Square,
+  Upload,
   Video,
   Wand2,
 } from 'lucide-react';
@@ -22,7 +25,6 @@ import {
   NARRATOR_PRESETS,
   STORY_IDEA_SEEDS,
   buildRandomAvatarConfig,
-  estimateSceneDuration,
   formatDurationLabel,
   resolveBackgroundUrl,
 } from '../lib/constants';
@@ -38,32 +40,40 @@ import {
   OutfitStyle,
   StoryProject,
   StudioAsset,
-  TimelineScene,
 } from '../types/studio';
 import {
   ANIME_STYLE_SUFFIX,
   PollinationsQueueStatus,
   buildAnimeCharacterPortraitPrompt,
-  buildAnimeScenePrompt,
   buildCharacterAnchor,
   computeStorySeed,
   resolvePreloadedAnimeImage,
   subscribePollinationsQueue,
 } from '../lib/animeImageEngine';
 import {
-  deriveStoryDesignFromPrompt,
-  generateCompleteAnimationScript,
   generateImageWithProvider,
-  generateOpenAITTS,
-  generateVideoClipWithProvider,
   isQuotaOrLimitZeroError,
   shouldUseTextOnlyFreeTier,
 } from '../lib/providers';
+import {
+  AutoBuildCheckpoint,
+  AutoBuildLocation,
+  PosePackKey,
+  blobToDataUrl,
+  clearAutoBuildCheckpoint,
+  loadAutoBuildCheckpoint,
+  putCachedMedia,
+} from '../lib/indexedDb';
+import { POSE_PACK_SPECS, runAutoBuildOrchestrator } from '../lib/autoBuildPipeline';
 import {
   ThumbnailStyleId,
   buildAutoThumbnailHook,
   renderYouTubeThumbnailDataUrl,
 } from '../lib/thumbnailGenerator';
+
+import { AnimeHeroSprite } from './AnimeHeroSprite';
+import { StudioImage } from './StudioImage';
+import type { ToastVariant } from './ToastHost';
 
 interface BeginnerAutoStudioProps {
   settings: ApiSettings;
@@ -75,11 +85,15 @@ interface BeginnerAutoStudioProps {
   onProjectBuilt: (nextProject: StoryProject, newAssets: StudioAsset[]) => void;
   onOpenTimeline: () => void;
   onOpenExport: () => void;
+  savedKeyCount?: number;
+  onOpenApiKeys?: () => void;
+  onSwitchCreatorMode?: (freeOffline: boolean) => void;
+  onToast?: (toast: { title: string; detail?: string; variant?: ToastVariant }) => void;
 }
 
-type BuildStepStatus = 'idle' | 'running' | 'done';
+type BuildStepStatus = 'idle' | 'running' | 'done' | 'error';
 
-interface BuildStep {
+interface BuildStepCard {
   label: string;
   detail: string;
   status: BuildStepStatus;
@@ -92,6 +106,36 @@ const COMPLETE_AI_PROMPTS = [
   'What if humanity trapped a fallen star inside a bunker—and at 18 you realize the heartbeat shaking the concrete belongs to you?',
 ];
 
+function createInitialSteps(): BuildStepCard[] {
+  return [
+    {
+      label: 'Script & Beat Plan',
+      detail: '3–6s beats & deduplicated locations',
+      status: 'idle',
+    },
+    {
+      label: '6-Pose Character Pack',
+      detail: 'Consistency-locked transparent hero sprites',
+      status: 'idle',
+    },
+    {
+      label: 'Unique Scene Backgrounds',
+      detail: 'One render per unique location, cached',
+      status: 'idle',
+    },
+    {
+      label: 'Voiceover Audio',
+      detail: 'OpenAI MP3s or live device voice preview',
+      status: 'idle',
+    },
+    {
+      label: 'Assemble 4-Track Timeline',
+      detail: 'Populate & open ready-to-play stage',
+      status: 'idle',
+    },
+  ];
+}
+
 export function BeginnerAutoStudio({
   settings,
   story,
@@ -102,6 +146,10 @@ export function BeginnerAutoStudio({
   onProjectBuilt,
   onOpenTimeline,
   onOpenExport,
+  savedKeyCount = 0,
+  onOpenApiKeys,
+  onSwitchCreatorMode,
+  onToast,
 }: BeginnerAutoStudioProps) {
   const buildMode = story.autoBuildMode || 'complete-ai';
   const completeAiPrompt = story.completeAiPrompt ?? COMPLETE_AI_PROMPTS[0];
@@ -109,6 +157,7 @@ export function BeginnerAutoStudio({
   const protagonist = story.protagonistName ?? 'Kai';
   const durationMin = story.lengthMinutes || 10;
   const preferredQuality: AssetResolutionTier = story.preferredQuality || '4k';
+  const rateLimitDelayMs = story.rateLimitDelayMs ?? 1500;
   const styleId: HandDrawnStyleId =
     story.styleId === 'webcomic' || story.styleId === 'flash' ? story.styleId : 'manhwa';
   const narratorId: NarratorPresetId = story.narratorPreset || 'storyteller';
@@ -119,14 +168,12 @@ export function BeginnerAutoStudio({
   const autoBgmEnabled = story.autoBgmEnabled !== false;
   const autoOutroCard = story.autoOutroCard !== false;
 
-  const [animateClimaxWithPaidVideo, setAnimateClimaxWithPaidVideo] = useState(true);
   const [previewAura, setPreviewAura] = useState(avatarConfig.expression === 'god-mode');
-
   const [portraitLoading, setPortraitLoading] = useState(false);
   const [portraitNotice, setPortraitNotice] = useState<string | null>(null);
-  const [portraitUrl, setPortraitUrl] = useState<string>(() =>
-    resolveBackgroundUrl('night-rooftop')
-  );
+  const portraitUrl = useMemo(() => resolveBackgroundUrl('night-rooftop'), []);
+  const [aiPortraitUrl, setAiPortraitUrl] = useState<string | null>(null);
+  const [previewView, setPreviewView] = useState<'composite' | 'ai'>('composite');
   const [queueStatus, setQueueStatus] = useState<PollinationsQueueStatus>({
     busy: false,
     waitingSec: 0,
@@ -137,6 +184,21 @@ export function BeginnerAutoStudio({
   const [building, setBuilding] = useState(false);
   const [finished, setFinished] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [resumeCheckpoint, setResumeCheckpoint] = useState<AutoBuildCheckpoint | null>(null);
+  const [voiceModeResult, setVoiceModeResult] = useState<'openai-tts' | 'device-fallback' | null>(
+    null
+  );
+  const [posePackUrls, setPosePackUrls] = useState<Partial<Record<PosePackKey, string>>>(
+    () => (story.posePack as Partial<Record<PosePackKey, string>>) || {}
+  );
+  const [locationThumbs, setLocationThumbs] = useState<
+    Array<{ id: string; name: string; url: string }>
+  >([]);
+  const [overallPct, setOverallPct] = useState(0);
+  const [currentItemLabel, setCurrentItemLabel] = useState('');
+  const [etaSeconds, setEtaSeconds] = useState<number | null>(null);
+  const [steps, setSteps] = useState<BuildStepCard[]>(createInitialSteps);
+
   const [thumbUrl, setThumbUrl] = useState<string | null>(null);
   const [thumbHook, setThumbHook] = useState<string>(
     story.thumbnailHookText || buildAutoThumbnailHook(story.title || '')
@@ -144,36 +206,10 @@ export function BeginnerAutoStudio({
   const [thumbStyle, setThumbStyle] = useState<ThumbnailStyleId>('gold');
   const [thumbRendering, setThumbRendering] = useState(false);
   const [builtProjectRef, setBuiltProjectRef] = useState<StoryProject | null>(null);
-  const [imageProgress, setImageProgress] = useState<{
-    done: number;
-    total: number;
-    label: string;
-  } | null>(null);
 
   const buildAbortRef = useRef<AbortController | null>(null);
-
-  const [steps, setSteps] = useState<BuildStep[]>([
-    {
-      label: 'Design hero & script full multi-act arc',
-      detail: 'Waiting to start',
-      status: 'idle',
-    },
-    {
-      label: 'Generate 4K anime keyframes & AI motion clips',
-      detail: 'Waiting to start',
-      status: 'idle',
-    },
-    {
-      label: 'Prepare voiceover & Web Audio SFX bed',
-      detail: 'Waiting to start',
-      status: 'idle',
-    },
-    {
-      label: 'Assemble full timeline & 4K thumbnail',
-      detail: 'Waiting to start',
-      status: 'idle',
-    },
-  ]);
+  const mp3InputRef = useRef<HTMLInputElement | null>(null);
+  const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
 
   const effectiveAnchor =
     story.characterAnchor?.trim() || buildCharacterAnchor(avatarConfig, protagonist);
@@ -183,22 +219,56 @@ export function BeginnerAutoStudio({
   const usePollinationsDefault = shouldUseTextOnlyFreeTier(settings);
   const hasPaidVideoGenerator =
     !settings.freeBrowserMode && settings.activeVideoProvider !== 'none';
+  const showZeroKeyNotice = !settings.freeBrowserMode && savedKeyCount === 0;
+
+  const costBadge = useMemo(() => {
+    if (settings.freeBrowserMode) {
+      return {
+        label: 'Offline Free',
+        tone: 'border-[#f59e0b]/45 bg-[#f59e0b]/12 text-[#fde68a]',
+      };
+    }
+    if (savedKeyCount === 0) {
+      return {
+        label: 'Add API Key Needed',
+        tone: 'border-red-500/45 bg-red-500/12 text-red-200',
+      };
+    }
+    if (settings.activeTextProvider === 'gemini') {
+      return {
+        label: 'BYO Gemini Free Tier',
+        tone: 'border-emerald-500/45 bg-emerald-500/12 text-emerald-200',
+      };
+    }
+    if (settings.activeTextProvider === 'openrouter') {
+      return {
+        label: 'BYO OpenRouter :free',
+        tone: 'border-emerald-500/45 bg-emerald-500/12 text-emerald-200',
+      };
+    }
+    return {
+      label: 'Uses Saved API Key',
+      tone: 'border-sky-500/45 bg-sky-500/12 text-sky-200',
+    };
+  }, [settings.freeBrowserMode, settings.activeTextProvider, savedKeyCount]);
 
   useEffect(() => {
     return subscribePollinationsQueue(setQueueStatus);
   }, []);
 
   useEffect(() => {
+    let active = true;
+    void loadAutoBuildCheckpoint().then((cp) => {
+      if (!active || !cp) return;
+      if (cp.completedStep > 0 && cp.completedStep < 5) {
+        setResumeCheckpoint(cp);
+      }
+    });
     return () => {
+      active = false;
       buildAbortRef.current?.abort();
     };
   }, []);
-
-  const setStep = (idx: number, status: BuildStepStatus, detail: string) => {
-    setSteps((prev) => prev.map((s, i) => (i === idx ? { ...s, status, detail } : s)));
-  };
-
-  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
   const handleDrawHeroPreview = async () => {
     setPortraitLoading(true);
@@ -210,13 +280,18 @@ export function BeginnerAutoStudio({
     });
 
     try {
-      if (!settings.freeBrowserMode && settings.activeImageProvider !== 'browser' && !usePollinationsDefault) {
+      if (
+        !settings.freeBrowserMode &&
+        settings.activeImageProvider !== 'browser' &&
+        !usePollinationsDefault
+      ) {
         try {
           const paid = await generateImageWithProvider(settings, prompt, {
             aspectRatio: '1:1',
             referenceImageDataUrl: referenceImage,
           });
-          setPortraitUrl(paid);
+          setAiPortraitUrl(paid);
+          setPreviewView('ai');
           return;
         } catch (err) {
           if (!isQuotaOrLimitZeroError(err)) {
@@ -238,14 +313,19 @@ export function BeginnerAutoStudio({
       );
 
       if (resolved.rateLimited && resolved.isFallback) {
-        setPortraitNotice(
-          resolved.notice || 'Pollinations rate-limit active (1 image / 45s). Wait for cooldown before retrying.'
-        );
+        const msg =
+          resolved.notice ||
+          'Pollinations rate-limit active (1 image / 45s). Wait for cooldown before retrying.';
+        setPortraitNotice(msg);
+        onToast?.({ title: 'Image cooldown active', detail: msg, variant: 'warning' });
       } else {
-        setPortraitUrl(resolved.url);
+        setAiPortraitUrl(resolved.url);
+        setPreviewView('ai');
       }
     } catch (err) {
-      setPortraitNotice(err instanceof Error ? err.message : 'Hero preview failed.');
+      const msg = err instanceof Error ? err.message : 'Hero preview failed.';
+      setPortraitNotice(msg);
+      onToast?.({ title: 'Hero preview error', detail: msg, variant: 'error' });
     } finally {
       setPortraitLoading(false);
     }
@@ -265,7 +345,37 @@ export function BeginnerAutoStudio({
     buildAbortRef.current?.abort();
   };
 
-  const handleBuildEntireVideo = async () => {
+  const handleDiscardCheckpoint = async () => {
+    await clearAutoBuildCheckpoint();
+    setResumeCheckpoint(null);
+    onToast?.({ title: 'Saved build checkpoint cleared', variant: 'info' });
+  };
+
+  const handleAttachGlobalMp3 = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const dataUrl = await blobToDataUrl(file);
+    await putCachedMedia(`audio:custom:${Date.now()}`, dataUrl, 'audio');
+    const targetProject = builtProjectRef ?? story;
+    const nextScenes = targetProject.scenes.map((sc, idx) =>
+      idx === 0 ? { ...sc, audioUrl: dataUrl } : sc
+    );
+    const updatedProject: StoryProject = {
+      ...targetProject,
+      scenes: nextScenes,
+      updatedAt: Date.now(),
+    };
+    setBuiltProjectRef(updatedProject);
+    onProjectBuilt(updatedProject, []);
+    onToast?.({
+      title: 'Narration MP3 baked for export',
+      detail: `${file.name} attached to Scene 01`,
+      variant: 'success',
+    });
+  };
+
+  const handleBuildEntireVideo = async (resumeMode = false) => {
     buildAbortRef.current?.abort();
     const controller = new AbortController();
     buildAbortRef.current = controller;
@@ -274,377 +384,258 @@ export function BeginnerAutoStudio({
     setFinished(false);
     setErrorMsg(null);
     setPortraitNotice(null);
-    setImageProgress(null);
+    setOverallPct(resumeMode && resumeCheckpoint ? resumeCheckpoint.completedStep * 18 : 2);
+    setEtaSeconds(null);
+    setCurrentItemLabel(
+      resumeMode && resumeCheckpoint
+        ? `Resuming from Step ${resumeCheckpoint.completedStep + 1}/5...`
+        : 'Starting automated 5-step film build...'
+    );
 
-    const clampedMinutes = Math.max(1, Math.min(180, Math.round(durationMin || 5)));
-    let workingAvatar: AvatarConfig = { ...avatarConfig, styleId };
-    let cleanTitle = title.trim() || 'What If You Were a God, But Raised by Humans?';
-    let cleanHero = protagonist.trim() || 'Kai';
-    let anchor = story.characterAnchor?.trim() || buildCharacterAnchor(workingAvatar, cleanHero);
-    let chosenMood = bgmMood;
-    let chosenNarrator = narratorId;
+    if (!resumeMode) {
+      await clearAutoBuildCheckpoint();
+      setResumeCheckpoint(null);
+      setPosePackUrls({});
+      setLocationThumbs([]);
+      setSteps(createInitialSteps());
+    } else if (resumeCheckpoint) {
+      setSteps(
+        createInitialSteps().map((s, idx) =>
+          idx < resumeCheckpoint.completedStep
+            ? { ...s, status: 'done', detail: 'Restored from checkpoint' }
+            : s
+        )
+      );
+      setPosePackUrls(resumeCheckpoint.posePack);
+      const restoredLocs: AutoBuildLocation[] = resumeCheckpoint.beatPlan?.locations ?? [];
+      setLocationThumbs(
+        restoredLocs
+          .filter((l) => Boolean(resumeCheckpoint.locationBackgrounds[l.id]))
+          .map((l) => ({
+            id: l.id,
+            name: l.name,
+            url: resumeCheckpoint.locationBackgrounds[l.id],
+          }))
+      );
+    }
 
-    const allowPaidImages =
-      !settings.freeBrowserMode &&
-      settings.activeImageProvider !== 'browser' &&
-      !usePollinationsDefault;
-    const hasOpenAiTts = Boolean(settings.openaiKey.trim());
-    const createdAssets: StudioAsset[] = [];
+    const activeCheckpoint = resumeMode ? resumeCheckpoint : null;
+    const rawConcept =
+      (activeCheckpoint?.prompt ??
+        (buildMode === 'complete-ai' ? completeAiPrompt : title)).trim() ||
+      COMPLETE_AI_PROMPTS[0];
+
+    let activeStepIdx: 0 | 1 | 2 | 3 | 4 = 0;
 
     try {
-      // STEP 1: Complete AI Hero Derivation + Multi-Act Full-Duration Script
-      setStep(
-        0,
-        'running',
-        buildMode === 'complete-ai'
-          ? `Designing hero & scripting ${clampedMinutes}m multi-act animation from scratch...`
-          : `Building ${clampedMinutes}m story arc...`
-      );
-
-      if (buildMode === 'complete-ai') {
-        const derived = await deriveStoryDesignFromPrompt(
-          completeAiPrompt,
-          settings,
-          workingAvatar
-        );
-        cleanTitle = derived.title;
-        cleanHero = derived.protagonistName;
-        workingAvatar = { ...derived.avatarConfig, styleId };
-        anchor = story.characterAnchor?.trim() || derived.characterAnchor;
-        chosenMood = derived.bgmMood;
-        chosenNarrator = derived.narratorPreset;
-        onStoryPatch({
-          title: cleanTitle,
-          protagonistName: cleanHero,
-          bgmMood: chosenMood,
-          narratorPreset: chosenNarrator,
-          characterAnchor: anchor,
-        });
-      }
-
-      onAvatarChange(workingAvatar);
-      const seed =
-        story.consistentSeed ?? computeStorySeed(`${cleanTitle}-${cleanHero}`);
-      const narrator =
-        NARRATOR_PRESETS.find((n) => n.id === chosenNarrator) ?? NARRATOR_PRESETS[0];
-
-      const rawConcept = buildMode === 'complete-ai' ? completeAiPrompt : cleanTitle;
-      const scriptRes = await generateCompleteAnimationScript({
-        rawPrompt: rawConcept,
-        title: cleanTitle,
-        protagonist: cleanHero,
-        lengthMinutes: clampedMinutes,
-        avatarConfig: workingAvatar,
-        characterAnchor: anchor,
-        consistentSeed: seed,
-        settings,
-        onProgress: (msg) => setStep(0, 'running', msg),
-      });
-
-      if (controller.signal.aborted) throw new Error('Build cancelled.');
-
-      let scenes = scriptRes.scenes;
-      const totalTargetSec = clampedMinutes * 60;
-      const currentTotalSec = scenes.reduce((acc, s) => acc + s.durationSec, 0);
-
-      setStep(
-        0,
-        'done',
-        `${scenes.length} scenes scripted (${formatDurationLabel(currentTotalSec)}${
-          scriptRes.usedAi ? ' · AI Showrunner' : ' · Blueprint Engine'
-        })`
-      );
-
-      // STEP 2: Generate keyframes sequentially through the 46-second queue cooldown
-      const keyframesBudget = Math.min(scenes.length, clampedMinutes <= 10 ? Math.min(scenes.length, 6) : 12);
-      const renderW = preferredQuality === '4k' || preferredQuality === '1080p' ? 1920 : 1280;
-      const renderH = preferredQuality === '4k' || preferredQuality === '1080p' ? 1080 : 720;
-
-      setStep(1, 'running', `Preparing Keyframe 1/${keyframesBudget} (${preferredQuality.toUpperCase()})...`);
-      setImageProgress({
-        done: 0,
-        total: keyframesBudget,
-        label: `Preparing Keyframe 1/${keyframesBudget}...`,
-      });
-
-      let hitImageQuota = false;
-      const slotUrls: string[] = [];
-
-      for (let slotIdx = 0; slotIdx < keyframesBudget; slotIdx++) {
-        if (controller.signal.aborted) throw new Error('Build cancelled.');
-
-        const repSceneIdx = Math.min(
-          scenes.length - 1,
-          Math.floor((slotIdx * scenes.length) / Math.max(1, keyframesBudget))
-        );
-        const repScene = scenes[repSceneIdx] ?? scenes[0];
-        const fullPrompt = buildAnimeScenePrompt({
-          characterAnchor: anchor,
-          visualPrompt: repScene.visualPrompt,
-          expression: repScene.expression,
-          backgroundPreset: repScene.backgroundPreset,
-          mood: repScene.mood,
-          powerAura: repScene.powerAura,
-        });
-        const fallbackUrl = resolveBackgroundUrl(repScene.backgroundPreset);
-        const sceneSeed = seed + slotIdx * 17;
-        let finalSlotUrl = fallbackUrl;
-
-        if (allowPaidImages && !hitImageQuota) {
-          try {
-            const paidUrl = await generateImageWithProvider(settings, fullPrompt, {
-              aspectRatio: '16:9',
-              referenceImageDataUrl: referenceImage,
-              resolutionTier: preferredQuality,
-            });
-            finalSlotUrl = paidUrl;
-            createdAssets.push({
-              id: `auto-4k-${Date.now()}-${slotIdx}`,
-              type: 'background',
-              name: `${repScene.chapterTitle} (${preferredQuality.toUpperCase()})`,
-              url: paidUrl,
-              prompt: fullPrompt,
-              source: 'ai',
-              resolution: preferredQuality,
-              createdAt: Date.now(),
-            });
-          } catch (err) {
-            if (isQuotaOrLimitZeroError(err)) hitImageQuota = true;
-          }
-        }
-
-        if (finalSlotUrl === fallbackUrl) {
-          const resolved = await resolvePreloadedAnimeImage(
-            fullPrompt,
-            sceneSeed,
-            fallbackUrl,
-            {
-              width: renderW,
-              height: renderH,
-              signal: controller.signal,
-              onQueueStatus: (st) => {
-                setQueueStatus(st);
-                if (st.message) {
-                  setImageProgress({
-                    done: slotIdx,
-                    total: keyframesBudget,
-                    label: `Frame ${slotIdx + 1}/${keyframesBudget} · ${st.message}`,
-                  });
-                  setStep(1, 'running', `Frame ${slotIdx + 1}/${keyframesBudget} · ${st.message}`);
-                }
-              },
-            }
-          );
-          finalSlotUrl = resolved.url;
-          if (!resolved.isFallback) {
-            createdAssets.push({
-              id: `auto-anime-${Date.now()}-${slotIdx}`,
-              type: 'background',
-              name: repScene.chapterTitle,
-              url: resolved.url,
-              prompt: fullPrompt,
-              source: 'ai',
-              resolution: preferredQuality,
-              createdAt: Date.now(),
-            });
-          }
-        }
-
-        slotUrls.push(finalSlotUrl);
-        const doneCount = slotIdx + 1;
-        const label =
-          doneCount < keyframesBudget
-            ? `Completed Keyframe ${doneCount}/${keyframesBudget} (Rate-limit safe mode)...`
-            : `All ${keyframesBudget} keyframes verified & CORS-safe`;
-        setImageProgress({ done: doneCount, total: keyframesBudget, label });
-        setStep(1, 'running', label);
-      }
-
-      scenes = scenes.map((s, idx) => {
-        const slotIdx = Math.min(
-          slotUrls.length - 1,
-          Math.floor((idx * keyframesBudget) / Math.max(1, scenes.length))
-        );
-        const finalUrl = slotUrls[slotIdx] || resolveBackgroundUrl(s.backgroundPreset);
-        return {
-          ...s,
-          backgroundUrl: finalUrl,
-          spriteUrl: finalUrl,
-          spriteOpenUrl: finalUrl,
-          resolutionTag: preferredQuality,
-          useVectorArt: false,
-        };
-      });
-
-      // Optional: Animate up to 2 climax scenes with Paid Video Generator
-      let animatedClipCount = 0;
-      if (hasPaidVideoGenerator && animateClimaxWithPaidVideo) {
-        const climaxIndices = scenes
-          .map((s, idx) => ({ s, idx }))
-          .filter(({ s }) => s.expression === 'god-mode' || s.powerAura || s.expression === 'angry')
-          .slice(0, 2)
-          .map(({ idx }) => idx);
-
-        if (climaxIndices.length === 0 && scenes.length > 0) {
-          climaxIndices.push(Math.floor(scenes.length / 2));
-        }
-
-        for (const cIdx of climaxIndices) {
-          const target = scenes[cIdx];
-          if (!target) continue;
-          setStep(
-            1,
-            'running',
-            `Generating AI video clip for Scene ${target.chapterNumber} via ${settings.activeVideoProvider.toUpperCase()}...`
-          );
-          try {
-            const vidUrl = await generateVideoClipWithProvider(
-              settings,
-              `${anchor}, ${target.visualPrompt || target.chapterTitle}, cinematic anime action motion, dramatic rim lighting`,
-              {
-                imageUrl: target.backgroundUrl,
-                durationSec: target.durationSec,
-              }
-            );
-            scenes[cIdx] = { ...target, videoUrl: vidUrl };
-            animatedClipCount++;
-          } catch {
-            // Keep keyframe image cleanly if paid video call fails/blocks
-          }
-        }
-      }
-
-      setStep(
-        1,
-        'done',
-        `${keyframesBudget} keyframes ready${
-          animatedClipCount > 0 ? ` + ${animatedClipCount} AI video clip(s)` : ''
-        }`
-      );
-
-      // STEP 3: Prepare voiceover & pacing
-      setStep(
-        2,
-        'running',
-        hasOpenAiTts && scenes.length <= 16
-          ? `Generating studio MP3 voiceover (${narrator.openaiVoice})...`
-          : `Syncing ${narrator.label} voice cadence & Web Audio score (${formatDurationLabel(totalTargetSec)})...`
-      );
-
-      let ttsCount = 0;
-      if (hasOpenAiTts && scenes.length <= 16) {
-        const updatedScenes: TimelineScene[] = [];
-        for (const s of scenes) {
-          try {
-            const blob = await generateOpenAITTS(
-              settings.openaiKey,
-              s.narration,
-              narrator.openaiVoice,
-              narrator.rate
-            );
-            const url = URL.createObjectURL(blob);
-            updatedScenes.push({ ...s, audioUrl: url });
-            ttsCount++;
-          } catch {
-            updatedScenes.push(s);
-          }
-        }
-        scenes = updatedScenes;
-      } else {
-        await pause(240);
-      }
-
-      if (clampedMinutes <= 5) {
-        scenes = scenes.map((s) => ({
-          ...s,
-          durationSec: Math.max(4.5, Math.min(18, estimateSceneDuration(s.narration, narrator.rate))),
-        }));
-      }
-
-      setStep(
-        2,
-        'done',
-        ttsCount > 0
-          ? `${ttsCount} studio MP3 tracks + Web Audio SFX ready`
-          : `${narrator.label} live neural voice + SFX & auto-ducked score ready`
-      );
-
-      // STEP 4: Final timeline assembly & thumbnail
-      setStep(3, 'running', 'Adding camera choreography, speed lines, chapters & thumbnail...');
-      const cameraRotation = ['zoom-in', 'pan-right', 'crash-zoom', 'pull-out', 'pan-left'] as const;
-      scenes = scenes.map((s, idx) => {
-        if (idx > 0 && s.cameraMotion === scenes[idx - 1].cameraMotion && s.cameraMotion !== 'shake') {
-          return { ...s, cameraMotion: cameraRotation[idx % cameraRotation.length] };
-        }
-        return s;
-      });
-      await pause(200);
-
-      const autoHook = buildAutoThumbnailHook(cleanTitle);
-      const nextProject: StoryProject = {
-        ...story,
-        title: cleanTitle,
-        protagonistName: cleanHero,
-        lengthMinutes: clampedMinutes,
-        autoBuildMode: buildMode,
-        completeAiPrompt: buildMode === 'complete-ai' ? completeAiPrompt : story.completeAiPrompt,
-        preferredQuality,
+      const result = await runAutoBuildOrchestrator({
+        prompt: rawConcept,
+        buildMode,
+        heroName: protagonist,
+        lengthMinutes: Math.max(1, Math.min(180, Math.round(durationMin || 5))),
         styleId,
-        narratorPreset: chosenNarrator,
-        subtitleStyle: story.subtitleStyle || 'youtube',
-        characterAnchor: anchor,
-        consistentSeed: seed,
-        sfxVolume: story.sfxVolume ?? 0.55,
-        autoBgmEnabled,
-        bgmVolume: story.bgmVolume ?? 0.34,
-        bgmMood: chosenMood,
+        preferredQuality,
+        narratorPreset: narratorId,
+        bgmMood,
         cinematicBars,
         autoChapterCards,
         autoSpeedLines,
+        autoBgmEnabled,
         autoOutroCard,
+        consistentSeed: activeCheckpoint?.consistentSeed ?? currentSeed,
+        rateLimitDelayMs,
+        avatarConfig: { ...avatarConfig, styleId },
+        referenceImage,
+        settings,
+        storyBase: story,
+        initialCheckpoint: activeCheckpoint,
+        signal: controller.signal,
+        onProgress: (info) => {
+          activeStepIdx = info.stepIndex;
+          setOverallPct(info.overallPercent);
+          setCurrentItemLabel(info.currentItemLabel);
+          setEtaSeconds(info.etaSeconds);
+        },
+        onStepState: (stepIdx, status, detail) => {
+          activeStepIdx = stepIdx;
+          setSteps((prev) =>
+            prev.map((s, idx) => (idx === stepIdx ? { ...s, status, detail } : s))
+          );
+        },
+        onPoseReady: (pose, url) => {
+          setPosePackUrls((prev) => ({ ...prev, [pose]: url }));
+        },
+        onLocationReady: (locationId, url) => {
+          setLocationThumbs((prev) => {
+            const exists = prev.some((p) => p.id === locationId);
+            if (exists) {
+              return prev.map((p) => (p.id === locationId ? { ...p, url } : p));
+            }
+            return [
+              ...prev,
+              { id: locationId, name: locationId.replace(/-/g, ' '), url },
+            ];
+          });
+        },
+        onCheckpointSaved: (cp) => {
+          setResumeCheckpoint(cp);
+          if (cp.beatPlan?.locations) {
+            setLocationThumbs(
+              cp.beatPlan.locations
+                .filter((l) => Boolean(cp.locationBackgrounds[l.id]))
+                .map((l) => ({
+                  id: l.id,
+                  name: l.name,
+                  url: cp.locationBackgrounds[l.id],
+                }))
+            );
+          }
+        },
+      });
+
+      await clearAutoBuildCheckpoint();
+      setResumeCheckpoint(null);
+
+      const autoHook = buildAutoThumbnailHook(result.project.title);
+      const finalProject: StoryProject = {
+        ...result.project,
         thumbnailHookText: autoHook,
-        scenes,
-        updatedAt: Date.now(),
       };
 
-      onProjectBuilt(nextProject, createdAssets);
-      setBuiltProjectRef(nextProject);
+      onProjectBuilt(finalProject, result.createdAssets);
+      setBuiltProjectRef(finalProject);
+      setVoiceModeResult(result.voiceMode);
       setThumbHook(autoHook);
       try {
-        const renderedThumb = await renderYouTubeThumbnailDataUrl(nextProject, autoHook, thumbStyle);
+        const renderedThumb = await renderYouTubeThumbnailDataUrl(
+          finalProject,
+          autoHook,
+          thumbStyle
+        );
         setThumbUrl(renderedThumb);
       } catch {
-        setThumbUrl(scenes[0]?.backgroundUrl ?? null);
+        setThumbUrl(finalProject.scenes[0]?.backgroundUrl ?? null);
       }
 
-      const finalTotalSec = scenes.reduce((acc, s) => acc + s.durationSec, 0);
-      setStep(
-        3,
-        'done',
-        `${scenes.length} scenes (${formatDurationLabel(finalTotalSec)}) assembled`
-      );
       setFinished(true);
+      onToast?.({
+        title: `Complete AI Film built (${finalProject.scenes.length} beats)`,
+        detail: 'Opening 4-track Timeline ready to play or export.',
+        variant: 'success',
+      });
+      onOpenTimeline();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Auto-build failed.');
+      const msg = err instanceof Error ? err.message : 'Auto-build failed.';
+      setErrorMsg(msg);
+      setSteps((prev) =>
+        prev.map((s, idx) =>
+          idx === activeStepIdx && s.status === 'running'
+            ? { ...s, status: 'error', detail: msg }
+            : s
+        )
+      );
+      const latestCp = await loadAutoBuildCheckpoint().catch(() => null);
+      if (latestCp && latestCp.completedStep < 5) {
+        setResumeCheckpoint(latestCp);
+      }
+      onToast?.({ title: 'Auto-build interrupted', detail: msg, variant: 'error' });
     } finally {
       setBuilding(false);
     }
   };
 
-  const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
-  const progressPct = imageProgress
-    ? Math.round((imageProgress.done / Math.max(1, imageProgress.total)) * 100)
-    : 0;
   const canGenerate =
     buildMode === 'complete-ai' ? Boolean(completeAiPrompt.trim()) : Boolean(title.trim());
 
+  const poseThumbEntries = POSE_PACK_SPECS.map((spec) => ({
+    ...spec,
+    url: posePackUrls[spec.key],
+  }));
+  const hasAnyPoseThumbs = poseThumbEntries.some((p) => Boolean(p.url));
+
   return (
     <div className="mx-auto max-w-6xl space-y-6 pb-10">
-      {/* Studio Header + Mode Switcher */}
+      <input
+        ref={mp3InputRef}
+        type="file"
+        accept="audio/*"
+        className="hidden"
+        onChange={(e) => void handleAttachGlobalMp3(e)}
+      />
+
+      {/* Saved Checkpoint Resume Banner */}
+      {resumeCheckpoint && !building && resumeCheckpoint.completedStep < 5 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/40 bg-emerald-950/35 px-4 py-3 text-xs text-emerald-100">
+          <div className="min-w-0 space-y-0.5">
+            <p className="font-semibold text-emerald-200">
+              Incomplete build checkpoint saved (Step {resumeCheckpoint.completedStep}/5 complete)
+            </p>
+            <p className="truncate text-[11px] text-emerald-200/80">
+              {resumeCheckpoint.prompt}
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleBuildEntireVideo(true)}
+              className="studio-btn flex items-center gap-1.5 rounded-lg bg-emerald-400 px-3 py-1.5 text-xs font-bold text-[#041d12] whitespace-nowrap hover:bg-emerald-300"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Resume Step {resumeCheckpoint.completedStep + 1}/5
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleDiscardCheckpoint()}
+              className="rounded-lg border border-emerald-400/35 px-2.5 py-1.5 text-[11px] font-medium text-emerald-200 hover:bg-emerald-900/40"
+            >
+              Discard
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Zero-Key Inline Prompt Inside Auto-Studio */}
+      {showZeroKeyNotice && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/45 bg-amber-950/40 px-4 py-3 text-xs text-amber-100">
+          <div className="flex items-start gap-2.5">
+            <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-[#f59e0b]" />
+            <div>
+              <p className="font-semibold text-[#fcd34d]">
+                API Key Mode active without saved keys
+              </p>
+              <p className="text-[11px] text-amber-100/85">
+                Paste a free Gemini / OpenRouter API key to unlock AI beat plans &amp; art, or switch to Built-in Offline Mode in 1 click.
+              </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            {onOpenApiKeys && (
+              <button
+                type="button"
+                onClick={onOpenApiKeys}
+                className="rounded-lg border border-amber-400/50 bg-[#161922] px-3 py-1.5 text-[11px] font-semibold text-[#fcd34d] whitespace-nowrap hover:bg-[#1f2431]"
+              >
+                Add / Paste API Key
+              </button>
+            )}
+            {onSwitchCreatorMode && (
+              <button
+                type="button"
+                onClick={() => onSwitchCreatorMode(true)}
+                className="rounded-lg bg-[#f59e0b] px-3 py-1.5 text-[11px] font-bold text-[#0c0d10] whitespace-nowrap hover:bg-[#fbbf24]"
+              >
+                Switch to Offline Mode
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Studio Header + Cost Badge + Primary Action */}
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#1d212b] pb-5">
         <div className="space-y-1.5">
           <p className="text-xs font-semibold tracking-wide text-[#f59e0b]">
-            Complete AI Mode · Any Duration (1m – 180m)
+            Complete AI Mode · Prompt → 4-Track Animated Video
           </p>
           <h1
             className="font-display text-2xl font-bold tracking-tight text-[#f1f3f5] sm:text-3xl"
@@ -653,16 +644,22 @@ export function BeginnerAutoStudio({
             From one prompt to a complete multi-act 4K anime film
           </h1>
           <p className="max-w-2xl text-sm leading-relaxed text-[#8d95a6]">
-            Enter a single story idea and pick any runtime—1 minute shorts, 20m episodes, or 1h 20m feature films—auto-directed with locked hero design, 4K frames, and pro audio.
+            Scripts fast visual beats, locks a 6-pose transparent Hero Pack, deduplicates scene locations, and auto-assembles all 4 Timeline tracks—using your saved key or 100% Free Offline Mode.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span
+            className={`rounded-md border px-2.5 py-1.5 text-[11px] font-semibold whitespace-nowrap ${costBadge.tone}`}
+          >
+            {costBadge.label}
+          </span>
+
           {building && (
             <button
               type="button"
               onClick={handleCancelBuild}
-              className="studio-btn flex items-center gap-1.5 rounded-lg border border-red-500/40 bg-red-950/35 px-3.5 py-3 text-xs font-semibold text-red-200 hover:bg-red-950/60"
+              className="studio-btn flex items-center gap-1.5 rounded-lg border border-red-500/40 bg-red-950/35 px-3.5 py-3 text-xs font-semibold text-red-200 whitespace-nowrap hover:bg-red-950/60"
             >
               <Square className="h-3.5 w-3.5 fill-current" />
               Cancel
@@ -671,7 +668,7 @@ export function BeginnerAutoStudio({
           <button
             type="button"
             disabled={building || !canGenerate}
-            onClick={() => void handleBuildEntireVideo()}
+            onClick={() => void handleBuildEntireVideo(false)}
             className="studio-btn flex items-center gap-2 rounded-lg bg-[#f59e0b] px-5 py-3 text-sm font-bold text-[#0c0d10] whitespace-nowrap shadow-sm hover:bg-[#fbbf24] disabled:opacity-60"
           >
             {building ? (
@@ -679,22 +676,19 @@ export function BeginnerAutoStudio({
             ) : (
               <Wand2 className="h-4 w-4" />
             )}
-            {building
-              ? 'Building Full Film...'
-              : buildMode === 'complete-ai'
-              ? `Build Complete ${durationMin}m AI Film`
-              : 'Auto-Generate Full Video'}
+            {building ? 'Building AI Film...' : 'Build Complete AI Film'}
           </button>
         </div>
       </div>
 
-      {/* Mode Selector Bar */}
+      {/* Mode Selector Bar + API Pace Selector */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#222633] bg-[#101218] px-4 py-3">
         <div className="flex items-center gap-1 rounded-lg bg-[#090b0f] p-1">
           <button
             type="button"
+            aria-pressed={buildMode === 'complete-ai'}
             onClick={() => onStoryPatch({ autoBuildMode: 'complete-ai' })}
-            className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+            className={`rounded-md px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
               buildMode === 'complete-ai'
                 ? 'bg-[#f59e0b] text-[#0c0d10]'
                 : 'text-[#8891a2] hover:text-white'
@@ -704,8 +698,9 @@ export function BeginnerAutoStudio({
           </button>
           <button
             type="button"
+            aria-pressed={buildMode === 'quick'}
             onClick={() => onStoryPatch({ autoBuildMode: 'quick' })}
-            className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+            className={`rounded-md px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
               buildMode === 'quick'
                 ? 'bg-[#232836] text-[#fcd34d]'
                 : 'text-[#8891a2] hover:text-white'
@@ -715,9 +710,23 @@ export function BeginnerAutoStudio({
           </button>
         </div>
 
-        <div className="flex items-center gap-2 text-xs text-[#9098a9]">
-          <Clock className="h-3.5 w-3.5 text-[#f59e0b]" />
-          <span className="font-mono tabular-nums">
+        <div className="flex flex-wrap items-center gap-4 text-xs text-[#9098a9]">
+          <label className="flex items-center gap-2">
+            <span className="text-[11px] text-[#8d95a6]">API Pace:</span>
+            <select
+              value={rateLimitDelayMs}
+              onChange={(e) => onStoryPatch({ rateLimitDelayMs: Number(e.target.value) })}
+              aria-label="Rate-limit API delay"
+              className="h-7 rounded border border-[#282e3c] bg-[#090b0f] px-2 text-[11px] font-medium text-[#e2e6ed]"
+            >
+              <option value={500}>500ms (Fast)</option>
+              <option value={1500}>1500ms (Default)</option>
+              <option value={3000}>3000ms (Safe)</option>
+              <option value={6000}>6000ms (Ultra-Safe)</option>
+            </select>
+          </label>
+          <span className="flex items-center gap-1.5 font-mono tabular-nums">
+            <Clock className="h-3.5 w-3.5 text-[#f59e0b]" />
             Target Runtime: {formatDurationLabel(durationMin * 60)}
           </span>
         </div>
@@ -741,10 +750,10 @@ export function BeginnerAutoStudio({
             <span className="font-mono text-[11px] text-[#8891a2]">
               {usePollinationsDefault
                 ? settings.freeBrowserMode || settings.activeTextProvider === 'browser'
-                  ? 'Free Unlimited Engine'
-                  : `${settings.activeTextProvider} script + Flux Art`
+                  ? 'Built-in Blueprint + 60fps Engine'
+                  : `${settings.activeTextProvider} script + Safe Image Fallback`
                 : `${settings.activeTextProvider} / ${settings.activeImageProvider}`}
-              {hasPaidVideoGenerator ? ` · ${settings.activeVideoProvider.toUpperCase()} Video` : ''}
+              {hasPaidVideoGenerator ? ` · ${settings.activeVideoProvider.toUpperCase()} Optional` : ' · Motion-Comic 60fps'}
             </span>
           </div>
 
@@ -758,6 +767,7 @@ export function BeginnerAutoStudio({
                   <textarea
                     rows={4}
                     value={completeAiPrompt}
+                    title={completeAiPrompt}
                     onChange={(e) => onStoryPatch({ completeAiPrompt: e.target.value })}
                     placeholder="Describe your plot, tone, setting, hero abilities, and ending twist..."
                     className="w-full resize-y rounded-lg border border-[#2a2f3d] bg-[#090b0f] p-3.5 text-sm leading-relaxed text-[#f1f3f5] placeholder-[#525a6b]"
@@ -768,6 +778,7 @@ export function BeginnerAutoStudio({
                   <input
                     type="text"
                     value={protagonist}
+                    title={protagonist}
                     onChange={(e) => onStoryPatch({ protagonistName: e.target.value })}
                     placeholder="Kai"
                     className="h-11 rounded-lg border border-[#2a2f3d] bg-[#090b0f] px-3 text-sm text-[#f1f3f5]"
@@ -781,6 +792,7 @@ export function BeginnerAutoStudio({
                   <button
                     key={idea}
                     type="button"
+                    title={idea}
                     onClick={() => onStoryPatch({ completeAiPrompt: idea })}
                     className="studio-btn rounded-md border border-[#242936] bg-[#0b0d12] px-2.5 py-1 text-[11px] text-[#b5bcc9] hover:border-[#f59e0b]/60 hover:text-white"
                   >
@@ -797,9 +809,10 @@ export function BeginnerAutoStudio({
                   <input
                     type="text"
                     value={title}
+                    title={title}
                     onChange={(e) => onStoryPatch({ title: e.target.value })}
                     placeholder="What If You Were a God, But Raised by Humans?"
-                    className="h-11 rounded-lg border border-[#2a2f3d] bg-[#090b0f] px-3.5 text-sm font-medium text-[#f1f3f5] placeholder-[#525a6b]"
+                    className="h-11 w-full rounded-lg border border-[#2a2f3d] bg-[#090b0f] px-3.5 text-sm font-medium text-[#f1f3f5] placeholder-[#525a6b]"
                   />
                 </label>
                 <label className="flex flex-col gap-1.5 sm:col-span-3">
@@ -807,9 +820,10 @@ export function BeginnerAutoStudio({
                   <input
                     type="text"
                     value={protagonist}
+                    title={protagonist}
                     onChange={(e) => onStoryPatch({ protagonistName: e.target.value })}
                     placeholder="Kai"
-                    className="h-11 rounded-lg border border-[#2a2f3d] bg-[#090b0f] px-3.5 text-sm text-[#f1f3f5]"
+                    className="h-11 w-full rounded-lg border border-[#2a2f3d] bg-[#090b0f] px-3 text-sm text-[#f1f3f5]"
                   />
                 </label>
               </div>
@@ -830,7 +844,7 @@ export function BeginnerAutoStudio({
             </>
           )}
 
-          {/* Any-Duration Picker (1m up to 1h 20m / 180m) */}
+          {/* Any-Duration Picker */}
           <div className="space-y-2 border-t border-[#1d212b] pt-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-medium text-[#c5cbd6]">
@@ -858,6 +872,7 @@ export function BeginnerAutoStudio({
                 <button
                   key={preset.minutes}
                   type="button"
+                  aria-pressed={durationMin === preset.minutes}
                   onClick={() => onStoryPatch({ lengthMinutes: preset.minutes })}
                   className={`rounded-md py-2 text-xs font-semibold whitespace-nowrap tabular-nums transition-colors ${
                     durationMin === preset.minutes
@@ -871,27 +886,20 @@ export function BeginnerAutoStudio({
             </div>
           </div>
 
-          {/* Quality Tier, Voice & Score (2-col on mobile/tablet, clean wide selects on desktop) */}
+          {/* Quality Tier, Voice & Score */}
           <div className="grid grid-cols-1 gap-3.5 border-t border-[#1d212b] pt-5 md:grid-cols-2">
             <label className="flex flex-col gap-1.5">
               <span className="text-xs font-medium text-[#c5cbd6]">Master Resolution</span>
               <select
                 value={preferredQuality}
-                title={
-                  preferredQuality === '4k'
-                    ? '4K UHD Master (3840×2160)'
-                    : preferredQuality === '1080p'
-                    ? '1080p Full HD (1920×1080)'
-                    : '720p Rapid Preview (1280×720)'
-                }
                 onChange={(e) =>
                   onStoryPatch({ preferredQuality: e.target.value as AssetResolutionTier })
                 }
                 className="h-10 w-full rounded-lg border border-[#2a2f3d] bg-[#090b0f] px-3 text-xs font-medium text-[#f1f3f5]"
               >
-                <option value="4k">4K UHD Master (3840×2160)</option>
-                <option value="1080p">1080p Full HD (1920×1080)</option>
-                <option value="720p">720p Rapid Preview (1280×720)</option>
+                <option value="4k">4K UHD 3840×2160</option>
+                <option value="1080p">1080p HD 1920×1080</option>
+                <option value="720p">720p HD 1280×720</option>
               </select>
             </label>
 
@@ -899,7 +907,6 @@ export function BeginnerAutoStudio({
               <span className="text-xs font-medium text-[#c5cbd6]">Narrator Voice</span>
               <select
                 value={narratorId}
-                title={NARRATOR_PRESETS.find((n) => n.id === narratorId)?.label}
                 onChange={(e) =>
                   onStoryPatch({ narratorPreset: e.target.value as NarratorPresetId })
                 }
@@ -917,13 +924,6 @@ export function BeginnerAutoStudio({
               <span className="text-xs font-medium text-[#c5cbd6]">Soundtrack Mood</span>
               <select
                 value={bgmMood}
-                title={
-                  bgmMood === 'dark-piano'
-                    ? 'Dark Piano Suspense'
-                    : bgmMood === 'epic-synth'
-                    ? 'Epic Orchestral Synth'
-                    : 'Mystery Lo-Fi Beat'
-                }
                 onChange={(e) =>
                   onStoryPatch({ bgmMood: e.target.value as MusicTrackMoodId })
                 }
@@ -947,6 +947,7 @@ export function BeginnerAutoStudio({
                   <button
                     key={style.id}
                     type="button"
+                    aria-pressed={active}
                     title={`${style.name} — ${style.tagline}`}
                     onClick={() => {
                       onStoryPatch({ styleId: style.id });
@@ -975,10 +976,10 @@ export function BeginnerAutoStudio({
             </div>
           </div>
 
-          {/* Auto-Director Effects Strip */}
+          {/* Motion-Comic & Polish Options (Balanced 1-column stack for 5 items) */}
           <div className="space-y-2.5 border-t border-[#1d212b] pt-5">
             <span className="text-xs font-medium text-[#c5cbd6]">Pro Motion-Comic &amp; Video Polish</span>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2">
               {[
                 {
                   label: 'Auto-Ducked Score + Tension Risers',
@@ -1023,28 +1024,13 @@ export function BeginnerAutoStudio({
                   <span>{item.label}</span>
                 </label>
               ))}
-
-              {hasPaidVideoGenerator && (
-                <label
-                  className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
-                    animateClimaxWithPaidVideo
-                      ? 'border-[#f59e0b]/40 bg-[#f59e0b]/10 text-[#fef3c7]'
-                      : 'border-[#232836] bg-[#0b0d12] text-[#8d95a6]'
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={animateClimaxWithPaidVideo}
-                    onChange={(e) => setAnimateClimaxWithPaidVideo(e.target.checked)}
-                    className="accent-[#f59e0b]"
-                  />
-                  <span className="flex items-center gap-1.5">
-                    <Video className="h-3.5 w-3.5 text-[#f59e0b]" />
-                    AI Video Climax ({settings.activeVideoProvider.toUpperCase()})
-                  </span>
-                </label>
-              )}
             </div>
+            {hasPaidVideoGenerator && (
+              <p className="flex items-center gap-1.5 text-[11px] text-[#9098a9]">
+                <Video className="h-3.5 w-3.5 text-[#f59e0b]" />
+                Paid AI Video Engine ({settings.activeVideoProvider.toUpperCase()}) stays manual per-clip in Properties so Auto-Build incurs zero extra video charges.
+              </p>
+            )}
           </div>
         </section>
 
@@ -1070,7 +1056,6 @@ export function BeginnerAutoStudio({
             </label>
           </div>
 
-          {/* Pointer-reactive 3D Parallax Hero Portrait Frame */}
           <div
             onPointerMove={(e) => {
               const rect = e.currentTarget.getBoundingClientRect();
@@ -1079,24 +1064,86 @@ export function BeginnerAutoStudio({
               setTilt({ rx: -ny * 9, ry: nx * 11 });
             }}
             onPointerLeave={() => setTilt({ rx: 0, ry: 0 })}
-            className="relative aspect-square w-full overflow-hidden rounded-xl border border-[#2b3140] bg-zinc-900"
+            className={`relative aspect-square w-full overflow-hidden rounded-xl border transition-shadow duration-300 ${
+              previewAura
+                ? 'border-[#f59e0b] shadow-[0_0_32px_rgba(245,158,11,0.38)]'
+                : 'border-[#2b3140]'
+            } bg-zinc-900`}
             style={{
               transform: `perspective(900px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
-              transition: tilt.rx === 0 && tilt.ry === 0 ? 'transform 360ms cubic-bezier(0.16, 1, 0.3, 1)' : 'none',
+              transition:
+                tilt.rx === 0 && tilt.ry === 0
+                  ? 'transform 360ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 250ms ease'
+                  : 'none',
             }}
           >
-            <img
-              src={portraitUrl}
-              alt="Locked 2D anime protagonist portrait preview"
-              crossOrigin="anonymous"
-              referrerPolicy="no-referrer"
-              className="h-full w-full object-cover transition-transform duration-500 hover:scale-105"
-            />
+            {previewView === 'ai' && aiPortraitUrl ? (
+              <StudioImage
+                src={aiPortraitUrl}
+                alt="AI-rendered 2D anime protagonist portrait preview"
+                crossOrigin="anonymous"
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-cover transition-transform duration-500 hover:scale-105"
+              />
+            ) : (
+              <>
+                <StudioImage
+                  src={portraitUrl}
+                  alt="Night rooftop stage backdrop"
+                  crossOrigin="anonymous"
+                  referrerPolicy="no-referrer"
+                  className={`h-full w-full object-cover transition-all duration-300 ${
+                    previewAura ? 'brightness-75 contrast-125' : 'brightness-90'
+                  }`}
+                />
+                {previewAura && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_52%,rgba(250,204,21,0.34),rgba(245,158,11,0.12)_48%,transparent_75%)]"
+                  />
+                )}
+                <div className="pointer-events-none absolute inset-0 flex items-end justify-center pt-5">
+                  <AnimeHeroSprite
+                    avatarConfig={avatarConfig}
+                    godModeAura={previewAura}
+                    className="h-[88%] w-[88%] drop-shadow-[0_12px_24px_rgba(0,0,0,0.85)] transition-transform duration-300"
+                  />
+                </div>
+              </>
+            )}
+
+            {aiPortraitUrl && (
+              <div className="absolute right-2.5 top-2.5 z-10 flex items-center gap-1 rounded-md border border-white/15 bg-black/75 p-0.5 backdrop-blur-xs">
+                <button
+                  type="button"
+                  aria-pressed={previewView === 'composite'}
+                  onClick={() => setPreviewView('composite')}
+                  className={`rounded px-2 py-0.5 text-[10px] font-semibold ${
+                    previewView === 'composite' ? 'bg-[#f59e0b] text-[#0c0d10]' : 'text-[#cbd5e1]'
+                  }`}
+                >
+                  2D Hero
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={previewView === 'ai'}
+                  onClick={() => setPreviewView('ai')}
+                  className={`rounded px-2 py-0.5 text-[10px] font-semibold ${
+                    previewView === 'ai' ? 'bg-[#f59e0b] text-[#0c0d10]' : 'text-[#cbd5e1]'
+                  }`}
+                >
+                  AI Render
+                </button>
+              </div>
+            )}
+
             <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent px-4 pb-3.5 pt-10">
               <p className="font-display text-sm font-bold text-white">{protagonist || 'Kai'}</p>
               <p className="text-[11px] text-[#cbd5e1]">
                 {buildMode === 'complete-ai'
-                  ? 'Synced across Auto-Studio, Character & Script'
+                  ? `Synced across Auto-Studio, Character & Script · ${
+                      previewAura ? 'God-Mode Aura On' : 'Story Mode'
+                    }`
                   : `Consistent across every frame · ${previewAura ? 'God-Mode Aura' : 'Story Mode'}`}
               </p>
             </div>
@@ -1130,8 +1177,12 @@ export function BeginnerAutoStudio({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setPreviewAura((v) => !v)}
-              className={`studio-btn flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold ${
+              aria-pressed={previewAura}
+              onClick={() => {
+                setPreviewView('composite');
+                setPreviewAura((v) => !v);
+              }}
+              className={`studio-btn flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold whitespace-nowrap ${
                 previewAura
                   ? 'border-[#f59e0b] bg-[#f59e0b]/20 text-[#fde047]'
                   : 'border-[#2a2f3d] bg-[#090b0f] text-[#b5bcc9] hover:text-white'
@@ -1143,7 +1194,7 @@ export function BeginnerAutoStudio({
             <button
               type="button"
               onClick={handleRandomizeHero}
-              className="studio-btn flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#2a2f3d] bg-[#090b0f] px-3 py-2 text-xs font-semibold text-[#f1f3f5] hover:border-[#f59e0b]"
+              className="studio-btn flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#2a2f3d] bg-[#090b0f] px-3 py-2 text-xs font-semibold text-[#f1f3f5] whitespace-nowrap hover:border-[#f59e0b]"
             >
               <Dices className="h-3.5 w-3.5 text-[#f59e0b]" />
               Randomize Hero
@@ -1153,8 +1204,8 @@ export function BeginnerAutoStudio({
               disabled={portraitLoading}
               onClick={() => void handleDrawHeroPreview()}
               aria-label="Render AI hero portrait preview"
-              title="Render AI hero portrait preview (45s safe queue)"
-              className="studio-btn flex h-9 items-center gap-1.5 rounded-lg border border-[#2a2f3d] bg-[#090b0f] px-3 text-xs font-medium text-[#d4dae4] hover:border-[#f59e0b] hover:text-[#fcd34d] disabled:opacity-50"
+              title="Render AI hero portrait preview"
+              className="studio-btn flex h-9 items-center gap-1.5 rounded-lg border border-[#2a2f3d] bg-[#090b0f] px-3 text-xs font-medium text-[#d4dae4] whitespace-nowrap hover:border-[#f59e0b] hover:text-[#fcd34d] disabled:opacity-50"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${portraitLoading ? 'animate-spin' : ''}`} />
               <span>Preview AI</span>
@@ -1218,54 +1269,65 @@ export function BeginnerAutoStudio({
             </select>
           </div>
 
-          <label className="flex flex-col gap-1 border-t border-[#1d212b] pt-3">
+          <label className="flex flex-col gap-1.5 border-t border-[#1d212b] pt-3">
             <span className="text-[11px] text-[#8d95a6]">Locked Character Anchor Prompt</span>
-            <input
-              type="text"
+            <textarea
+              rows={2}
               value={effectiveAnchor}
+              title={effectiveAnchor}
               onChange={(e) => onStoryPatch({ characterAnchor: e.target.value })}
-              className="h-9 rounded-lg border border-[#242936] bg-[#090b0f] px-3 font-mono text-[11px] text-[#d4dae4]"
+              className="w-full resize-y rounded-lg border border-[#242936] bg-[#090b0f] p-2.5 font-mono text-[11px] leading-relaxed text-[#d4dae4]"
             />
           </label>
         </section>
       </div>
 
-      {/* Production Pipeline Dock */}
-      <section className="space-y-4 rounded-xl border border-[#222633] bg-[#101218] p-6">
+      {/* 5-Step Automated Production Pipeline Dock */}
+      <section className="space-y-5 rounded-xl border border-[#222633] bg-[#101218] p-6">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1d212b] pb-3">
           <div>
             <h2 className="font-display text-sm font-semibold text-[#f1f3f5]">
-              03. Automated Production Pipeline
+              03. Automated 5-Step Film Pipeline
             </h2>
             <p className="mt-0.5 text-xs text-[#8d95a6]">
-              Multi-act story writer, 4K anime keyframe pipeline (45s safe queue), SFX/score bed, and instant export up to 3840×2160.
+              Beat-plan JSON, locked 6-pose Character Pack, deduplicated location backgrounds, cached audio, and instant 4-track Timeline assembly.
             </p>
           </div>
-          <span className="font-mono text-[11px] text-[#6d7688]">
-            {ANIME_STYLE_SUFFIX.slice(2, 58)}...
+          <span
+            title={ANIME_STYLE_SUFFIX}
+            className="max-w-full rounded-md border border-[#242936] bg-[#090b0f] px-2.5 py-1 font-mono text-[11px] leading-snug text-[#9ea7b8]"
+          >
+            2D Dark Manhwa Key Visual · Crisp Ink Lineart &amp; Rim Light
           </span>
         </div>
 
-        {/* Live Image Preload Progress Bar */}
-        {imageProgress && (building || finished) && (
+        {/* Live Overall Progress Bar + Item + ETA */}
+        {(building || finished || overallPct > 0) && (
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-medium text-[#fcd34d]">{imageProgress.label}</span>
-              <span className="font-mono tabular-nums text-[#9098a9]">{progressPct}%</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-medium text-[#fcd34d]">
+                {currentItemLabel || 'Ready'}
+              </span>
+              <span className="font-mono tabular-nums text-[#9098a9]">
+                {overallPct}%
+                {building && etaSeconds !== null && etaSeconds > 0
+                  ? ` · ETA ~${etaSeconds}s`
+                  : ''}
+              </span>
             </div>
             <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#1a1e28]">
               <div
                 className={`h-full rounded-full bg-gradient-to-r from-[#d97706] to-[#facc15] transition-all duration-300 ${
                   building ? 'studio-shimmer' : ''
                 }`}
-                style={{ width: `${progressPct}%` }}
+                style={{ width: `${Math.max(2, overallPct)}%` }}
               />
             </div>
           </div>
         )}
 
-        {/* Staggered Pipeline Steps */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {/* 5 Sequential Step Progress Cards */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {steps.map((step, idx) => (
             <div
               key={step.label}
@@ -1274,15 +1336,19 @@ export function BeginnerAutoStudio({
                   ? 'border-emerald-500/35 bg-emerald-500/10'
                   : step.status === 'running'
                   ? 'border-[#f59e0b]/55 bg-[#f59e0b]/10'
+                  : step.status === 'error'
+                  ? 'border-red-500/45 bg-red-500/10'
                   : 'border-[#202430] bg-[#0b0d12]'
               }`}
-              style={{ animationDelay: `${idx * 45}ms` }}
+              style={{ animationDelay: `${idx * 40}ms` }}
             >
               <div className="mt-0.5 shrink-0">
                 {step.status === 'done' ? (
                   <CheckCircle2 className="studio-pop h-4 w-4 text-emerald-400" />
                 ) : step.status === 'running' ? (
                   <Loader2 className="h-4 w-4 animate-spin text-[#f59e0b]" />
+                ) : step.status === 'error' ? (
+                  <AlertTriangle className="h-4 w-4 text-red-400" />
                 ) : (
                   <Circle className="h-4 w-4 text-[#4a5263]" />
                 )}
@@ -1291,16 +1357,127 @@ export function BeginnerAutoStudio({
                 <p className="text-xs font-semibold text-[#f1f3f5]">
                   {idx + 1}. {step.label}
                 </p>
-                <p className="mt-0.5 text-[11px] text-[#8d95a6]">{step.detail}</p>
+                <p className="mt-0.5 text-[11px] leading-snug text-[#8d95a6]">{step.detail}</p>
               </div>
             </div>
           ))}
         </div>
 
+        {/* Live Step 2 Pose Pack Thumbnail Grid (6 Poses) */}
+        {(building || hasAnyPoseThumbs) && (
+          <div className="space-y-2 border-t border-[#1d212b] pt-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[#f1f3f5]">
+                Hero Pose Pack (6 Locked Poses)
+              </span>
+              <span className="font-mono text-[11px] text-[#8d95a6] tabular-nums">
+                {poseThumbEntries.filter((p) => Boolean(p.url)).length}/6 ready
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-6">
+              {poseThumbEntries.map((pose) => (
+                <div
+                  key={pose.key}
+                  className="overflow-hidden rounded-lg border border-[#252a37] bg-[#0b0d12]"
+                >
+                  <div className="relative aspect-square w-full bg-[#131722]">
+                    {pose.url ? (
+                      <StudioImage
+                        src={pose.url}
+                        alt={`${protagonist} — ${pose.label}`}
+                        className="h-full w-full object-contain p-1"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-[10px] text-[#5c6475]">
+                        Pending
+                      </div>
+                    )}
+                  </div>
+                  <p className="truncate border-t border-[#1d212b] px-2 py-1 text-center text-[10px] font-medium text-[#cbd5e1]">
+                    {pose.label}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Live Step 3 Unique Deduplicated Scene Locations Row */}
+        {locationThumbs.length > 0 && (
+          <div className="space-y-2 border-t border-[#1d212b] pt-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[#f1f3f5]">
+                Unique Scene Backgrounds (Deduplicated)
+              </span>
+              <span className="font-mono text-[11px] text-[#8d95a6] tabular-nums">
+                {locationThumbs.length} locations cached
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-6">
+              {locationThumbs.map((loc) => (
+                <div
+                  key={loc.id}
+                  className="overflow-hidden rounded-lg border border-[#252a37] bg-[#0b0d12]"
+                >
+                  <div className="aspect-video w-full bg-[#131722]">
+                    <StudioImage
+                      src={loc.url}
+                      alt={loc.name}
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                  <p className="truncate border-t border-[#1d212b] px-2 py-1 text-[10px] font-medium capitalize text-[#cbd5e1]">
+                    {loc.name}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Error & 1-Click Retry From Checkpoint */}
         {errorMsg && (
-          <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
-            {errorMsg}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-500/35 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-200">
+            <span>{errorMsg}</span>
+            <button
+              type="button"
+              disabled={building}
+              onClick={() => void handleBuildEntireVideo(Boolean(resumeCheckpoint))}
+              className="studio-btn flex items-center gap-1.5 rounded-md bg-red-500/25 px-3 py-1.5 text-[11px] font-semibold text-red-100 whitespace-nowrap hover:bg-red-500/40"
+            >
+              <RotateCcw className="h-3 w-3" />
+              Retry From Checkpoint
+            </button>
+          </div>
+        )}
+
+        {/* Device Voice Fallback Helpers (or Post-Build Voiceover Option) */}
+        {(voiceModeResult === 'device-fallback' || (finished && !settings.openaiKey.trim())) && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#293040] bg-[#0b0d12] px-3.5 py-2.5 text-xs">
+            <span className="text-[#c5cbd6]">
+              No OpenAI TTS key saved — Timeline uses live device speech preview. Upload one narration MP3 or add an OpenAI key to bake voiceover directly into exported video.
+            </span>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => mp3InputRef.current?.click()}
+                className="studio-btn flex items-center gap-1.5 rounded-md border border-[#3a4254] bg-[#161922] px-2.5 py-1.5 text-[11px] font-semibold text-[#f1f3f5] whitespace-nowrap hover:border-[#f59e0b]"
+              >
+                <Upload className="h-3 w-3 text-[#f59e0b]" />
+                Upload Narration MP3
+              </button>
+              {onOpenApiKeys && (
+                <button
+                  type="button"
+                  onClick={onOpenApiKeys}
+                  className="studio-btn flex items-center gap-1.5 rounded-md border border-[#3a4254] bg-[#161922] px-2.5 py-1.5 text-[11px] font-semibold text-[#fcd34d] whitespace-nowrap hover:border-[#f59e0b]"
+                >
+                  <KeyRound className="h-3 w-3" />
+                  Add OpenAI Key
+                </button>
+              )}
+            </div>
+          </div>
         )}
 
         {finished && (
@@ -1311,14 +1488,14 @@ export function BeginnerAutoStudio({
                   Your {durationMin}-minute 60fps animated film &amp; thumbnail are ready!
                 </p>
                 <p className="text-xs text-[#9aa3b4]">
-                  Ready to preview on Timeline or export in 720p HD, 1080p Full HD, 4K UHD (3840×2160), or 9:16 Vertical Shorts.
+                  Every beat, sprite pose, background, subtitle, and SFX track is editable on Timeline and ready for 1-click export.
                 </p>
               </div>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={onOpenTimeline}
-                  className="studio-btn flex items-center gap-1.5 rounded-lg bg-[#f59e0b] px-4 py-2 text-xs font-bold text-[#0c0d10] hover:bg-[#fbbf24]"
+                  className="studio-btn flex items-center gap-1.5 rounded-lg bg-[#f59e0b] px-4 py-2 text-xs font-bold text-[#0c0d10] whitespace-nowrap hover:bg-[#fbbf24]"
                 >
                   <Play className="h-3.5 w-3.5 fill-current" />
                   Open Timeline &amp; Play
@@ -1326,7 +1503,7 @@ export function BeginnerAutoStudio({
                 <button
                   type="button"
                   onClick={onOpenExport}
-                  className="studio-btn flex items-center gap-1.5 rounded-lg border border-[#3a4254] bg-[#161922] px-3.5 py-2 text-xs font-semibold text-[#f1f3f5] hover:border-[#f59e0b]"
+                  className="studio-btn flex items-center gap-1.5 rounded-lg border border-[#3a4254] bg-[#161922] px-3.5 py-2 text-xs font-semibold text-[#f1f3f5] whitespace-nowrap hover:border-[#f59e0b]"
                 >
                   <Film className="h-3.5 w-3.5" />
                   Export 4K / HD / 9:16
@@ -1384,7 +1561,7 @@ export function BeginnerAutoStudio({
                           setThumbRendering(false);
                         }
                       }}
-                      className="studio-btn flex items-center gap-1.5 rounded-lg border border-[#3a4254] bg-[#181c26] px-3 py-1.5 text-[11px] font-semibold text-[#f1f3f5] hover:border-[#f59e0b] disabled:opacity-50"
+                      className="studio-btn flex items-center gap-1.5 rounded-lg border border-[#3a4254] bg-[#181c26] px-3 py-1.5 text-[11px] font-semibold text-[#f1f3f5] whitespace-nowrap hover:border-[#f59e0b] disabled:opacity-50"
                     >
                       {thumbRendering ? (
                         <Loader2 className="h-3 w-3 animate-spin" />
@@ -1403,7 +1580,7 @@ export function BeginnerAutoStudio({
                         a.click();
                         a.remove();
                       }}
-                      className="studio-btn flex items-center gap-1.5 rounded-lg bg-[#f59e0b] px-3 py-1.5 text-[11px] font-bold text-[#0c0d10] hover:bg-[#fbbf24]"
+                      className="studio-btn flex items-center gap-1.5 rounded-lg bg-[#f59e0b] px-3 py-1.5 text-[11px] font-bold text-[#0c0d10] whitespace-nowrap hover:bg-[#fbbf24]"
                     >
                       <Download className="h-3 w-3" />
                       Download Thumbnail PNG

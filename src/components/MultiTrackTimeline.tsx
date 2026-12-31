@@ -17,6 +17,7 @@ import {
   EXPRESSION_PRESETS,
   formatDurationLabel,
 } from '../lib/constants';
+import { StudioImage } from './StudioImage';
 
 interface MultiTrackTimelineProps {
   scenes: TimelineScene[];
@@ -309,7 +310,7 @@ export function MultiTrackTimeline({
                         : 'border-[#2b3140] hover:border-[#4b556a]'
                     }`}
                   >
-                    <img
+                    <StudioImage
                       src={scene.backgroundUrl}
                       alt={scene.chapterTitle}
                       referrerPolicy="no-referrer"
@@ -357,11 +358,12 @@ export function MultiTrackTimeline({
                         : 'border-[#332c20] bg-[#1e1a14] hover:border-[#6e5628]'
                     }`}
                   >
-                    <img
+                    <StudioImage
                       src={scene.spriteUrl}
                       alt={exprLabel}
                       referrerPolicy="no-referrer"
-                      className="h-7 w-7 shrink-0 rounded bg-black/30 object-contain"
+                      wrapperClassName="!h-7 !w-7 shrink-0 rounded bg-black/30"
+                      className="h-full w-full object-contain"
                     />
                     <div className="min-w-0">
                       <p className="truncate text-[10px] font-semibold text-[#fde68a]">

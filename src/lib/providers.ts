@@ -21,6 +21,7 @@ import {
 } from './constants';
 import {
   buildCharacterAnchor,
+  CLEAN_2D_NEGATIVE_PROMPT,
   computeStorySeed,
 } from './animeImageEngine';
 
@@ -274,11 +275,19 @@ export async function generateImageWithProvider(
     aspectRatio?: '1:1' | '16:9';
     referenceImageDataUrl?: string | null;
     resolutionTier?: AssetResolutionTier;
+    negativePrompt?: string;
+    seed?: number;
   } = {}
 ): Promise<string> {
   const provider = settings.activeImageProvider;
   const aspectRatio = options.aspectRatio ?? '1:1';
   const tier = options.resolutionTier ?? '1080p';
+  const negativePrompt = options.negativePrompt ?? CLEAN_2D_NEGATIVE_PROMPT;
+  const promptWithAvoid = negativePrompt
+    ? `${prompt}. Avoid: ${negativePrompt}`
+    : prompt;
+
+
 
   if (provider === 'gemini') {
     if (!settings.geminiKey.trim()) {
@@ -294,7 +303,7 @@ export async function generateImageWithProvider(
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          instances: [{ prompt }],
+          instances: [{ prompt: promptWithAvoid }],
           parameters: { sampleCount: 1, aspectRatio },
         }),
       });
@@ -317,7 +326,7 @@ export async function generateImageWithProvider(
         });
       }
     }
-    parts.push({ text: prompt });
+    parts.push({ text: promptWithAvoid });
 
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
       model
@@ -370,7 +379,7 @@ export async function generateImageWithProvider(
       },
       body: JSON.stringify({
         model,
-        prompt,
+        prompt: promptWithAvoid,
         n: 1,
         size: model === 'dall-e-3' && aspectRatio === '16:9' ? '1792x1024' : size,
       }),
@@ -392,7 +401,7 @@ export async function generateImageWithProvider(
     if (!settings.openrouterImageModel.trim()) {
       throw new Error('Choose an image-capable OpenRouter model in API Keys & Models.');
     }
-    const content: Array<Record<string, unknown>> = [{ type: 'text', text: prompt }];
+    const content: Array<Record<string, unknown>> = [{ type: 'text', text: promptWithAvoid }];
     if (options.referenceImageDataUrl) {
       content.push({
         type: 'image_url',
@@ -443,6 +452,8 @@ export async function generateImageWithProvider(
       },
       body: JSON.stringify({
         prompt,
+        negative_prompt: negativePrompt,
+        ...(typeof options.seed === 'number' ? { seed: options.seed } : {}),
         aspect_ratio: aspectRatio === '16:9' ? '16:9' : '1:1',
         output_format: 'png',
         raw: tier === '4k',
@@ -941,7 +952,7 @@ export function buildLocalStoryBlueprint(
   }> = [
     {
       chapterTitle: 'The Ordinary Lie',
-      expression: 'neutral',
+      expression: avatarConfig.expression || 'neutral',
       bg: 'suburban-street',
       camera: 'zoom-in',
       mood: 'calm',

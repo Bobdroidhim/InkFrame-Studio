@@ -13,6 +13,7 @@ export type ExpressionId =
   | 'angry'
   | 'sad'
   | 'pointing'
+  | 'laughing'
   | 'god-mode';
 
 export type SpriteBackgroundMode = 'chroma' | 'transparent' | 'dark-sky';
@@ -127,7 +128,8 @@ export interface StudioAsset {
   prompt?: string;
   resolution?: AssetResolutionTier;
   videoUrl?: string;
-  source: 'starter' | 'canvas' | 'ai';
+  mediaKind?: 'image' | 'video';
+  source: 'starter' | 'canvas' | 'ai' | 'upload';
   createdAt: number;
 }
 
@@ -160,6 +162,10 @@ export interface TimelineScene {
   visualPrompt?: string;
   mood?: SceneMoodId;
   transitionType?: SceneTransitionId;
+  locationId?: string;
+  cameraFraming?: 'wide' | 'medium' | 'close-up';
+  propOrCallout?: string;
+  sfxCue?: 'whoosh' | 'boom' | 'rain' | 'spark' | 'none';
 }
 
 export interface StoryProject {
@@ -185,6 +191,9 @@ export interface StoryProject {
   autoBuildMode?: 'quick' | 'complete-ai';
   completeAiPrompt?: string;
   preferredQuality?: AssetResolutionTier;
+  rateLimitDelayMs?: number;
+  posePack?: Partial<Record<ExpressionId, string>>;
+  paperGrainInkContrast?: boolean;
 }
 
 export interface ExpressionPreset {

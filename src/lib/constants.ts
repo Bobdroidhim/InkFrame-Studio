@@ -14,9 +14,21 @@ import {
   StudioAsset,
   SubtitleStyleId,
 } from '../types/studio';
+import {
+  CLEAN_2D_BG_WRAPPER,
+  CLEAN_2D_CHAR_WRAPPER,
+  CLEAN_2D_NEGATIVE_PROMPT,
+  CLEAN_2D_STYLE_LABEL,
+} from './animeImageEngine';
 
-export const ART_STYLE_LOCK =
-  '2D dark anime webtoon illustration, crisp ink lineart, dramatic rim lighting, expressive anime eyes, moody shadows, detailed background, manhwa key visual, masterpiece, no 3D render, no watermark';
+export {
+  CLEAN_2D_BG_WRAPPER,
+  CLEAN_2D_CHAR_WRAPPER,
+  CLEAN_2D_NEGATIVE_PROMPT,
+  CLEAN_2D_STYLE_LABEL,
+};
+
+export const ART_STYLE_LOCK = CLEAN_2D_CHAR_WRAPPER;
 
 export const STARTER_BG_NIGHT_ROOFTOP = '/src/assets/images/bg_night_rooftop_1798675220288.jpg';
 export const STARTER_BG_HALLWAY = '/src/assets/images/bg_highschool_hallway_1798675219624.jpg';
@@ -26,12 +38,11 @@ export const STARTER_BG_STORMY = '/src/assets/images/bg_stormy_sky_1798675220379
 export const HAND_DRAWN_STYLES: HandDrawnStylePreset[] = [
   {
     id: 'manhwa',
-    name: 'Dark Manhwa Key Visual',
-    tagline: 'Crisp ink lineart & dramatic rim lighting',
-    strokeWidth: 6.5,
+    name: CLEAN_2D_STYLE_LABEL,
+    tagline: 'Thick uniform dark ink outlines & solid flat cel colors',
+    strokeWidth: 7.5,
     inkColor: '#121318',
-    promptAddendum:
-      '2D dark anime manhwa key visual illustration, crisp ink lineart, moody high-contrast shadows, dramatic rim lighting.',
+    promptAddendum: CLEAN_2D_CHAR_WRAPPER,
     palettePreview: ['#1c2438', '#364152', '#f59e0b', '#e6e8ec'],
   },
   {
@@ -191,12 +202,20 @@ export const EXPRESSION_PRESETS: ExpressionPreset[] = [
     keyHint: '6',
   },
   {
+    id: 'laughing',
+    label: 'Laughing',
+    shortLabel: 'Laughing',
+    promptDetail:
+      'joyful laughing expression, cheerful squinted happy eyes, wide open laughing mouth, lighthearted relaxed shoulders',
+    keyHint: '7',
+  },
+  {
     id: 'god-mode',
     label: 'Power-Up (Gold Eyes)',
     shortLabel: 'Power-Up',
     promptDetail:
       'intense glowing flat bright gold eyes with zero pupils, dramatic jagged flat golden yellow vector energy aura outlining the whole silhouette, wind-swept raised hair spikes, calm intimidating power pose',
-    keyHint: '7',
+    keyHint: '8',
   },
 ];
 
@@ -422,6 +441,8 @@ export const STARTER_ASSETS: StudioAsset[] = [
   },
 ];
 
+export const DEFAULT_EXPRESSION = 'neutral' as const;
+
 export const DEFAULT_AVATAR_CONFIG: AvatarConfig = {
   hairStyle: 'shaggy',
   hairColor: '#1f2430',
@@ -433,7 +454,7 @@ export const DEFAULT_AVATAR_CONFIG: AvatarConfig = {
   outfitAccent: '#f59e0b',
   accessory: 'scarf',
   accessoryColor: '#b91c1c',
-  expression: 'neutral',
+  expression: DEFAULT_EXPRESSION,
   backgroundMode: 'transparent',
   flipHorizontal: false,
   styleId: 'manhwa',
@@ -531,21 +552,20 @@ export function buildCharacterPrompt(
   const style = HAND_DRAWN_STYLES.find((s) => s.id === styleId) ?? HAND_DRAWN_STYLES[0];
   const preset = EXPRESSION_PRESETS.find((e) => e.id === expressionId);
   const bgInstruction =
-    backgroundMode === 'chroma'
-      ? 'placed cleanly on a solid flat pure chroma key bright green background (#00FF00) with zero shadows or textures on the background'
-      : backgroundMode === 'dark-sky'
-      ? 'placed cleanly against a simple flat dark navy night sky background (#101526) with a few tiny flat stars'
-      : 'isolated cleanly on a plain solid pure white or flat neutral background for easy cutout';
+    backgroundMode === 'dark-sky'
+      ? 'placed cleanly against a simple flat dark navy night sky background (#101526) with crisp distant stars'
+      : 'placed cleanly on a solid flat pure chroma green background (#00FF00) with zero shadows or textures on the background for clean cutout';
 
   const refLine = hasReference
-    ? 'Strictly preserve the exact character face, hairstyle, hair color, eye color, and outfit design from the attached reference character image.'
-    : 'Single memorable young adult anime storytelling protagonist, waist-up character portrait centered with generous margin around head and shoulders.';
+    ? 'Strictly preserve the exact character face, hairstyle, hair color, eye color, and outfit palette from the character anchor and reference.'
+    : 'Single memorable young protagonist character sprite with consistent color palette and outfit.';
 
   const poseLine = customPose.trim()
     ? `Custom pose and action: ${customPose.trim()}.`
     : `Expression and pose: ${preset?.promptDetail ?? 'calm neutral waist-up pose'}.`;
 
-  return `${ART_STYLE_LOCK} ${style.promptAddendum} ${refLine} ${poseLine} Framing: crisp character portrait ${bgInstruction}. No text, no speech bubbles, no watermarks.`;
+  const styleLine = style.id === 'manhwa' ? '' : `${style.promptAddendum} `;
+  return `${CLEAN_2D_CHAR_WRAPPER}. ${styleLine}${refLine} ${poseLine} Framing: ${bgInstruction}.`;
 }
 
 export function buildBackgroundPrompt(
@@ -554,9 +574,10 @@ export function buildBackgroundPrompt(
   styleId: HandDrawnStyleId = 'manhwa'
 ): string {
   const style = HAND_DRAWN_STYLES.find((s) => s.id === styleId) ?? HAND_DRAWN_STYLES[0];
-  return `${ART_STYLE_LOCK} ${style.promptAddendum} Wide 16:9 widescreen animation background layout: ${sceneDescription.trim()}.${
+  const styleLine = style.id === 'manhwa' ? '' : ` ${style.promptAddendum}`;
+  return `${CLEAN_2D_BG_WRAPPER}.${styleLine} Wide 16:9 widescreen animation background layout: ${sceneDescription.trim()}.${
     mood ? ` Color palette mood: ${mood}.` : ''
-  } Leave open balanced negative space in the lower center for compositing a 2D character sprite. No characters, no people, no text, no watermarks.`;
+  } Keep uncluttered floor/foreground space for compositing a 2D hero sprite.`;
 }
 
 export const DURATION_PRESETS: Array<{ minutes: number; label: string }> = [

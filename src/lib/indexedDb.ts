@@ -4,15 +4,83 @@ import {
   ProfileAvatarId,
   SavedProjectRecord,
 } from '../types/vault';
+import type {
+  AssetResolutionTier,
+  ExpressionId,
+  HandDrawnStyleId,
+  MusicTrackMoodId,
+  NarratorPresetId,
+  StudioAsset,
+} from '../types/studio';
 
 const DB_NAME = 'inkframe_studio_vault_v1';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 const STORES = {
   profiles: 'profiles',
   projects: 'projects',
   meta: 'meta',
+  autoBuildCheckpoints: 'autoBuildCheckpoints',
+  mediaCache: 'mediaCache',
 } as const;
+
+export type PosePackKey = 'neutral' | 'talking' | 'shocked' | 'sad' | 'pointing' | 'laughing';
+
+export interface AutoBuildLocation {
+  id: string;
+  name: string;
+  description: string;
+}
+
+export interface AutoBuildBeat {
+  narration: string;
+  durationSec: number;
+  locationId: string;
+  pose: ExpressionId;
+  cameraPreset: 'wide' | 'medium' | 'close-up' | 'slow-zoom' | 'punch-zoom' | 'subtle-shake';
+  propOrCallout?: string;
+  sfxCue: 'whoosh' | 'boom' | 'rain' | 'spark' | 'none';
+}
+
+export interface StructuredBeatPlan {
+  videoTitle: string;
+  hero: {
+    name: string;
+    outfit: string;
+    colorDescription: string;
+  };
+  locations: AutoBuildLocation[];
+  beats: AutoBuildBeat[];
+  usedAi: boolean;
+}
+
+export interface AutoBuildCheckpoint {
+  id: string;
+  prompt: string;
+  buildMode: 'quick' | 'complete-ai';
+  lengthMinutes: number;
+  styleId: HandDrawnStyleId;
+  preferredQuality: AssetResolutionTier;
+  narratorPreset: NarratorPresetId;
+  bgmMood: MusicTrackMoodId;
+  rateLimitDelayMs: number;
+  consistentSeed: number;
+  completedStep: 0 | 1 | 2 | 3 | 4 | 5;
+  beatPlan?: StructuredBeatPlan;
+  posePack: Partial<Record<PosePackKey, string>>;
+  locationBackgrounds: Record<string, string>;
+  audioByBeatIndex: Record<number, string>;
+  voiceMode?: 'openai-tts' | 'device-fallback';
+  createdAssets: StudioAsset[];
+  updatedAt: number;
+}
+
+export interface CachedMediaRecord {
+  key: string;
+  kind: 'image' | 'audio';
+  dataUrl: string;
+  updatedAt: number;
+}
 
 export const PROFILE_AVATAR_OPTIONS: Array<{
   id: ProfileAvatarId;
@@ -56,6 +124,12 @@ function openDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(STORES.meta)) {
         db.createObjectStore(STORES.meta, { keyPath: 'key' });
+      }
+      if (!db.objectStoreNames.contains(STORES.autoBuildCheckpoints)) {
+        db.createObjectStore(STORES.autoBuildCheckpoints, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(STORES.mediaCache)) {
+        db.createObjectStore(STORES.mediaCache, { keyPath: 'key' });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -215,4 +289,89 @@ export async function importAccountBackupJson(jsonText: string): Promise<{
     profileCount: parsed.profiles.length,
     projectCount: projList.length,
   };
+}
+
+export async function saveAutoBuildCheckpoint(checkpoint: AutoBuildCheckpoint): Promise<void> {
+  const db = await openDb();
+  const tx = db.transaction(STORES.autoBuildCheckpoints, 'readwrite');
+  await reqToPromise(
+    tx.objectStore(STORES.autoBuildCheckpoints).put({
+      ...checkpoint,
+      id: checkpoint.id || 'active',
+      updatedAt: Date.now(),
+    })
+  );
+  db.close();
+}
+
+export async function loadAutoBuildCheckpoint(
+  id = 'active'
+): Promise<AutoBuildCheckpoint | null> {
+  try {
+    const db = await openDb();
+    const tx = db.transaction(STORES.autoBuildCheckpoints, 'readonly');
+    const row = await reqToPromise<AutoBuildCheckpoint | undefined>(
+      tx.objectStore(STORES.autoBuildCheckpoints).get(id)
+    );
+    db.close();
+    return row ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function clearAutoBuildCheckpoint(id = 'active'): Promise<void> {
+  try {
+    const db = await openDb();
+    const tx = db.transaction(STORES.autoBuildCheckpoints, 'readwrite');
+    await reqToPromise(tx.objectStore(STORES.autoBuildCheckpoints).delete(id));
+    db.close();
+  } catch {
+    // Ignore storage delete errors
+  }
+}
+
+export async function putCachedMedia(
+  key: string,
+  dataUrl: string,
+  kind: 'image' | 'audio'
+): Promise<void> {
+  try {
+    const db = await openDb();
+    const tx = db.transaction(STORES.mediaCache, 'readwrite');
+    await reqToPromise(
+      tx.objectStore(STORES.mediaCache).put({
+        key,
+        kind,
+        dataUrl,
+        updatedAt: Date.now(),
+      } satisfies CachedMediaRecord)
+    );
+    db.close();
+  } catch {
+    // Ignore quota errors gracefully
+  }
+}
+
+export async function getCachedMedia(key: string): Promise<string | null> {
+  try {
+    const db = await openDb();
+    const tx = db.transaction(STORES.mediaCache, 'readonly');
+    const row = await reqToPromise<CachedMediaRecord | undefined>(
+      tx.objectStore(STORES.mediaCache).get(key)
+    );
+    db.close();
+    return row?.dataUrl ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => reject(reader.error ?? new Error('Failed to read blob'));
+    reader.readAsDataURL(blob);
+  });
 }

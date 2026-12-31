@@ -155,6 +155,7 @@ export function loadStoryProject(avatarFallback: AvatarConfig): StoryProject | n
       protagonistName: parsed.protagonistName || 'Kai',
       lengthMinutes: Number(parsed.lengthMinutes) || prefs.lengthMinutes || 5,
       consistentSeed: parsed.consistentSeed ?? prefs.consistentSeed,
+      paperGrainInkContrast: parsed.paperGrainInkContrast !== false,
       scenes,
     };
   } catch {
@@ -163,21 +164,37 @@ export function loadStoryProject(avatarFallback: AvatarConfig): StoryProject | n
 }
 
 export function saveStoryProject(story: StoryProject): void {
+  const clean: StoryProject = {
+    ...story,
+    scenes: story.scenes.map((s) => ({
+      ...s,
+      audioUrl: s.audioUrl?.startsWith('blob:') ? undefined : s.audioUrl,
+    })),
+  };
   try {
-    // Strip large blob URLs before saving to localStorage
-    const clean: StoryProject = {
-      ...story,
-      scenes: story.scenes.map((s) => ({
-        ...s,
-        audioUrl: s.audioUrl?.startsWith('blob:') ? undefined : s.audioUrl,
-      })),
-    };
     localStorage.setItem(KEYS.story, JSON.stringify(clean));
-    saveCreatorPrefs({
-      consistentSeed: story.consistentSeed,
-      lengthMinutes: story.lengthMinutes,
-    });
   } catch {
-    // Ignore quota errors gracefully
+    try {
+      // If data:audio/base64 payloads exceed localStorage 5MB quota, keep lightweight URLs (IndexedDB stores full data URLs)
+      const light: StoryProject = {
+        ...clean,
+        posePack: undefined,
+        scenes: clean.scenes.map((s) => ({
+          ...s,
+          audioUrl: s.audioUrl?.startsWith('data:') ? undefined : s.audioUrl,
+          spriteUrl:
+            s.spriteUrl?.startsWith('data:') && s.spriteUrl.length > 90000
+              ? s.backgroundUrl
+              : s.spriteUrl,
+        })),
+      };
+      localStorage.setItem(KEYS.story, JSON.stringify(light));
+    } catch {
+      // Ignore quota errors gracefully
+    }
   }
+  saveCreatorPrefs({
+    consistentSeed: story.consistentSeed,
+    lengthMinutes: story.lengthMinutes,
+  });
 }
