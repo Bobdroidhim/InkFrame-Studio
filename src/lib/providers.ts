@@ -20,9 +20,7 @@ import {
   resolveBackgroundUrl,
 } from './constants';
 import {
-  buildAnimeScenePrompt,
   buildCharacterAnchor,
-  buildPollinationsUrl,
   computeStorySeed,
 } from './animeImageEngine';
 
@@ -1155,20 +1153,42 @@ export function buildLocalStoryBlueprint(
 
   const keyframesBudget = Math.min(targetScenes, clampedMin <= 10 ? targetScenes : 18);
   const keyframeUrls: string[] = [];
-
   const scenes: TimelineScene[] = [];
   let runningSec = 0;
 
+  const hookCore = (promptFlavor || cleanTitle)
+    .replace(/^what if\s+/i, '')
+    .replace(/[?.!]+$/, '')
+    .trim();
+  const beatOffset = Math.abs(seed) % beats.length;
+  const beatUsageCount = new Map<number, number>();
+
   for (let idx = 0; idx < targetScenes; idx++) {
-    const templateIdx =
-      targetScenes <= beats.length
-        ? Math.round((idx / Math.max(1, targetScenes - 1)) * (beats.length - 1))
-        : Math.floor((idx / targetScenes) * beats.length) % beats.length;
+    // Spread cleanly across the 18 beats, keeping opening & finale anchored while varying middle beats by title/seed
+    let templateIdx: number;
+    if (idx === 0) {
+      templateIdx = 0;
+    } else if (idx === targetScenes - 1) {
+      templateIdx = beats.length - 1;
+    } else if (targetScenes <= beats.length) {
+      const middleRatio = idx / Math.max(1, targetScenes - 1);
+      const rawIdx = Math.round(middleRatio * (beats.length - 1));
+      templateIdx =
+        idx % 4 === 2 && beats.length > 6
+          ? 1 + ((rawIdx + (beatOffset % 3)) % (beats.length - 2))
+          : rawIdx;
+    } else {
+      templateIdx = (Math.floor((idx / targetScenes) * beats.length) + (beatOffset % 2)) % beats.length;
+    }
+
     const beat = beats[templateIdx];
     const actIdx = Math.min(actLabels.length - 1, Math.floor((idx / targetScenes) * actLabels.length));
     const actNumber = actIdx + 1;
-    const cycleRound = Math.floor((idx * beats.length) / targetScenes);
-    const chapterSuffix = cycleRound > 0 ? ` · Part ${cycleRound + 1}` : '';
+
+    // Sequential Part numbering per repeated beat (never jumps from Part 2 to Part 4)
+    const usedSoFar = (beatUsageCount.get(templateIdx) ?? 0) + 1;
+    beatUsageCount.set(templateIdx, usedSoFar);
+    const chapterSuffix = usedSoFar > 1 ? ` · Part ${usedSoFar}` : '';
     const isGod = beat.expression === 'god-mode' || Boolean(beat.powerAura);
 
     const variance = idx % 3 === 0 ? 1.12 : idx % 3 === 1 ? 0.94 : 0.96;
@@ -1178,38 +1198,32 @@ export function buildLocalStoryBlueprint(
         : Math.min(85, Math.max(5, Math.round(avgSecPerScene * variance * 10) / 10));
     runningSec += sceneDur;
 
-    // For long-form 20m-80m timelines, share up to 18 crisp keyframes cleanly to avoid stalling browsers
+    // Share up to 18 starter/safe keyframes without spamming Pollinations inside blueprint generation
     const keyframeSlot = Math.floor((idx / targetScenes) * keyframesBudget);
     let imageUrl = keyframeUrls[keyframeSlot];
     if (!imageUrl) {
-      const promptWithConcept = promptFlavor
-        ? `${beat.visualPrompt}, inspired by: ${promptFlavor.slice(0, 120)}`
-        : beat.visualPrompt;
-      const fullPrompt = buildAnimeScenePrompt({
-        characterAnchor: anchor,
-        visualPrompt: promptWithConcept,
-        expression: beat.expression,
-        backgroundPreset: beat.bg,
-        mood: beat.mood,
-        powerAura: isGod,
-      });
-      imageUrl = buildPollinationsUrl(fullPrompt, seed + keyframeSlot * 17, { width: 1280, height: 720 });
+      imageUrl = resolveBackgroundUrl(beat.bg);
       keyframeUrls[keyframeSlot] = imageUrl;
     }
 
-    const cycleNarration =
-      targetScenes <= beats.length
-        ? beat.text
-        : idx % 4 === 1 && promptFlavor
-        ? `${beat.text} Still echoing inside your memory: ${promptFlavor.slice(0, 110)}. Every second pushes ${name} closer to a point of no return.`
-        : beat.text;
+    // Dynamically personalize narration around the chosen Video Title & Hero Name
+    let customNarration = beat.text;
+    if (idx === 0) {
+      customNarration = `Imagine this: ${hookCore}. Everybody calls you ${name}, and until tonight you swore you were as ordinary as everyone else on your street.`;
+    } else if (idx === 2) {
+      customNarration = `Then the rule breaks right in front of you: "${cleanTitle}" Your pulse spikes, every clock ticks backward, and the people beside you freeze mid-sentence.`;
+    } else if (idx === Math.floor(targetScenes * 0.55)) {
+      customNarration = `${beat.text} Still echoing in ${name}'s head is the truth of ${hookCore.slice(0, 90)}—and nobody can stop what comes next.`;
+    } else if (targetScenes > beats.length && idx % 4 === 1 && hookCore) {
+      customNarration = `${beat.text} Every second pushes ${name} deeper into "${hookCore.slice(0, 90)}".`;
+    }
 
     scenes.push({
-      id: `scene-${Date.now()}-${idx}`,
+      id: `scene-${Date.now()}-${idx}-${seed % 1000}`,
       chapterNumber: idx + 1,
       actNumber,
       chapterTitle: `${beat.chapterTitle}${chapterSuffix}`,
-      narration: cycleNarration,
+      narration: customNarration,
       expression: beat.expression,
       backgroundPreset: beat.bg,
       backgroundUrl: imageUrl,
@@ -1223,7 +1237,7 @@ export function buildLocalStoryBlueprint(
       lipSync: false,
       cameraNote: `${actLabels[actIdx]} · ${beat.cameraNote}`,
       powerAura: isGod,
-      visualPrompt: beat.visualPrompt,
+      visualPrompt: `${beat.visualPrompt}, story theme: ${hookCore.slice(0, 100)}`,
       mood: beat.mood,
       transitionType: beat.transition,
       resolutionTag: '720p',
@@ -1367,8 +1381,8 @@ export function extractScenesFromAIResponse(
   const trimmed = raw.trim();
   const jsonMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
   const candidate = jsonMatch ? jsonMatch[1].trim() : trimmed;
-  const anchor = customAnchor?.trim() || buildCharacterAnchor(avatarConfig);
-  const seed = seedOverride ?? computeStorySeed(anchor + trimmed.slice(0, 80));
+  void customAnchor;
+  void seedOverride;
 
   const makeScene = (
     idx: number,
@@ -1387,15 +1401,7 @@ export function extractScenesFromAIResponse(
     const resolvedBg = mapBackgroundAlias(bgPreset);
     const mood = mapMoodAlias(moodRaw || '', isGod ? 'god-mode' : expr, resolvedBg);
     const transitionType = mapTransitionAlias(transitionRaw || '', cameraMotion, expr);
-    const fullPrompt = buildAnimeScenePrompt({
-      characterAnchor: anchor,
-      visualPrompt,
-      expression: isGod ? 'god-mode' : expr,
-      backgroundPreset: resolvedBg,
-      mood,
-      powerAura: isGod,
-    });
-    const imageUrl = buildPollinationsUrl(fullPrompt, seed, { width: 1280, height: 720 });
+    const starterUrl = resolveBackgroundUrl(resolvedBg);
     return {
       id: `scene-${Date.now()}-${idx}`,
       chapterNumber: idx + 1,
@@ -1403,9 +1409,9 @@ export function extractScenesFromAIResponse(
       narration,
       expression: isGod ? 'god-mode' : expr,
       backgroundPreset: resolvedBg,
-      backgroundUrl: imageUrl || resolveBackgroundUrl(resolvedBg),
-      spriteUrl: imageUrl,
-      spriteOpenUrl: imageUrl,
+      backgroundUrl: starterUrl,
+      spriteUrl: starterUrl,
+      spriteOpenUrl: starterUrl,
       durationSec: Math.max(4.5, Math.min(10, estimateSceneDuration(narration))),
       cameraMotion,
       characterX: 0,

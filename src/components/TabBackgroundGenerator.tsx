@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Download,
   Film,
   KeyRound,
@@ -23,10 +24,12 @@ import {
 } from '../types/studio';
 import {
   ANIME_STYLE_SUFFIX,
+  PollinationsQueueStatus,
   computeStorySeed,
   getResolutionDimensions,
   renderUpscaledAssetDataUrl,
   resolvePreloadedAnimeImage,
+  subscribePollinationsQueue,
 } from '../lib/animeImageEngine';
 import {
   generateImageWithProvider,
@@ -83,8 +86,18 @@ export function TabBackgroundGenerator({
   const [generatingVideo, setGeneratingVideo] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [videoStatus, setVideoStatus] = useState<string | null>(null);
+  const [queueStatus, setQueueStatus] = useState<PollinationsQueueStatus>({
+    busy: false,
+    waitingSec: 0,
+    rateLimited: false,
+    message: null,
+  });
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    return subscribePollinationsQueue(setQueueStatus);
+  }, []);
 
   const isPaidAiActive =
     !settings.freeBrowserMode &&
@@ -106,14 +119,8 @@ export function TabBackgroundGenerator({
     setCustomPrompt(preset.promptDetail);
     setPreviewTitle(preset.name);
     setPreviewVideoUrl(null);
-    if (preset.starterImage) {
-      setPreviewUrl(preset.starterImage);
-    } else {
-      const quickUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(
-        `${preset.promptDetail}, wide 16:9 scenic environment, empty scene${ANIME_STYLE_SUFFIX}`
-      )}?width=1280&height=720&nologo=true&enhance=true&seed=${computeStorySeed(preset.id)}`;
-      setPreviewUrl(quickUrl);
-    }
+    // Keep preview clean without firing unqueued Pollinations calls
+    setPreviewUrl(preset.starterImage || '');
     setErrorMsg(null);
   };
 
@@ -144,8 +151,20 @@ export function TabBackgroundGenerator({
           fullPrompt,
           seed,
           selectedPreset.starterImage || BACKGROUND_PRESETS[0].starterImage || '',
-          { width: dims.genWidth, height: dims.genHeight }
+          {
+            width: dims.genWidth,
+            height: dims.genHeight,
+            onQueueStatus: setQueueStatus,
+          }
         );
+
+        if (resolved.isFallback && resolved.rateLimited) {
+          setErrorMsg(
+            resolved.notice ||
+              'Pollinations free tier is limited to 1 image per 45 seconds. Please wait for cooldown before retrying.'
+          );
+          return;
+        }
         imageUrl = resolved.url;
       }
 
@@ -329,9 +348,16 @@ export function TabBackgroundGenerator({
         </div>
       </div>
 
+      {queueStatus.busy && queueStatus.message && (
+        <div className="flex items-center gap-2.5 rounded-xl border border-[#f59e0b]/40 bg-[#f59e0b]/10 px-4 py-2.5 text-xs text-[#fde68a]">
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#f59e0b]" />
+          <span className="font-medium tabular-nums">{queueStatus.message}</span>
+        </div>
+      )}
+
       {/* Widescreen 16:9 / 4K Preview Viewport */}
       <div className="overflow-hidden rounded-xl border border-[#272b35] bg-[#14161b]">
-        <div className="relative aspect-video w-full bg-[#0e1015]">
+        <div className="relative aspect-video w-full bg-zinc-900">
           {previewVideoUrl ? (
             <video
               src={previewVideoUrl}
@@ -350,12 +376,12 @@ export function TabBackgroundGenerator({
               className="h-full w-full object-cover"
             />
           ) : (
-            <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
-              <p className="text-sm font-medium text-[#d4dae4]">
-                Click Generate to illustrate {selectedPreset.name}
+            <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
+              <p className="text-sm font-semibold text-[#f1f3f5]">
+                {selectedPreset.name} — Ready to Render
               </p>
-              <p className="max-w-md text-xs text-[#8891a2]">
-                Renders in crisp {dims.exportWidth}×{dims.exportHeight} ({resolutionTier.toUpperCase()}) with style-locked anime ink lineart.
+              <p className="max-w-md text-xs text-[#9098a9]">
+                Click <span className="font-semibold text-[#fcd34d]">Render {resolutionTier.toUpperCase()} Master</span> on the right to generate this backdrop in crisp {dims.exportWidth}×{dims.exportHeight}.
               </p>
             </div>
           )}
@@ -382,12 +408,13 @@ export function TabBackgroundGenerator({
           )}
 
           {(generating || generatingVideo) && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#0c0d10]/80 backdrop-blur-xs">
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#0c0d10]/85 px-6 text-center backdrop-blur-xs">
               <Loader2 className="h-8 w-8 animate-spin text-[#f59e0b]" />
               <p className="text-sm font-medium text-[#f1f3f5]">
                 {generatingVideo
                   ? videoStatus || 'Generating AI motion video clip...'
-                  : `Rendering ${resolutionTier.toUpperCase()} (${dims.exportWidth}×${dims.exportHeight}) key visual...`}
+                  : queueStatus.message ||
+                    `Rendering ${resolutionTier.toUpperCase()} (${dims.exportWidth}×${dims.exportHeight}) key visual...`}
               </p>
             </div>
           )}
@@ -434,15 +461,16 @@ export function TabBackgroundGenerator({
                 <button
                   key={preset.id}
                   type="button"
+                  title={`${preset.name} — ${preset.mood}`}
                   onClick={() => handleSelectPreset(preset)}
-                  className={`studio-card studio-card-rise group overflow-hidden rounded-lg border text-left ${
+                  className={`studio-card studio-card-rise group flex flex-col overflow-hidden rounded-lg border text-left ${
                     active
                       ? 'border-[#f59e0b] bg-[#1a1d24]'
                       : 'border-[#272b35] bg-[#14161b] hover:border-[#3e4556]'
                   }`}
                   style={{ animationDelay: `${idx * 25}ms` }}
                 >
-                  <div className="relative aspect-video w-full overflow-hidden bg-[#0e1015]">
+                  <div className="relative aspect-video w-full overflow-hidden bg-zinc-900">
                     {preset.starterImage ? (
                       <img
                         src={preset.starterImage}
@@ -467,9 +495,13 @@ export function TabBackgroundGenerator({
                       </div>
                     )}
                   </div>
-                  <div className="p-2.5">
-                    <p className="truncate text-xs font-semibold text-[#f1f3f5]">{preset.name}</p>
-                    <p className="truncate text-[11px] text-[#8891a2]">{preset.mood}</p>
+                  <div className="flex-1 p-2.5">
+                    <p className="line-clamp-2 text-xs font-semibold leading-snug text-[#f1f3f5]">
+                      {preset.name}
+                    </p>
+                    <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-[#8891a2]">
+                      {preset.mood}
+                    </p>
                   </div>
                 </button>
               );
@@ -496,8 +528,9 @@ export function TabBackgroundGenerator({
               <span className="text-xs text-[#b0b7c4]">Atmospheric Lighting</span>
               <select
                 value={mood}
+                title={mood}
                 onChange={(e) => setMood(e.target.value)}
-                className="h-10 rounded-lg border border-[#2c313d] bg-[#0e1015] px-3 text-xs text-[#f1f3f5]"
+                className="h-10 w-full rounded-lg border border-[#2c313d] bg-[#0e1015] px-3 text-xs text-[#f1f3f5]"
               >
                 {MOOD_OPTIONS.map((opt) => (
                   <option key={opt} value={opt}>
@@ -548,9 +581,20 @@ export function TabBackgroundGenerator({
             </div>
 
             {errorMsg && (
-              <p className="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
-                {errorMsg}
-              </p>
+              <div className="flex items-start justify-between gap-2 rounded-md border border-amber-500/35 bg-amber-950/35 px-3 py-2 text-xs text-amber-200">
+                <span className="flex items-start gap-1.5">
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+                  {errorMsg}
+                </span>
+                <button
+                  type="button"
+                  disabled={generating}
+                  onClick={() => void handleGenerate()}
+                  className="shrink-0 rounded border border-amber-400/40 px-2 py-0.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/20"
+                >
+                  Retry
+                </button>
+              </div>
             )}
           </div>
 

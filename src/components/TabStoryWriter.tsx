@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Check,
   Copy,
   Loader2,
@@ -35,10 +36,12 @@ import {
   generateOpenAITTS,
 } from '../lib/providers';
 import {
+  PollinationsQueueStatus,
   buildAnimeScenePrompt,
   buildCharacterAnchor,
-  buildPollinationsUrl,
   computeStorySeed,
+  resolvePreloadedAnimeImage,
+  subscribePollinationsQueue,
 } from '../lib/animeImageEngine';
 
 interface TabStoryWriterProps {
@@ -50,6 +53,36 @@ interface TabStoryWriterProps {
   onOpenApiKeys: () => void;
 }
 
+function AutoResizeTextarea({
+  value,
+  onChange,
+  ariaLabel,
+}: {
+  value: string;
+  onChange: (val: string) => void;
+  ariaLabel: string;
+}) {
+  const ref = useRef<HTMLTextAreaElement | null>(null);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.max(114, el.scrollHeight + 4)}px`;
+  }, [value]);
+
+  return (
+    <textarea
+      ref={ref}
+      rows={4}
+      aria-label={ariaLabel}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className="min-h-[114px] w-full resize-y overflow-hidden rounded-lg border border-[#212530] bg-[#0b0d11] p-3 text-sm leading-relaxed text-[#e6e9ef]"
+    />
+  );
+}
+
 export function TabStoryWriter({
   settings,
   story,
@@ -59,14 +92,27 @@ export function TabStoryWriter({
   onOpenApiKeys,
 }: TabStoryWriterProps) {
   const [generating, setGenerating] = useState(false);
+  const [regenSceneId, setRegenSceneId] = useState<string | null>(null);
   const [ttsSceneId, setTtsSceneId] = useState<string | null>(null);
   const [recordingSceneId, setRecordingSceneId] = useState<string | null>(null);
   const [regenNonceMap, setRegenNonceMap] = useState<Record<string, number>>({});
+  const [scriptGenCount, setScriptGenCount] = useState(0);
+  const [scriptToast, setScriptToast] = useState<string | null>(null);
+  const [queueStatus, setQueueStatus] = useState<PollinationsQueueStatus>({
+    busy: false,
+    waitingSec: 0,
+    rateLimited: false,
+    message: null,
+  });
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const fileRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const recorderRef = useRef<MediaRecorder | null>(null);
   const recordStreamRef = useRef<MediaStream | null>(null);
+
+  useEffect(() => {
+    return subscribePollinationsQueue(setQueueStatus);
+  }, []);
 
   const isAiTextActive = !settings.freeBrowserMode && settings.activeTextProvider !== 'browser';
   const totalWords = story.scenes.reduce(
@@ -78,30 +124,45 @@ export function TabStoryWriter({
   const handleGenerateStory = async () => {
     setGenerating(true);
     setErrorMsg(null);
+    setScriptToast(null);
     try {
       const anchor =
         story.characterAnchor?.trim() ||
         buildCharacterAnchor(avatarConfig, story.protagonistName);
-      const seed =
-        story.consistentSeed ??
-        computeStorySeed(`${story.title}-${story.protagonistName}`);
+      const nextIteration = scriptGenCount + 1;
+      setScriptGenCount(nextIteration);
+      // Roll a deterministic variation seed per click so Blueprint generation always yields fresh scenes matched to title & duration
+      const nextSeed =
+        computeStorySeed(`${story.title.trim()}-${story.protagonistName.trim() || 'Kai'}`) +
+        nextIteration * 7919;
+
       const res = await generateCompleteAnimationScript({
-        rawPrompt: story.completeAiPrompt || story.title,
+        rawPrompt: story.title,
         title: story.title,
         protagonist: story.protagonistName,
         lengthMinutes: story.lengthMinutes,
         avatarConfig,
         characterAnchor: anchor,
-        consistentSeed: seed,
+        consistentSeed: nextSeed,
         settings,
       });
+
+      const generatedWords = res.scenes.reduce(
+        (sum, s) => sum + s.narration.trim().split(/\s+/).filter(Boolean).length,
+        0
+      );
+
       onStoryChange({
         ...story,
         characterAnchor: anchor,
-        consistentSeed: seed,
+        consistentSeed: nextSeed,
         scenes: res.scenes,
         updatedAt: Date.now(),
       });
+      setScriptToast(
+        `Generated ${res.scenes.length} scenes · ${generatedWords} words · Seed #${nextSeed}`
+      );
+      window.setTimeout(() => setScriptToast(null), 4000);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Story generation failed.');
     } finally {
@@ -119,30 +180,11 @@ export function TabStoryWriter({
 
   const handleSwapExpression = (sceneId: string, expr: ExpressionId) => {
     const target = story.scenes.find((s) => s.id === sceneId);
-    const anchor =
-      story.characterAnchor?.trim() ||
-      buildCharacterAnchor(avatarConfig, story.protagonistName);
-    const seed =
-      story.consistentSeed ??
-      computeStorySeed(`${story.title}-${story.protagonistName}`);
     const isGod = expr === 'god-mode';
-    const fullPrompt = buildAnimeScenePrompt({
-      characterAnchor: anchor,
-      visualPrompt: target?.visualPrompt,
-      expression: expr,
-      backgroundPreset: target?.backgroundPreset || 'night-rooftop',
-      mood: isGod ? 'power' : target?.mood,
-      powerAura: isGod,
-    });
-    const imgUrl = buildPollinationsUrl(fullPrompt, seed + (target?.chapterNumber ?? 1) * 17, {
-      width: 1280,
-      height: 720,
-    });
+    const fallbackBg = resolveBackgroundUrl(target?.backgroundPreset || 'night-rooftop');
     updateScene(sceneId, {
       expression: expr,
-      backgroundUrl: imgUrl,
-      spriteUrl: imgUrl,
-      spriteOpenUrl: imgUrl,
+      backgroundUrl: target?.backgroundUrl || fallbackBg,
       powerAura: isGod,
       mood: isGod ? 'power' : target?.mood,
       useVectorArt: false,
@@ -151,7 +193,6 @@ export function TabStoryWriter({
 
   const handleSceneTts = async (scene: TimelineScene) => {
     if (!settings.openaiKey.trim()) {
-      // Preview using browser neural voice immediately if no key
       if ('speechSynthesis' in window) {
         window.speechSynthesis.cancel();
         const narrator =
@@ -249,7 +290,9 @@ export function TabStoryWriter({
     }
   };
 
-  const handleRegenSceneArt = (scene: TimelineScene) => {
+  const handleRegenSceneArt = async (scene: TimelineScene) => {
+    setRegenSceneId(scene.id);
+    setErrorMsg(null);
     const nextNonce = (regenNonceMap[scene.id] ?? 0) + 1;
     setRegenNonceMap((prev) => ({ ...prev, [scene.id]: nextNonce }));
     const anchor =
@@ -268,44 +311,46 @@ export function TabStoryWriter({
       mood: scene.mood,
       powerAura: isGod,
     });
-    const imgUrl = buildPollinationsUrl(fullPrompt, seed, { width: 1280, height: 720 });
-    updateScene(scene.id, {
-      backgroundUrl: imgUrl,
-      spriteUrl: imgUrl,
-      spriteOpenUrl: imgUrl,
-      useVectorArt: false,
-    });
+    const fallbackUrl = resolveBackgroundUrl(scene.backgroundPreset || 'night-rooftop');
+
+    try {
+      const resolved = await resolvePreloadedAnimeImage(fullPrompt, seed, fallbackUrl, {
+        width: 1280,
+        height: 720,
+        onQueueStatus: setQueueStatus,
+      });
+      if (resolved.isFallback && resolved.rateLimited) {
+        setErrorMsg(
+          resolved.notice ||
+            'Pollinations rate-limit active (1 image per 45s). Please wait for cooldown before retrying.'
+        );
+        return;
+      }
+      updateScene(scene.id, {
+        backgroundUrl: resolved.url,
+        spriteUrl: resolved.url,
+        spriteOpenUrl: resolved.url,
+        useVectorArt: false,
+      });
+    } finally {
+      setRegenSceneId(null);
+    }
   };
 
   const addScene = () => {
     const nextNum = story.scenes.length + 1;
-    const anchor =
-      story.characterAnchor?.trim() ||
-      buildCharacterAnchor(avatarConfig, story.protagonistName);
-    const seed =
-      story.consistentSeed ??
-      computeStorySeed(`${story.title}-${story.protagonistName}`);
     const narration = 'You pause at the edge of the hallway as every sound fades away...';
-    const fullPrompt = buildAnimeScenePrompt({
-      characterAnchor: anchor,
-      expression: 'talking',
-      backgroundPreset: 'night-rooftop',
-      mood: 'dramatic',
-    });
-    const imgUrl = buildPollinationsUrl(fullPrompt, seed + nextNum * 17, {
-      width: 1280,
-      height: 720,
-    });
+    const bgUrl = resolveBackgroundUrl('night-rooftop');
     const newScene: TimelineScene = {
       id: `scene-${Date.now()}`,
       chapterNumber: nextNum,
-      chapterTitle: `New Scene ${nextNum}`,
+      chapterTitle: `Scene ${nextNum}`,
       narration,
       expression: 'talking',
       backgroundPreset: 'night-rooftop',
-      backgroundUrl: imgUrl || resolveBackgroundUrl('night-rooftop'),
-      spriteUrl: imgUrl,
-      spriteOpenUrl: imgUrl,
+      backgroundUrl: bgUrl,
+      spriteUrl: bgUrl,
+      spriteOpenUrl: bgUrl,
       durationSec: Math.max(4.5, estimateSceneDuration(narration)),
       cameraMotion: 'zoom-in',
       characterX: 0,
@@ -377,6 +422,13 @@ export function TabStoryWriter({
           </button>
         </div>
       </div>
+
+      {queueStatus.busy && queueStatus.message && (
+        <div className="flex items-center gap-2.5 rounded-xl border border-[#f59e0b]/40 bg-[#f59e0b]/10 px-4 py-2.5 text-xs text-[#fde68a]">
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#f59e0b]" />
+          <span className="font-medium tabular-nums">{queueStatus.message}</span>
+        </div>
+      )}
 
       {/* Prompt Bar */}
       <div className="space-y-4 rounded-xl border border-[#242833] bg-[#12141a] p-5">
@@ -474,7 +526,20 @@ export function TabStoryWriter({
             <Plus className="h-3.5 w-3.5" />
             Add Scene
           </button>
-          {errorMsg && <p className="text-xs text-red-400">{errorMsg}</p>}
+
+          {scriptToast && (
+            <span className="flex items-center gap-1.5 rounded-md border border-emerald-500/35 bg-emerald-950/35 px-2.5 py-1 text-xs font-medium text-emerald-200">
+              <Check className="h-3.5 w-3.5 text-emerald-400" />
+              {scriptToast}
+            </span>
+          )}
+
+          {errorMsg && (
+            <span className="flex items-center gap-1.5 text-xs text-amber-300">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+              {errorMsg}
+            </span>
+          )}
         </div>
       </div>
 
@@ -498,8 +563,9 @@ export function TabStoryWriter({
               <div className="flex flex-wrap items-center gap-1.5">
                 <select
                   value={scene.expression}
+                  title={`Expression: ${EXPRESSION_PRESETS.find((e) => e.id === scene.expression)?.label ?? scene.expression}`}
                   onChange={(e) => handleSwapExpression(scene.id, e.target.value as ExpressionId)}
-                  className="h-8 rounded-md border border-[#2a2f3c] bg-[#0b0d11] px-2 text-xs text-[#e2e6ed]"
+                  className="h-8 min-w-[120px] rounded-md border border-[#2a2f3c] bg-[#0b0d11] px-2.5 text-xs text-[#e2e6ed]"
                 >
                   {EXPRESSION_PRESETS.map((ex) => (
                     <option key={ex.id} value={ex.id}>
@@ -510,6 +576,7 @@ export function TabStoryWriter({
 
                 <select
                   value={scene.backgroundPreset}
+                  title={`Background: ${BACKGROUND_PRESETS.find((b) => b.id === scene.backgroundPreset)?.name ?? scene.backgroundPreset}`}
                   onChange={(e) => {
                     const bgId = e.target.value;
                     updateScene(scene.id, {
@@ -517,7 +584,7 @@ export function TabStoryWriter({
                       backgroundUrl: resolveBackgroundUrl(bgId),
                     });
                   }}
-                  className="h-8 rounded-md border border-[#2a2f3c] bg-[#0b0d11] px-2 text-xs text-[#e2e6ed]"
+                  className="h-8 min-w-[175px] rounded-md border border-[#2a2f3c] bg-[#0b0d11] px-2.5 text-xs text-[#e2e6ed]"
                 >
                   {BACKGROUND_PRESETS.map((b) => (
                     <option key={b.id} value={b.id}>
@@ -528,12 +595,13 @@ export function TabStoryWriter({
 
                 <button
                   type="button"
-                  onClick={() => handleRegenSceneArt(scene)}
-                  title="Roll a fresh anime composition for this scene"
-                  className="studio-btn flex h-8 items-center gap-1 rounded-md border border-[#2a2f3c] bg-[#181c25] px-2.5 text-xs font-medium text-[#c5cbd6] hover:border-[#f59e0b] hover:text-white"
+                  disabled={regenSceneId === scene.id}
+                  onClick={() => void handleRegenSceneArt(scene)}
+                  title="Roll a fresh anime composition for this scene (45s safe queue)"
+                  className="studio-btn flex h-8 items-center gap-1 rounded-md border border-[#2a2f3c] bg-[#181c25] px-2.5 text-xs font-medium text-[#c5cbd6] hover:border-[#f59e0b] hover:text-white disabled:opacity-50"
                 >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  New Art
+                  <RefreshCw className={`h-3.5 w-3.5 ${regenSceneId === scene.id ? 'animate-spin' : ''}`} />
+                  {regenSceneId === scene.id ? 'Drawing...' : 'New Art'}
                 </button>
 
                 <button
@@ -600,6 +668,7 @@ export function TabStoryWriter({
                   type="button"
                   disabled={story.scenes.length <= 1}
                   onClick={() => removeScene(scene.id)}
+                  aria-label={`Remove scene ${scene.chapterNumber}`}
                   className="studio-btn flex h-8 w-8 items-center justify-center rounded-md text-[#767f91] hover:bg-[#1d212b] hover:text-red-300 disabled:opacity-30"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -607,16 +676,15 @@ export function TabStoryWriter({
               </div>
             </div>
 
-            <textarea
-              rows={2}
+            <AutoResizeTextarea
+              ariaLabel={`Scene ${scene.chapterNumber} narration`}
               value={scene.narration}
-              onChange={(e) =>
+              onChange={(val) =>
                 updateScene(scene.id, {
-                  narration: e.target.value,
-                  durationSec: estimateSceneDuration(e.target.value),
+                  narration: val,
+                  durationSec: estimateSceneDuration(val),
                 })
               }
-              className="w-full resize-y rounded-lg border border-[#212530] bg-[#0b0d11] p-3 text-sm leading-relaxed text-[#e6e9ef]"
             />
 
             {scene.audioUrl && (

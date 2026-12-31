@@ -100,15 +100,31 @@ export function StudioStage({
 
   // Determine active scene & local progress from currentTimeSec
   const resolveSceneAtTime = (t: number) => {
+    if (scenes.length === 0) return null;
+    if (!isPlaying && activeSceneId) {
+      let cursor = 0;
+      for (let i = 0; i < scenes.length; i++) {
+        const dur = Math.max(1, scenes[i].durationSec);
+        if (scenes[i].id === activeSceneId && t >= cursor - 0.05 && t <= cursor + dur + 0.05) {
+          return {
+            scene: scenes[i],
+            index: i,
+            sceneStart: cursor,
+            progress: Math.min(0.9999, Math.max(0, (t - cursor) / dur)),
+          };
+        }
+        cursor += dur;
+      }
+    }
     let cursor = 0;
     for (let i = 0; i < scenes.length; i++) {
       const dur = Math.max(1, scenes[i].durationSec);
-      if (t <= cursor + dur || i === scenes.length - 1) {
+      if (t < cursor + dur || i === scenes.length - 1) {
         return {
           scene: scenes[i],
           index: i,
           sceneStart: cursor,
-          progress: Math.min(1, Math.max(0, (t - cursor) / dur)),
+          progress: Math.min(0.9999, Math.max(0, (t - cursor) / dur)),
         };
       }
       cursor += dur;
@@ -208,6 +224,7 @@ export function StudioStage({
     });
   }, [
     currentTimeSec,
+    activeSceneId,
     showSubtitles,
     subtitleStyle,
     showGuides,

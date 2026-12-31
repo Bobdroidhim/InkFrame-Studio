@@ -85,17 +85,24 @@ export function MultiTrackTimeline({
   );
 
   const playheadLeftPx = useMemo(() => {
-    for (const item of layout) {
-      if (currentTimeSec <= item.start + item.duration) {
-        const localFrac = Math.max(0, (currentTimeSec - item.start) / item.duration);
-        const preceding = layout
-          .filter((x) => x.start < item.start)
-          .reduce((acc, x) => acc + x.widthPx + 4, 0);
+    for (let i = 0; i < layout.length; i++) {
+      const item = layout[i];
+      if (!isPlaying && activeSceneId && item.scene.id === activeSceneId) {
+        const localFrac = Math.max(0, Math.min(1, (currentTimeSec - item.start) / item.duration));
+        const preceding = layout.slice(0, i).reduce((acc, x) => acc + x.widthPx + 4, 0);
+        return preceding + localFrac * item.widthPx;
+      }
+    }
+    for (let i = 0; i < layout.length; i++) {
+      const item = layout[i];
+      if (currentTimeSec < item.start + item.duration || i === layout.length - 1) {
+        const localFrac = Math.max(0, Math.min(1, (currentTimeSec - item.start) / item.duration));
+        const preceding = layout.slice(0, i).reduce((acc, x) => acc + x.widthPx + 4, 0);
         return preceding + localFrac * item.widthPx;
       }
     }
     return 0;
-  }, [layout, currentTimeSec]);
+  }, [layout, currentTimeSec, isPlaying, activeSceneId]);
 
   const scrubAtClientX = (el: HTMLDivElement, clientX: number) => {
     const rect = el.getBoundingClientRect();
@@ -271,13 +278,13 @@ export function MultiTrackTimeline({
               onPointerCancel={handleRulerPointerUp}
               className="flex h-6 cursor-ew-resize touch-none items-center gap-1 border-b border-[#1c2029] bg-[#0b0d11] px-2 font-mono text-[10px] text-[#6d7688] tabular-nums"
             >
-              {layout.map(({ scene, start, widthPx }) => (
+              {layout.map(({ scene, start, widthPx }, idx) => (
                 <div
                   key={`ruler-${scene.id}`}
                   className="shrink-0 truncate border-l border-[#252a36] pl-1.5"
                   style={{ width: `${widthPx}px` }}
                 >
-                  {formatDurationLabel(start)} · Ch {scene.chapterNumber}
+                  {formatDurationLabel(start)} · Ch {idx + 1}
                 </div>
               ))}
             </div>
@@ -306,7 +313,7 @@ export function MultiTrackTimeline({
                       src={scene.backgroundUrl}
                       alt={scene.chapterTitle}
                       referrerPolicy="no-referrer"
-                      className="h-full w-full object-cover opacity-80"
+                      className="h-full w-full bg-zinc-900 object-cover opacity-80"
                     />
                     <div className="absolute inset-0 flex items-center justify-between bg-gradient-to-r from-black/75 via-black/35 to-black/65 px-2 text-[10px]">
                       <span className="flex min-w-0 items-center gap-1 truncate font-semibold text-white">

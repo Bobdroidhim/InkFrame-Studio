@@ -31,11 +31,13 @@ import {
 import {
   loadApiSettings,
   loadAvatarConfig,
+  loadCreatorPrefs,
   loadSavedAssets,
   loadStoryProject,
   saveApiSettings,
   saveAssets,
   saveAvatarConfig,
+  saveCreatorPrefs,
   saveStoryProject,
 } from './lib/storage';
 import {
@@ -69,8 +71,8 @@ import { buildLocalStoryBlueprint, generateVideoClipWithProvider } from './lib/p
 import {
   buildAnimeScenePrompt,
   buildCharacterAnchor,
-  buildPollinationsUrl,
   computeStorySeed,
+  resolvePreloadedAnimeImage,
 } from './lib/animeImageEngine';
 import { AccountVaultModal } from './components/AccountVaultModal';
 import { ProjectsHub } from './components/ProjectsHub';
@@ -167,21 +169,24 @@ function buildMigratedKeysFromSettings(legacy: ApiSettings): VaultApiKey[] {
 
 function createInitialStory(avatar: AvatarConfig): StoryProject {
   const title = 'What If You Were a God, But Raised by Humans?';
+  const protagonistName = 'Kai';
   return {
     title,
-    protagonistName: 'Kai',
+    protagonistName,
     lengthMinutes: 5,
     styleId:
       avatar.styleId === 'webcomic' || avatar.styleId === 'flash' ? avatar.styleId : 'manhwa',
     narratorPreset: 'storyteller',
     subtitleStyle: 'youtube',
-    scenes: buildLocalStoryBlueprint(title, 'Kai', 5, avatar),
+    characterAnchor: buildCharacterAnchor(avatar, protagonistName),
+    consistentSeed: computeStorySeed(`${title}-${protagonistName}`),
+    scenes: buildLocalStoryBlueprint(title, protagonistName, 5, avatar),
     updatedAt: Date.now(),
   };
 }
 
 export default function App() {
-  const [mode, setMode] = useState<StudioMode>('beginner');
+  const [mode, setMode] = useState<StudioMode>(() => loadCreatorPrefs().mode ?? 'beginner');
   const [vaultModalOpen, setVaultModalOpen] = useState(false);
   const [vaultInitialTab, setVaultInitialTab] = useState<'cloud' | 'keys' | 'profile'>('cloud');
   const [exportModalOpen, setExportModalOpen] = useState(false);
@@ -220,6 +225,7 @@ export default function App() {
   const [vaultReady, setVaultReady] = useState(false);
   const [savedFeedback, setSavedFeedback] = useState(false);
   const savedTimerRef = useRef<number | null>(null);
+  const mainScrollRef = useRef<HTMLElement | null>(null);
 
   const activeProfile = useMemo(
     () => profiles.find((p) => p.id === activeProfileId) ?? profiles[0] ?? FALLBACK_PROFILE,
@@ -287,11 +293,32 @@ export default function App() {
           selectedId = starterProfile.id;
         }
 
-        const current = list.find((p) => p.id === selectedId) ?? list[0];
+        const rawCurrent = list.find((p) => p.id === selectedId) ?? list[0];
+        const savedPrefs = loadCreatorPrefs();
+        const current: CreatorProfile =
+          typeof savedPrefs.freeBrowserMode === 'boolean' &&
+          rawCurrent.freeBrowserMode !== savedPrefs.freeBrowserMode
+            ? {
+                ...rawCurrent,
+                freeBrowserMode: savedPrefs.freeBrowserMode,
+                activeTextProvider: savedPrefs.freeBrowserMode
+                  ? 'browser'
+                  : rawCurrent.activeTextProvider === 'browser'
+                  ? 'gemini'
+                  : rawCurrent.activeTextProvider,
+                activeImageProvider: savedPrefs.freeBrowserMode
+                  ? 'browser'
+                  : rawCurrent.activeImageProvider === 'browser'
+                  ? 'gemini'
+                  : rawCurrent.activeImageProvider,
+              }
+            : rawCurrent;
         const profileProjects = await getProjectsForProfile(current.id);
         if (cancelled) return;
 
-        setProfiles(list);
+        setProfiles(
+          list.map((p) => (p.id === current.id ? current : p))
+        );
         setActiveProfileIdState(current.id);
         setProjects(profileProjects);
         setVaultReady(true);
@@ -352,6 +379,10 @@ export default function App() {
     saveAssets(assets);
   }, [assets]);
   useEffect(() => saveStoryProject(story), [story]);
+  useEffect(() => {
+    saveCreatorPrefs({ mode });
+    mainScrollRef.current?.scrollTo({ top: 0, behavior: 'auto' });
+  }, [mode]);
 
   useEffect(() => {
     return () => {
@@ -443,29 +474,10 @@ export default function App() {
   const handleSwapExpression = (sceneId: string, expr: ExpressionId) => {
     const target = story.scenes.find((s) => s.id === sceneId);
     const isGod = expr === 'god-mode';
-    const anchor =
-      story.characterAnchor?.trim() ||
-      buildCharacterAnchor(avatarConfig, story.protagonistName);
-    const seed =
-      story.consistentSeed ??
-      computeStorySeed(`${story.title}-${story.protagonistName}`);
-    const fullPrompt = buildAnimeScenePrompt({
-      characterAnchor: anchor,
-      visualPrompt: target?.visualPrompt,
-      expression: expr,
-      backgroundPreset: target?.backgroundPreset || 'night-rooftop',
-      mood: isGod ? 'power' : target?.mood,
-      powerAura: isGod,
-    });
-    const imgUrl = buildPollinationsUrl(fullPrompt, seed + (target?.chapterNumber ?? 1) * 17, {
-      width: 1280,
-      height: 720,
-    });
+    const bgUrl = target?.backgroundUrl || resolveBackgroundUrl(target?.backgroundPreset || 'night-rooftop', assets);
     updateScene(sceneId, {
       expression: expr,
-      backgroundUrl: imgUrl,
-      spriteUrl: imgUrl,
-      spriteOpenUrl: imgUrl,
+      backgroundUrl: bgUrl,
       powerAura: isGod,
       mood: isGod ? 'power' : target?.mood,
       useVectorArt: false,
@@ -494,23 +506,8 @@ export default function App() {
 
   const handleAddScene = () => {
     const nextNum = story.scenes.length + 1;
-    const anchor =
-      story.characterAnchor?.trim() ||
-      buildCharacterAnchor(avatarConfig, story.protagonistName);
-    const seed =
-      story.consistentSeed ??
-      computeStorySeed(`${story.title}-${story.protagonistName}`);
     const narration = 'You take a deep breath and step into the next twist of the story.';
-    const fullPrompt = buildAnimeScenePrompt({
-      characterAnchor: anchor,
-      expression: 'talking',
-      backgroundPreset: 'night-rooftop',
-      mood: 'dramatic',
-    });
-    const imgUrl = buildPollinationsUrl(fullPrompt, seed + nextNum * 17, {
-      width: 1280,
-      height: 720,
-    });
+    const bgUrl = resolveBackgroundUrl('night-rooftop', assets);
     const next: TimelineScene = {
       id: `scene-${Date.now()}`,
       chapterNumber: nextNum,
@@ -518,9 +515,9 @@ export default function App() {
       narration,
       expression: 'talking',
       backgroundPreset: 'night-rooftop',
-      backgroundUrl: imgUrl || resolveBackgroundUrl('night-rooftop', assets),
-      spriteUrl: imgUrl,
-      spriteOpenUrl: imgUrl,
+      backgroundUrl: bgUrl,
+      spriteUrl: bgUrl,
+      spriteOpenUrl: bgUrl,
       durationSec: Math.max(4.5, estimateSceneDuration(narration)),
       cameraMotion: 'zoom-in',
       characterX: 0,
@@ -579,7 +576,7 @@ export default function App() {
     setStory((prev) => ({ ...prev, scenes: renumbered, updatedAt: Date.now() }));
   };
 
-  const handleRegenSceneArt = (sceneId: string) => {
+  const handleRegenSceneArt = async (sceneId: string) => {
     const target = story.scenes.find((s) => s.id === sceneId);
     if (!target) return;
     const anchor =
@@ -598,13 +595,19 @@ export default function App() {
       mood: target.mood,
       powerAura: isGod,
     });
-    const imgUrl = buildPollinationsUrl(fullPrompt, seed, { width: 1280, height: 720 });
-    updateScene(sceneId, {
-      backgroundUrl: imgUrl,
-      spriteUrl: imgUrl,
-      spriteOpenUrl: imgUrl,
-      useVectorArt: false,
+    const fallbackUrl = resolveBackgroundUrl(target.backgroundPreset || 'night-rooftop', assets);
+    const resolved = await resolvePreloadedAnimeImage(fullPrompt, seed, fallbackUrl, {
+      width: 1280,
+      height: 720,
     });
+    if (!resolved.rateLimited || !resolved.isFallback) {
+      updateScene(sceneId, {
+        backgroundUrl: resolved.url,
+        spriteUrl: resolved.url,
+        spriteOpenUrl: resolved.url,
+        useVectorArt: false,
+      });
+    }
   };
 
   const handleAnimateSceneClip = async (sceneId: string) => {
@@ -680,9 +683,10 @@ export default function App() {
   const handleScrub = (sec: number) => {
     setCurrentTimeSec(sec);
     let cursor = 0;
-    for (const s of story.scenes) {
+    for (let i = 0; i < story.scenes.length; i++) {
+      const s = story.scenes[i];
       const dur = Math.max(1, s.durationSec);
-      if (sec <= cursor + dur) {
+      if (sec < cursor + dur || i === story.scenes.length - 1) {
         setActiveSceneId(s.id);
         break;
       }
@@ -695,6 +699,32 @@ export default function App() {
     const updated: CreatorProfile = { ...next, updatedAt: Date.now() };
     setProfiles((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
     void saveProfile(updated);
+  };
+
+  const handleSwitchCreatorMode = (freeOffline: boolean) => {
+    saveCreatorPrefs({ freeBrowserMode: freeOffline });
+    const nextTextProvider = freeOffline
+      ? 'browser'
+      : activeProfile.activeTextProvider === 'browser'
+      ? 'gemini'
+      : activeProfile.activeTextProvider;
+    const nextImageProvider = freeOffline
+      ? 'browser'
+      : activeProfile.activeImageProvider === 'browser'
+      ? 'gemini'
+      : activeProfile.activeImageProvider;
+    handleUpdateProfile({
+      ...activeProfile,
+      freeBrowserMode: freeOffline,
+      activeTextProvider: nextTextProvider,
+      activeImageProvider: nextImageProvider,
+    });
+    setSettings((prev) => ({
+      ...prev,
+      freeBrowserMode: freeOffline,
+      activeTextProvider: nextTextProvider,
+      activeImageProvider: nextImageProvider,
+    }));
   };
 
   const handleSettingsChange = (next: ApiSettings) => {
@@ -1077,6 +1107,36 @@ export default function App() {
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
+          {/* High-Contrast Offline / API Key Creator Mode Toggle */}
+          <div
+            role="group"
+            aria-label="Creator mode"
+            className="hidden items-center rounded-lg border border-[#2b303e] bg-[#0a0c10] p-0.5 sm:flex"
+          >
+            <button
+              type="button"
+              onClick={() => handleSwitchCreatorMode(true)}
+              className={`rounded-md px-2.5 py-1 text-[11px] font-bold whitespace-nowrap transition-colors ${
+                settings.freeBrowserMode
+                  ? 'bg-[#f59e0b] text-[#0c0d10]'
+                  : 'text-[#b5bcc9] hover:text-white'
+              }`}
+            >
+              Offline Mode
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSwitchCreatorMode(false)}
+              className={`rounded-md px-2.5 py-1 text-[11px] font-bold whitespace-nowrap transition-colors ${
+                !settings.freeBrowserMode
+                  ? 'bg-emerald-400 text-[#041d12]'
+                  : 'text-[#b5bcc9] hover:text-white'
+              }`}
+            >
+              API Key Mode
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={() => setMobileInspectorOpen(true)}
@@ -1126,7 +1186,7 @@ export default function App() {
                 authUser ? 'text-emerald-300' : 'text-[#8d95a6]'
               }`}
             >
-              {authUser ? 'Cloud' : activeProfile.freeBrowserMode ? 'Offline' : 'API Key'}
+              {authUser ? 'Cloud' : settings.freeBrowserMode ? 'Offline' : 'API Key'}
             </span>
           </button>
 
@@ -1218,7 +1278,7 @@ export default function App() {
               />
             </div>
           ) : (
-            <main className="min-w-0 flex-1 overflow-y-auto bg-[#0b0c10] px-4 py-6 sm:px-7">
+            <main ref={mainScrollRef} className="min-w-0 flex-1 overflow-y-auto bg-[#0b0c10] px-4 py-6 sm:px-7">
               <div key={`workspace-${mode}`} className="studio-view-enter">
               {mode === 'beginner' && (
                 <BeginnerAutoStudio
@@ -1227,6 +1287,9 @@ export default function App() {
                   avatarConfig={avatarConfig}
                   referenceImage={referenceImage}
                   onAvatarChange={setAvatarConfig}
+                  onStoryPatch={(patch) =>
+                    setStory((prev) => ({ ...prev, ...patch, updatedAt: Date.now() }))
+                  }
                   onProjectBuilt={handleProjectBuilt}
                   onOpenTimeline={() => setMode('timeline')}
                   onOpenExport={() => setExportModalOpen(true)}
@@ -1238,6 +1301,21 @@ export default function App() {
                   <TabCharacterMaker
                     settings={settings}
                     avatarConfig={avatarConfig}
+                    heroName={story.protagonistName}
+                    seed={
+                      story.consistentSeed ??
+                      computeStorySeed(`${story.title}-${story.protagonistName}`)
+                    }
+                    characterAnchor={story.characterAnchor ?? ''}
+                    onHeroNameChange={(name) =>
+                      setStory((prev) => ({ ...prev, protagonistName: name, updatedAt: Date.now() }))
+                    }
+                    onSeedChange={(nextSeed) =>
+                      setStory((prev) => ({ ...prev, consistentSeed: nextSeed, updatedAt: Date.now() }))
+                    }
+                    onCharacterAnchorChange={(anchor) =>
+                      setStory((prev) => ({ ...prev, characterAnchor: anchor, updatedAt: Date.now() }))
+                    }
                     onAvatarChange={setAvatarConfig}
                     referenceImage={referenceImage}
                     onReferenceChange={setReferenceImage}
@@ -1431,6 +1509,8 @@ export default function App() {
 
       <QuickStartTutorialModal
         isOpen={tutorialOpen}
+        freeBrowserMode={settings.freeBrowserMode}
+        onSwitchCreatorMode={handleSwitchCreatorMode}
         onClose={handleCloseTutorial}
         onJumpToMode={(m) => setMode(m)}
         onOpenKeys={() => openVault('keys')}

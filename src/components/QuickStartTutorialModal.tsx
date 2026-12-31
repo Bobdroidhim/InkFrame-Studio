@@ -15,6 +15,8 @@ import {
 
 interface QuickStartTutorialModalProps {
   isOpen: boolean;
+  freeBrowserMode: boolean;
+  onSwitchCreatorMode: (freeOffline: boolean) => void;
   onClose: (dontShowAgain: boolean) => void;
   onJumpToMode: (mode: 'beginner' | 'character' | 'timeline') => void;
   onOpenKeys: () => void;
@@ -65,7 +67,15 @@ const STEPS: StepMeta[] = [
   },
 ];
 
-function AnimatedStepPreview({ stepIndex }: { stepIndex: number }) {
+function AnimatedStepPreview({
+  stepIndex,
+  freeBrowserMode,
+  onSwitchCreatorMode,
+}: {
+  stepIndex: number;
+  freeBrowserMode: boolean;
+  onSwitchCreatorMode: (freeOffline: boolean) => void;
+}) {
   // Animated pose cycle for Step 3 (Shocked -> Angry -> Talking)
   const [poseIdx, setPoseIdx] = useState(0);
   // Animated mouth flap for Step 4
@@ -93,53 +103,106 @@ function AnimatedStepPreview({ stepIndex }: { stepIndex: number }) {
   }, []);
 
   if (stepIndex === 0) {
-    // Step 1: Side-by-side clear explanation of Offline Mode vs API Key Mode
+    // Step 1: Side-by-side interactive toggle between Offline Mode and API Key Mode (never closes modal)
     return (
-      <div className="grid h-[230px] w-full grid-cols-1 gap-3 overflow-hidden rounded-xl border border-[#282d3a] bg-[#0b0d12] p-4 sm:grid-cols-2">
-        {/* Offline Mode Card */}
-        <div className="relative flex flex-col justify-between rounded-lg border border-[#f59e0b]/60 bg-[#f59e0b]/10 p-3.5">
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-bold text-[#fcd34d]">Offline Mode</p>
-              <span className="flex h-5 w-5 items-center justify-center rounded bg-[#f59e0b] text-[#0c0d10]">
-                <Check className="h-3.5 w-3.5 stroke-[3]" />
-              </span>
-            </div>
-            <p className="text-[11px] font-medium text-[#e6e9ef]">No keys · Start right away</p>
-            <ul className="space-y-1 text-[11px] text-[#c5cbd6]">
-              <li>• Built-in 2D avatar maker</li>
-              <li>• 4 starter 16:9 backgrounds</li>
-              <li>• Ready-made story templates</li>
-              <li>• Your device&apos;s built-in voice</li>
-            </ul>
+      <div className="flex w-full flex-col gap-3 overflow-hidden rounded-xl border border-[#282d3a] bg-[#0b0d12] p-4">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-medium text-[#9ea7b8]">Active Studio Mode:</span>
+          <div className="flex items-center gap-1 rounded-lg border border-[#262b38] bg-[#13161f] p-0.5">
+            <button
+              type="button"
+              onClick={() => onSwitchCreatorMode(true)}
+              className={`rounded-md px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                freeBrowserMode
+                  ? 'bg-[#f59e0b] text-[#0c0d10]'
+                  : 'text-[#b5bcc9] hover:text-white'
+              }`}
+            >
+              Offline Mode
+            </button>
+            <button
+              type="button"
+              onClick={() => onSwitchCreatorMode(false)}
+              className={`rounded-md px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                !freeBrowserMode
+                  ? 'bg-emerald-500 text-[#052e16]'
+                  : 'text-[#b5bcc9] hover:text-white'
+              }`}
+            >
+              API Key Mode
+            </button>
           </div>
-          <p className="text-[10px] font-medium text-[#fcd34d]/90">Best for trying it fast &amp; free</p>
-          <MousePointer2 className="tut-tap absolute -bottom-1 right-4 h-4 w-4 fill-white text-black drop-shadow" />
         </div>
 
-        {/* API Key Mode Card */}
-        <div className="flex flex-col justify-between rounded-lg border border-[#2c313f] bg-[#13161f] p-3.5">
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <p className="flex items-center gap-1.5 text-xs font-bold text-[#f1f3f5]">
-                <KeyRound className="h-3.5 w-3.5 text-[#f59e0b]" />
-                API Key Mode
-              </p>
-              <span className="rounded bg-[#222736] px-1.5 py-0.5 font-mono text-[9px] text-[#fcd34d]">
-                :free
-              </span>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => onSwitchCreatorMode(true)}
+            className={`relative flex flex-col justify-between rounded-lg border p-3 text-left transition-colors ${
+              freeBrowserMode
+                ? 'border-[#f59e0b]/75 bg-[#f59e0b]/10'
+                : 'border-[#2c313f] bg-[#13161f] hover:border-[#495166]'
+            }`}
+          >
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className={`text-xs font-bold ${freeBrowserMode ? 'text-[#fcd34d]' : 'text-[#f1f3f5]'}`}>
+                  Offline Mode
+                </p>
+                {freeBrowserMode && (
+                  <span className="flex h-4 w-4 items-center justify-center rounded bg-[#f59e0b] text-[#0c0d10]">
+                    <Check className="h-3 w-3 stroke-[3]" />
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] font-medium text-[#e6e9ef]">No keys · Start right away</p>
+              <ul className="space-y-0.5 text-[11px] text-[#c5cbd6]">
+                <li>• Built-in 2D avatar maker</li>
+                <li>• Pollinations free anime art</li>
+                <li>• Ready-made story blueprints</li>
+                <li>• Your device&apos;s built-in voice</li>
+              </ul>
             </div>
-            <p className="font-mono text-[10px] text-[#8d95a6]">
-              {typedLen % 2 === 0 ? 'AIza... or sk-or-...|' : 'AIza... or sk-or-... '}
-            </p>
-            <ul className="space-y-1 text-[11px] text-[#b5bcc9]">
-              <li>• Custom AI-written scripts</li>
-              <li>• AI poses from your photo</li>
-              <li>• Custom AI 2D backgrounds</li>
-              <li>• Downloadable MP3 voiceover</li>
-            </ul>
-          </div>
-          <p className="text-[10px] text-[#8d95a6]">Keys stay private in this browser</p>
+            <p className="mt-2 text-[10px] font-medium text-[#fcd34d]/90">Best for trying it fast &amp; free</p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onSwitchCreatorMode(false)}
+            className={`relative flex flex-col justify-between rounded-lg border p-3 text-left transition-colors ${
+              !freeBrowserMode
+                ? 'border-emerald-500/75 bg-emerald-500/10'
+                : 'border-[#2c313f] bg-[#13161f] hover:border-[#495166]'
+            }`}
+          >
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className={`flex items-center gap-1.5 text-xs font-bold ${!freeBrowserMode ? 'text-emerald-300' : 'text-[#f1f3f5]'}`}>
+                  <KeyRound className="h-3.5 w-3.5 text-[#f59e0b]" />
+                  API Key Mode
+                </p>
+                {!freeBrowserMode ? (
+                  <span className="flex h-4 w-4 items-center justify-center rounded bg-emerald-500 text-[#052e16]">
+                    <Check className="h-3 w-3 stroke-[3]" />
+                  </span>
+                ) : (
+                  <span className="rounded bg-[#222736] px-1.5 py-0.5 font-mono text-[9px] text-[#fcd34d]">
+                    :free
+                  </span>
+                )}
+              </div>
+              <p className="font-mono text-[10px] text-[#8d95a6]">
+                {typedLen % 2 === 0 ? 'AIza... or sk-or-...|' : 'AIza... or sk-or-... '}
+              </p>
+              <ul className="space-y-0.5 text-[11px] text-[#b5bcc9]">
+                <li>• Custom AI-written scripts</li>
+                <li>• 4K Fal / Veo / Runway clips</li>
+                <li>• Custom AI 2D backgrounds</li>
+                <li>• Downloadable MP3 voiceover</li>
+              </ul>
+            </div>
+            <p className="mt-2 text-[10px] text-[#8d95a6]">Keys stay private in this browser</p>
+          </button>
         </div>
       </div>
     );
@@ -431,14 +494,15 @@ function AnimatedStepPreview({ stepIndex }: { stepIndex: number }) {
 
 export function QuickStartTutorialModal({
   isOpen,
+  freeBrowserMode,
+  onSwitchCreatorMode,
   onClose,
   onJumpToMode,
-  onOpenKeys,
 }: QuickStartTutorialModalProps) {
   const [stepIndex, setStepIndex] = useState(0);
   const [dontShowAgain, setDontShowAgain] = useState(false);
 
-  // Reset to step 1 whenever reopened
+  // Reset to step 1 only when transitioning from closed -> open
   useEffect(() => {
     if (isOpen) setStepIndex(0);
   }, [isOpen]);
@@ -454,14 +518,8 @@ export function QuickStartTutorialModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
-      onClick={() => onClose(dontShowAgain)}
-    >
-      <div
-        className="w-full max-w-xl overflow-hidden rounded-2xl border border-[#2d3342] bg-[#11131a] shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+      <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-[#2d3342] bg-[#11131a] shadow-2xl">
         {/* Top Bar */}
         <div className="flex items-center justify-between border-b border-[#222631] px-6 py-4">
           <div className="flex items-center gap-2">
@@ -492,7 +550,11 @@ export function QuickStartTutorialModal({
         {/* Body */}
         <div className="space-y-5 p-6">
           {/* Animated CSS/SVG Visual Preview */}
-          <AnimatedStepPreview stepIndex={stepIndex} />
+          <AnimatedStepPreview
+            stepIndex={stepIndex}
+            freeBrowserMode={freeBrowserMode}
+            onSwitchCreatorMode={onSwitchCreatorMode}
+          />
 
           {/* Copy */}
           <div className="space-y-1.5">
@@ -532,19 +594,6 @@ export function QuickStartTutorialModal({
           </label>
 
           <div className="flex items-center gap-2">
-            {stepIndex === 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose(dontShowAgain);
-                  onOpenKeys();
-                }}
-                className="rounded-lg border border-[#2f3545] bg-[#181c25] px-3 py-2 text-xs font-medium text-[#e2e6ed] hover:border-[#f59e0b]"
-              >
-                Open API Keys
-              </button>
-            )}
-
             {stepIndex > 0 && (
               <button
                 type="button"
@@ -572,7 +621,7 @@ export function QuickStartTutorialModal({
                 className="flex items-center gap-1.5 rounded-lg bg-[#f59e0b] px-4 py-2 text-xs font-bold text-[#0c0d10] hover:bg-[#fbbf24]"
               >
                 <Play className="h-3.5 w-3.5 fill-current" />
-                Start Creating
+                Finish
               </button>
             )}
           </div>

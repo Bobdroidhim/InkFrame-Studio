@@ -270,25 +270,328 @@ export async function renderUpscaledAssetDataUrl(
   return canvas.toDataURL('image/png');
 }
 
+// --- Pollinations 46-Second Rate-Limit Safe Queue & Banner Detector ---
+
+export const POLLINATIONS_COOLDOWN_MS = 46_000;
+
+export interface PollinationsQueueStatus {
+  busy: boolean;
+  waitingSec: number;
+  rateLimited: boolean;
+  message: string | null;
+}
+
+type QueueListener = (status: PollinationsQueueStatus) => void;
+
+const queueListeners = new Set<QueueListener>();
+let lastPollinationsCallAt = 0;
+let queueChain: Promise<void> = Promise.resolve();
+let currentStatus: PollinationsQueueStatus = {
+  busy: false,
+  waitingSec: 0,
+  rateLimited: false,
+  message: null,
+};
+
+function emitQueueStatus(next: PollinationsQueueStatus) {
+  currentStatus = next;
+  queueListeners.forEach((cb) => {
+    try {
+      cb(next);
+    } catch {
+      // Ignore subscriber errors
+    }
+  });
+}
+
+export function subscribePollinationsQueue(cb: QueueListener): () => void {
+  queueListeners.add(cb);
+  cb(currentStatus);
+  return () => {
+    queueListeners.delete(cb);
+  };
+}
+
+export function getPollinationsRemainingCooldownSec(): number {
+  if (lastPollinationsCallAt === 0) return 0;
+  const remaining = POLLINATIONS_COOLDOWN_MS - (Date.now() - lastPollinationsCallAt);
+  return remaining > 0 ? Math.ceil(remaining / 1000) : 0;
+}
+
+async function waitWithCountdown(
+  waitMs: number,
+  reasonPrefix: string,
+  rateLimited: boolean,
+  onStatus?: (status: PollinationsQueueStatus) => void,
+  signal?: AbortSignal
+): Promise<void> {
+  const targetAt = Date.now() + waitMs;
+  while (Date.now() < targetAt) {
+    if (signal?.aborted) throw new Error('Image generation cancelled');
+    const secLeft = Math.max(1, Math.ceil((targetAt - Date.now()) / 1000));
+    const status: PollinationsQueueStatus = {
+      busy: true,
+      waitingSec: secLeft,
+      rateLimited,
+      message: `${reasonPrefix} ${secLeft}s...`,
+    };
+    emitQueueStatus(status);
+    onStatus?.(status);
+    await new Promise((r) => setTimeout(r, Math.min(1000, Math.max(150, targetAt - Date.now()))));
+  }
+}
+
 /**
- * Loads a Pollinations.ai anime illustration with automatic turbo-model fallback
- * and final starter-artwork safety net so playback never stalls on broken images.
+ * Inspects returned dimensions, compressed byte-size, and corner pixel uniformity
+ * to reject Pollinations' rate-limit graphic banners before they hit the canvas.
+ */
+function isLikelyPollinationsRateLimitBanner(
+  img: HTMLImageElement,
+  blobSizeBytes: number,
+  expectedWidth: number,
+  expectedHeight: number,
+  allowSolidBg = false
+): boolean {
+  const w = img.naturalWidth || img.width;
+  const h = img.naturalHeight || img.height;
+  if (w < 280 || h < 240) return true;
+
+  const expectedRatio = expectedWidth / Math.max(1, expectedHeight);
+  const actualRatio = w / Math.max(1, h);
+  if (expectedRatio > 1.4 && Math.abs(actualRatio - 1) < 0.08) {
+    return true;
+  }
+
+  try {
+    const sample = document.createElement('canvas');
+    sample.width = 48;
+    sample.height = 48;
+    const sctx = sample.getContext('2d');
+    if (!sctx) return false;
+    sctx.drawImage(img, 0, 0, 48, 48);
+    const data = sctx.getImageData(0, 0, 48, 48).data;
+
+    // Sample pixel (0,0) as outer banner background reference
+    const r0 = data[0];
+    const g0 = data[1];
+    const b0 = data[2];
+    let matchingCorners = 0;
+    const totalPixels = 48 * 48;
+    for (let i = 0; i < data.length; i += 4) {
+      const dr = Math.abs(data[i] - r0);
+      const dg = Math.abs(data[i + 1] - g0);
+      const db = Math.abs(data[i + 2] - b0);
+      if (dr <= 14 && dg <= 14 && db <= 14) {
+        matchingCorners++;
+      }
+    }
+    const uniformFraction = matchingCorners / totalPixels;
+
+    // Pure warning banners have >78% flat background color and small PNG/JPEG footprint
+    if (!allowSolidBg && uniformFraction >= 0.78 && blobSizeBytes < 95_000) {
+      return true;
+    }
+    // Bright orange/amber/white warning card with heavy uniform margins
+    const isOrangeCard = r0 > 195 && g0 > 85 && g0 < 185 && b0 < 95 && uniformFraction > 0.55;
+    const isWhiteNotice = r0 > 240 && g0 > 240 && b0 > 240 && uniformFraction > 0.68 && !allowSolidBg;
+    if (isOrangeCard || isWhiteNotice) {
+      return true;
+    }
+  } catch {
+    // Fallback size heuristic if pixel inspect is disallowed
+    if (blobSizeBytes > 0 && blobSizeBytes < 18_000) return true;
+  }
+
+  return false;
+}
+
+async function fetchPollinationsFrameOnce(
+  url: string,
+  expectedWidth: number,
+  expectedHeight: number,
+  allowSolidBg: boolean,
+  signal?: AbortSignal
+): Promise<{ ok: boolean; rateLimited: boolean; url: string; img: HTMLImageElement | null }> {
+  lastPollinationsCallAt = Date.now();
+  try {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 25000);
+    const onAbort = () => controller.abort();
+    signal?.addEventListener('abort', onAbort, { once: true });
+
+    const res = await fetch(url, {
+      mode: 'cors',
+      referrerPolicy: 'no-referrer',
+      signal: controller.signal,
+    });
+    window.clearTimeout(timeout);
+    signal?.removeEventListener('abort', onAbort);
+
+    if (res.status === 429 || res.status === 503) {
+      return { ok: false, rateLimited: true, url: '', img: null };
+    }
+    if (!res.ok) {
+      return { ok: false, rateLimited: false, url: '', img: null };
+    }
+    const ctype = (res.headers.get('content-type') || '').toLowerCase();
+    if (ctype && !ctype.startsWith('image/')) {
+      return { ok: false, rateLimited: true, url: '', img: null };
+    }
+
+    const blob = await res.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const img = await preloadImageWithCors(objectUrl, 12000);
+    if (!img) {
+      URL.revokeObjectURL(objectUrl);
+      return { ok: false, rateLimited: false, url: '', img: null };
+    }
+
+    if (isLikelyPollinationsRateLimitBanner(img, blob.size, expectedWidth, expectedHeight, allowSolidBg)) {
+      URL.revokeObjectURL(objectUrl);
+      return { ok: false, rateLimited: true, url: '', img: null };
+    }
+
+    return { ok: true, rateLimited: false, url: objectUrl, img };
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    // Fallback to direct Image preload if fetch CORS preflight is quirky
+    const directImg = await preloadImageWithCors(url, 24000);
+    if (!directImg) {
+      return { ok: false, rateLimited: false, url: '', img: null };
+    }
+    if (isLikelyPollinationsRateLimitBanner(directImg, 60_000, expectedWidth, expectedHeight, allowSolidBg)) {
+      return { ok: false, rateLimited: true, url: '', img: null };
+    }
+    return { ok: true, rateLimited: false, url, img: directImg };
+  }
+}
+
+/**
+ * Loads a Pollinations.ai anime illustration strictly through the 46-second queue
+ * cooldown & rate-limit banner detector so canvases never display Pollinations
+ * warning graphics. Automatically retries once after cooldown if rate-limited.
  */
 export async function resolvePreloadedAnimeImage(
   fullPrompt: string,
   seed: number,
   fallbackUrl: string,
-  options: { width?: number; height?: number } = {}
-): Promise<{ url: string; img: HTMLImageElement | null; isFallback: boolean }> {
-  const fluxUrl = buildPollinationsUrl(fullPrompt, seed, { ...options, model: 'flux' });
-  const fluxImg = await preloadImageWithCors(fluxUrl, 22000);
-  if (fluxImg) return { url: fluxUrl, img: fluxImg, isFallback: false };
+  options: {
+    width?: number;
+    height?: number;
+    model?: 'flux' | 'turbo';
+    allowSolidBg?: boolean;
+    skipCooldownWait?: boolean;
+    signal?: AbortSignal;
+    onQueueStatus?: (status: PollinationsQueueStatus) => void;
+  } = {}
+): Promise<{
+  url: string;
+  img: HTMLImageElement | null;
+  isFallback: boolean;
+  rateLimited: boolean;
+  notice?: string;
+}> {
+  const width = options.width ?? 1280;
+  const height = options.height ?? 720;
+  const model = options.model ?? 'flux';
+  const allowSolidBg = Boolean(options.allowSolidBg);
 
-  // Fast retry with turbo model before falling back to bundled illustrated artwork
-  const turboUrl = buildPollinationsUrl(fullPrompt, seed, { ...options, model: 'turbo' });
-  const turboImg = await preloadImageWithCors(turboUrl, 16000);
-  if (turboImg) return { url: turboUrl, img: turboImg, isFallback: false };
+  const runTask = async (): Promise<{
+    url: string;
+    img: HTMLImageElement | null;
+    isFallback: boolean;
+    rateLimited: boolean;
+    notice?: string;
+  }> => {
+    if (options.signal?.aborted) {
+      throw new Error('Image generation cancelled');
+    }
 
-  const fallbackImg = await preloadImageWithCors(fallbackUrl, 6000);
-  return { url: fallbackUrl, img: fallbackImg, isFallback: true };
+    if (!options.skipCooldownWait && lastPollinationsCallAt > 0) {
+      const elapsed = Date.now() - lastPollinationsCallAt;
+      if (elapsed < POLLINATIONS_COOLDOWN_MS) {
+        await waitWithCountdown(
+          POLLINATIONS_COOLDOWN_MS - elapsed,
+          'Rate-limit safe mode: generating next frame in',
+          false,
+          options.onQueueStatus,
+          options.signal
+        );
+      }
+    }
+
+    const activeStatus: PollinationsQueueStatus = {
+      busy: true,
+      waitingSec: 0,
+      rateLimited: false,
+      message: 'Rendering anime illustration via Pollinations...',
+    };
+    emitQueueStatus(activeStatus);
+    options.onQueueStatus?.(activeStatus);
+
+    const fluxUrl = buildPollinationsUrl(fullPrompt, seed, { width, height, model });
+    let attempt = await fetchPollinationsFrameOnce(fluxUrl, width, height, allowSolidBg, options.signal);
+
+    if (attempt.rateLimited) {
+      await waitWithCountdown(
+        POLLINATIONS_COOLDOWN_MS,
+        'Rate-limit notice detected — retrying safely in',
+        true,
+        options.onQueueStatus,
+        options.signal
+      );
+      const retryUrl = buildPollinationsUrl(fullPrompt, seed + 1, { width, height, model: 'turbo' });
+      attempt = await fetchPollinationsFrameOnce(retryUrl, width, height, allowSolidBg, options.signal);
+    } else if (!attempt.ok) {
+      // Wait cooldown before turbo retry so we don't trigger a 429 burst
+      await waitWithCountdown(
+        POLLINATIONS_COOLDOWN_MS,
+        'Rate-limit safe mode: retrying fallback model in',
+        false,
+        options.onQueueStatus,
+        options.signal
+      );
+      const turboUrl = buildPollinationsUrl(fullPrompt, seed, { width, height, model: 'turbo' });
+      attempt = await fetchPollinationsFrameOnce(turboUrl, width, height, allowSolidBg, options.signal);
+    }
+
+    const idle: PollinationsQueueStatus = {
+      busy: false,
+      waitingSec: 0,
+      rateLimited: Boolean(attempt.rateLimited && !attempt.ok),
+      message:
+        attempt.rateLimited && !attempt.ok
+          ? 'Pollinations rate-limit active (1 image / 45s). Loaded fallback artwork safely.'
+          : null,
+    };
+    emitQueueStatus(idle);
+    options.onQueueStatus?.(idle);
+
+    if (attempt.ok && attempt.url) {
+      return {
+        url: attempt.url,
+        img: attempt.img,
+        isFallback: false,
+        rateLimited: false,
+      };
+    }
+
+    const fallbackImg = await preloadImageWithCors(fallbackUrl, 6000);
+    return {
+      url: fallbackUrl,
+      img: fallbackImg,
+      isFallback: true,
+      rateLimited: attempt.rateLimited,
+      notice: attempt.rateLimited
+        ? 'Pollinations rate-limit active (1 request per 45s). Wait for cooldown before retrying.'
+        : 'Could not reach Pollinations right now — using bundled starter artwork.',
+    };
+  };
+
+  const chained = queueChain.then(runTask, runTask);
+  queueChain = chained.then(
+    () => undefined,
+    () => undefined
+  );
+  return chained;
 }

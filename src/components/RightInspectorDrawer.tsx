@@ -342,6 +342,10 @@ export function RightInspectorDrawer({
 
                 <select
                   value={activeScene.backgroundPreset}
+                  title={
+                    BACKGROUND_PRESETS.find((b) => b.id === activeScene.backgroundPreset)?.name ??
+                    activeScene.backgroundPreset
+                  }
                   onChange={(e) => {
                     const preset = BACKGROUND_PRESETS.find((b) => b.id === e.target.value);
                     onUpdateScene(activeScene.id, {
@@ -501,69 +505,84 @@ export function RightInspectorDrawer({
           </div>
 
           <div className="flex-1 space-y-2.5 overflow-y-auto p-3.5">
-            {filteredAssets.map((asset) => {
-              const bgClass =
-                asset.type === 'sprite' && asset.backgroundMode === 'chroma'
-                  ? 'bg-[#00FF00]'
-                  : asset.type === 'sprite'
-                  ? 'checkerboard-bg-sm'
-                  : 'bg-[#0c0e13]';
-              return (
-                <div
-                  key={asset.id}
-                  draggable
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData('application/inkframe-asset', JSON.stringify(asset));
-                  }}
-                  className="cursor-grab overflow-hidden rounded-lg border border-[#242833] bg-[#14171f] active:cursor-grabbing"
-                >
+            {filteredAssets.length === 0 ? (
+              <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-[#282d3a] bg-[#0d1016] px-4 py-10 text-center">
+                <p className="text-xs font-medium text-[#c5cbd6]">
+                  {assetFilter === 'sprite'
+                    ? 'No character sprites saved yet — generate or save one in Character Studio'
+                    : assetFilter === 'background'
+                    ? 'No 4K backgrounds saved yet — render or save one in 4K Library'
+                    : 'No saved assets yet — create characters or backgrounds to inspect them here.'}
+                </p>
+              </div>
+            ) : (
+              filteredAssets.map((asset) => {
+                const bgClass =
+                  asset.type === 'sprite' && asset.backgroundMode === 'chroma'
+                    ? 'bg-[#00FF00]'
+                    : asset.type === 'sprite'
+                    ? 'checkerboard-bg-sm bg-zinc-900'
+                    : 'bg-zinc-900';
+                return (
                   <div
-                    className={`relative w-full overflow-hidden ${
-                      asset.type === 'background' ? 'aspect-video' : 'aspect-[4/3]'
-                    } ${bgClass}`}
+                    key={asset.id}
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData('application/inkframe-asset', JSON.stringify(asset));
+                    }}
+                    className="cursor-grab overflow-hidden rounded-lg border border-[#242833] bg-[#14171f] active:cursor-grabbing"
                   >
-                    <img
-                      src={asset.url}
-                      alt={asset.name}
-                      referrerPolicy="no-referrer"
-                      className={`h-full w-full ${
-                        asset.type === 'sprite' ? 'object-contain' : 'object-cover'
-                      }`}
-                    />
-                  </div>
-                  <div className="space-y-2 p-2">
-                    <p className="truncate text-[11px] font-semibold text-[#f1f3f5]">
-                      {asset.name}
-                    </p>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => onApplyAsset(asset)}
-                        className="flex-1 rounded border border-[#2c313d] bg-[#1b1f29] py-1 text-[10px] font-medium text-[#e2e6ed] hover:border-[#f59e0b]"
+                    <div
+                      className={`relative w-full overflow-hidden ${
+                        asset.type === 'background' ? 'aspect-video' : 'aspect-[4/3]'
+                      } ${bgClass}`}
+                    >
+                      <img
+                        src={asset.url}
+                        alt={asset.name}
+                        referrerPolicy="no-referrer"
+                        className={`h-full w-full ${
+                          asset.type === 'sprite' ? 'object-contain' : 'object-cover'
+                        }`}
+                      />
+                    </div>
+                    <div className="space-y-2 p-2">
+                      <p
+                        title={asset.name}
+                        className="truncate text-[11px] font-semibold text-[#f1f3f5]"
                       >
-                        Apply
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDownloadAsset(asset)}
-                        className="flex flex-1 items-center justify-center gap-1 rounded bg-[#f59e0b] py-1 text-[10px] font-semibold text-[#0c0d10] hover:bg-[#fbbf24]"
-                      >
-                        <Download className="h-3 w-3" />
-                        PNG
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteAsset(asset.id)}
-                        aria-label={`Delete ${asset.name}`}
-                        className="flex h-6 w-6 items-center justify-center rounded border border-[#2c313d] bg-[#1b1f29] text-[#8891a2] hover:text-red-300"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
+                        {asset.name}
+                      </p>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => onApplyAsset(asset)}
+                          className="flex-1 rounded border border-[#2c313d] bg-[#1b1f29] py-1 text-[10px] font-medium text-[#e2e6ed] hover:border-[#f59e0b]"
+                        >
+                          Apply
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDownloadAsset(asset)}
+                          className="flex flex-1 items-center justify-center gap-1 rounded bg-[#f59e0b] py-1 text-[10px] font-semibold text-[#0c0d10] hover:bg-[#fbbf24]"
+                        >
+                          <Download className="h-3 w-3" />
+                          PNG
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteAsset(asset.id)}
+                          aria-label={`Delete ${asset.name}`}
+                          className="flex h-6 w-6 items-center justify-center rounded border border-[#2c313d] bg-[#1b1f29] text-[#8891a2] hover:text-red-300"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
                     </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })
+            )}
           </div>
         </div>
       )}

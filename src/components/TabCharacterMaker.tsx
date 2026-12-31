@@ -1,5 +1,6 @@
 import { DragEvent, useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Dices,
   Download,
   FlipHorizontal2,
@@ -31,11 +32,11 @@ import {
   StudioAsset,
 } from '../types/studio';
 import {
+  PollinationsQueueStatus,
   buildAnimeCharacterPortraitPrompt,
   buildCharacterAnchor,
-  buildPollinationsUrl,
-  computeStorySeed,
   resolvePreloadedAnimeImage,
+  subscribePollinationsQueue,
 } from '../lib/animeImageEngine';
 import {
   generateImageWithProvider,
@@ -46,6 +47,12 @@ import {
 interface TabCharacterMakerProps {
   settings: ApiSettings;
   avatarConfig: AvatarConfig;
+  heroName: string;
+  seed: number;
+  characterAnchor: string;
+  onHeroNameChange: (name: string) => void;
+  onSeedChange: (seed: number) => void;
+  onCharacterAnchorChange: (anchor: string) => void;
   onAvatarChange: (next: AvatarConfig) => void;
   referenceImage: string | null;
   onReferenceChange: (dataUrl: string | null) => void;
@@ -57,6 +64,12 @@ interface TabCharacterMakerProps {
 export function TabCharacterMaker({
   settings,
   avatarConfig,
+  heroName,
+  seed,
+  characterAnchor,
+  onHeroNameChange,
+  onSeedChange,
+  onCharacterAnchorChange,
   onAvatarChange,
   referenceImage,
   onReferenceChange,
@@ -64,17 +77,24 @@ export function TabCharacterMaker({
   onSendToStage,
 }: TabCharacterMakerProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [heroName, setHeroName] = useState('Kai');
   const [customPose, setCustomPose] = useState('');
-  const [anchorOverride, setAnchorOverride] = useState('');
-  const [seed, setSeed] = useState<number>(() => computeStorySeed('Kai-dark-anime'));
   const [isDragging, setIsDragging] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string>(() =>
     resolveBackgroundUrl('night-rooftop')
   );
+  const [queueStatus, setQueueStatus] = useState<PollinationsQueueStatus>({
+    busy: false,
+    waitingSec: 0,
+    rateLimited: false,
+    message: null,
+  });
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [savedToast, setSavedToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    return subscribePollinationsQueue(setQueueStatus);
+  }, []);
 
   const isPaidAiActive =
     !settings.freeBrowserMode &&
@@ -84,37 +104,8 @@ export function TabCharacterMaker({
   const activeExpression =
     EXPRESSION_PRESETS.find((e) => e.id === avatarConfig.expression) ?? EXPRESSION_PRESETS[0];
 
-  const characterAnchor =
-    anchorOverride.trim() || buildCharacterAnchor(avatarConfig, heroName);
-
-  // Build initial anime preview URL immediately without calling paid APIs
-  useEffect(() => {
-    const prompt = buildAnimeCharacterPortraitPrompt({
-      characterAnchor,
-      expression: avatarConfig.expression,
-      customPose,
-      backgroundMode: avatarConfig.backgroundMode,
-    });
-    const url = buildPollinationsUrl(prompt, seed, {
-      width: 1024,
-      height: 1024,
-      model: 'turbo',
-    });
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.referrerPolicy = 'no-referrer';
-    let cancelled = false;
-    const t = window.setTimeout(() => {
-      img.onload = () => {
-        if (!cancelled) setPreviewUrl(url);
-      };
-      img.src = url;
-    }, 450);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(t);
-    };
-  }, [characterAnchor, avatarConfig.expression, avatarConfig.backgroundMode, customPose, seed]);
+  const effectiveAnchor =
+    characterAnchor.trim() || buildCharacterAnchor(avatarConfig, heroName);
 
   const showNotice = (msg: string) => {
     setSavedToast(msg);
@@ -122,8 +113,9 @@ export function TabCharacterMaker({
   };
 
   const updateAvatar = (patch: Partial<AvatarConfig>) => {
-    setAnchorOverride('');
-    onAvatarChange({ ...avatarConfig, ...patch });
+    const next = { ...avatarConfig, ...patch };
+    onAvatarChange(next);
+    onCharacterAnchorChange(buildCharacterAnchor(next, heroName));
   };
 
   const handleFile = (file?: File | null) => {
@@ -152,7 +144,7 @@ export function TabCharacterMaker({
     setGenerating(true);
     setErrorMsg(null);
     const prompt = buildAnimeCharacterPortraitPrompt({
-      characterAnchor,
+      characterAnchor: effectiveAnchor,
       expression: avatarConfig.expression,
       customPose,
       backgroundMode: avatarConfig.backgroundMode,
@@ -177,8 +169,21 @@ export function TabCharacterMaker({
           prompt,
           seed,
           resolveBackgroundUrl('night-rooftop'),
-          { width: 1024, height: 1024 }
+          {
+            width: 1024,
+            height: 1024,
+            allowSolidBg: avatarConfig.backgroundMode !== 'dark-sky',
+            onQueueStatus: setQueueStatus,
+          }
         );
+
+        if (resolved.isFallback && resolved.rateLimited) {
+          setErrorMsg(
+            resolved.notice ||
+              'Pollinations free tier is limited to 1 image per 45 seconds. Please wait for the cooldown before retrying.'
+          );
+          return;
+        }
         imageUrl = resolved.url;
       }
 
@@ -214,7 +219,7 @@ export function TabCharacterMaker({
       url: previewUrl,
       expression: avatarConfig.expression,
       backgroundMode: avatarConfig.backgroundMode,
-      prompt: characterAnchor,
+      prompt: effectiveAnchor,
       source: 'ai',
       createdAt: Date.now(),
     });
@@ -225,7 +230,7 @@ export function TabCharacterMaker({
   const handleDownloadPng = () => {
     const link = document.createElement('a');
     link.href = previewUrl;
-    link.download = `anime-${heroName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${avatarConfig.expression}.png`;
+    link.download = `anime-${(heroName || 'hero').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${avatarConfig.expression}.png`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -233,9 +238,9 @@ export function TabCharacterMaker({
 
   const handleRandomize = () => {
     const next = buildRandomAvatarConfig(avatarConfig);
-    setAnchorOverride('');
-    setSeed(Math.floor(Math.random() * 899999) + 100000);
+    onSeedChange(Math.floor(Math.random() * 899999) + 100000);
     onAvatarChange(next);
+    onCharacterAnchorChange(buildCharacterAnchor(next, heroName));
   };
 
   const previewBgClass =
@@ -243,7 +248,7 @@ export function TabCharacterMaker({
       ? 'checkerboard-bg'
       : avatarConfig.backgroundMode === 'chroma'
       ? 'bg-[#00FF00]'
-      : 'bg-[#0b0d14]';
+      : 'bg-zinc-900';
 
   return (
     <div className="space-y-6">
@@ -254,7 +259,7 @@ export function TabCharacterMaker({
             2D Anime Character &amp; Anchor Studio
           </h1>
           <p className="mt-1 text-sm text-[#9098a9]">
-            Lock one consistent protagonist description and seed for every scene in your dark webtoon story.
+            Lock one consistent protagonist description and seed across Auto-Studio, Character, Script, and Timeline.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -285,6 +290,13 @@ export function TabCharacterMaker({
         </div>
       </div>
 
+      {queueStatus.busy && queueStatus.message && (
+        <div className="flex items-center gap-2.5 rounded-xl border border-[#f59e0b]/40 bg-[#f59e0b]/10 px-4 py-2.5 text-xs text-[#fde68a]">
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#f59e0b]" />
+          <span className="font-medium tabular-nums">{queueStatus.message}</span>
+        </div>
+      )}
+
       {/* Main Two-Column Studio Bench */}
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
         {/* Left: Live Anime Portrait Stage + Reference Uploader */}
@@ -302,10 +314,10 @@ export function TabCharacterMaker({
               />
 
               {generating && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#0c0d10]/80 backdrop-blur-xs">
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#0c0d10]/85 px-6 text-center backdrop-blur-xs">
                   <Loader2 className="h-8 w-8 animate-spin text-[#f59e0b]" />
                   <p className="text-sm font-medium text-[#f1f3f5]">
-                    Illustrating {activeExpression.shortLabel} anime portrait...
+                    {queueStatus.message || `Illustrating ${activeExpression.shortLabel} anime portrait...`}
                   </p>
                 </div>
               )}
@@ -385,7 +397,7 @@ export function TabCharacterMaker({
                 <img
                   src={referenceImage}
                   alt="Uploaded base character reference"
-                  className="h-16 w-16 shrink-0 rounded-md object-cover"
+                  className="h-16 w-16 shrink-0 rounded-md bg-zinc-900 object-cover"
                 />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-medium text-[#f1f3f5]">Reference locked</p>
@@ -447,7 +459,9 @@ export function TabCharacterMaker({
               <h2 className="text-sm font-semibold text-[#f1f3f5]">
                 Anime Expression &amp; Acting Preset
               </h2>
-              <span className="font-mono text-[11px] text-[#8891a2]">Seed #{seed}</span>
+              <span className="font-mono text-[11px] tabular-nums text-[#8891a2]">
+                Seed #{seed}
+              </span>
             </div>
 
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -485,9 +499,10 @@ export function TabCharacterMaker({
                 <span className="text-xs font-medium text-[#b0b7c4]">Seed Lock</span>
                 <input
                   type="number"
+                  min={1}
                   value={seed}
-                  onChange={(e) => setSeed(Math.max(1, Number(e.target.value) || 100000))}
-                  className="h-10 rounded-lg border border-[#2c313d] bg-[#0e1015] px-3 font-mono text-xs text-[#fcd34d]"
+                  onChange={(e) => onSeedChange(Math.max(1, Number(e.target.value) || 100000))}
+                  className="h-10 rounded-lg border border-[#2c313d] bg-[#0e1015] px-3 font-mono text-xs tabular-nums text-[#fcd34d]"
                 />
               </label>
             </div>
@@ -507,7 +522,23 @@ export function TabCharacterMaker({
                 ? `Generate HD Anime Portrait (${settings.activeImageProvider})`
                 : 'Generate HD Anime Portrait (Pollinations Flux)'}
             </button>
-            {errorMsg && <p className="text-xs text-red-400">{errorMsg}</p>}
+
+            {errorMsg && (
+              <div className="flex items-start justify-between gap-2 rounded-lg border border-amber-500/35 bg-amber-950/35 px-3 py-2 text-xs text-amber-200">
+                <span className="flex items-start gap-1.5">
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+                  {errorMsg}
+                </span>
+                <button
+                  type="button"
+                  disabled={generating}
+                  onClick={() => void handleGenerateAnimePortrait()}
+                  className="shrink-0 rounded border border-amber-400/40 px-2 py-0.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/20"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Character Anchor Builder */}
@@ -524,19 +555,24 @@ export function TabCharacterMaker({
               <input
                 type="text"
                 value={heroName}
-                onChange={(e) => setHeroName(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  onHeroNameChange(val);
+                  onCharacterAnchorChange(buildCharacterAnchor(avatarConfig, val));
+                }}
                 aria-label="Hero name"
-                className="h-8 w-24 rounded-md border border-[#2c313d] bg-[#0e1015] px-2.5 text-xs font-medium text-[#f1f3f5]"
+                className="h-8 w-28 rounded-md border border-[#2c313d] bg-[#0e1015] px-2.5 text-xs font-medium text-[#f1f3f5]"
               />
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="flex flex-col gap-1.5">
                 <span className="text-xs text-[#b0b7c4]">Hairstyle</span>
                 <select
                   value={avatarConfig.hairStyle}
+                  title="Hairstyle preset"
                   onChange={(e) => updateAvatar({ hairStyle: e.target.value as HairStyle })}
-                  className="h-9 rounded-lg border border-[#2c313d] bg-[#0e1015] px-2.5 text-xs text-[#f1f3f5]"
+                  className="h-9 w-full rounded-lg border border-[#2c313d] bg-[#0e1015] px-2.5 text-xs text-[#f1f3f5]"
                 >
                   <option value="shaggy">Messy Shaggy</option>
                   <option value="spiky">Spiky Hero</option>
@@ -551,8 +587,9 @@ export function TabCharacterMaker({
                 <span className="text-xs text-[#b0b7c4]">Outfit</span>
                 <select
                   value={avatarConfig.outfitStyle}
+                  title="Outfit preset"
                   onChange={(e) => updateAvatar({ outfitStyle: e.target.value as OutfitStyle })}
-                  className="h-9 rounded-lg border border-[#2c313d] bg-[#0e1015] px-2.5 text-xs text-[#f1f3f5]"
+                  className="h-9 w-full rounded-lg border border-[#2c313d] bg-[#0e1015] px-2.5 text-xs text-[#f1f3f5]"
                 >
                   <option value="hoodie">High-Collar Hoodie</option>
                   <option value="coat">Long Trench Coat</option>
@@ -562,16 +599,17 @@ export function TabCharacterMaker({
                 </select>
               </label>
 
-              <label className="flex flex-col gap-1.5">
+              <label className="flex flex-col gap-1.5 sm:col-span-2">
                 <span className="text-xs text-[#b0b7c4]">Signature Prop</span>
                 <select
                   value={avatarConfig.accessory}
+                  title="Signature accessory prop"
                   onChange={(e) => updateAvatar({ accessory: e.target.value as AccessoryStyle })}
-                  className="h-9 rounded-lg border border-[#2c313d] bg-[#0e1015] px-2.5 text-xs text-[#f1f3f5]"
+                  className="h-9 w-full rounded-lg border border-[#2c313d] bg-[#0e1015] px-2.5 text-xs text-[#f1f3f5]"
                 >
                   <option value="scarf">Flowing Scarf</option>
-                  <option value="headphones">Headphones</option>
-                  <option value="glasses">Glasses</option>
+                  <option value="headphones">Over-Ear Headphones</option>
+                  <option value="glasses">Dark-Framed Glasses</option>
                   <option value="bandage">Cheek Bandage</option>
                   <option value="none">None</option>
                 </select>
@@ -632,8 +670,8 @@ export function TabCharacterMaker({
               <span className="text-xs font-medium text-[#c5cbd6]">Editable Character Anchor Prompt</span>
               <textarea
                 rows={2}
-                value={characterAnchor}
-                onChange={(e) => setAnchorOverride(e.target.value)}
+                value={effectiveAnchor}
+                onChange={(e) => onCharacterAnchorChange(e.target.value)}
                 className="w-full resize-none rounded-lg border border-[#2c313d] bg-[#0e1015] p-2.5 font-mono text-[11px] leading-relaxed text-[#e2e6ed]"
               />
             </label>

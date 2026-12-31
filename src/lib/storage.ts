@@ -97,6 +97,34 @@ export function saveAvatarConfig(config: AvatarConfig): void {
   }
 }
 
+export interface PersistedCreatorPrefs {
+  mode?: 'beginner' | 'character' | 'backgrounds' | 'script' | 'timeline' | 'projects';
+  freeBrowserMode?: boolean;
+  consistentSeed?: number;
+  lengthMinutes?: number;
+}
+
+const PREFS_KEY = 'inkframe_creator_prefs_v1';
+
+export function loadCreatorPrefs(): PersistedCreatorPrefs {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY);
+    if (!raw) return {};
+    return JSON.parse(raw) as PersistedCreatorPrefs;
+  } catch {
+    return {};
+  }
+}
+
+export function saveCreatorPrefs(prefs: PersistedCreatorPrefs): void {
+  try {
+    const prev = loadCreatorPrefs();
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ ...prev, ...prefs }));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
 export function loadStoryProject(avatarFallback: AvatarConfig): StoryProject | null {
   try {
     const raw = localStorage.getItem(KEYS.story);
@@ -120,7 +148,15 @@ export function loadStoryProject(avatarFallback: AvatarConfig): StoryProject | n
     });
     const safeStyle =
       parsed.styleId === 'webcomic' || parsed.styleId === 'flash' ? parsed.styleId : 'manhwa';
-    return { ...parsed, styleId: safeStyle, scenes };
+    const prefs = loadCreatorPrefs();
+    return {
+      ...parsed,
+      styleId: safeStyle,
+      protagonistName: parsed.protagonistName || 'Kai',
+      lengthMinutes: Number(parsed.lengthMinutes) || prefs.lengthMinutes || 5,
+      consistentSeed: parsed.consistentSeed ?? prefs.consistentSeed,
+      scenes,
+    };
   } catch {
     return null;
   }
@@ -137,6 +173,10 @@ export function saveStoryProject(story: StoryProject): void {
       })),
     };
     localStorage.setItem(KEYS.story, JSON.stringify(clean));
+    saveCreatorPrefs({
+      consistentSeed: story.consistentSeed,
+      lengthMinutes: story.lengthMinutes,
+    });
   } catch {
     // Ignore quota errors gracefully
   }
