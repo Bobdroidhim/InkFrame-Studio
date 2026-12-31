@@ -135,6 +135,18 @@ export interface StudioAsset {
 
 export type MouthShapeId = 'closed' | 'half-open' | 'wide-talk' | 'grit-teeth' | 'shocked-o';
 
+export type CharacterMotionId =
+  | 'stand-idle'
+  | 'enter-left'
+  | 'enter-right'
+  | 'walk-left-right'
+  | 'walk-right-left'
+  | 'close-up-step-in'
+  | 'step-back'
+  | 'dash-run'
+  | 'exit-left'
+  | 'exit-right';
+
 export interface TimelineScene {
   id: string;
   chapterNumber: number;
@@ -166,6 +178,7 @@ export interface TimelineScene {
   cameraFraming?: 'wide' | 'medium' | 'close-up';
   propOrCallout?: string;
   sfxCue?: 'whoosh' | 'boom' | 'rain' | 'spark' | 'none';
+  characterMotion?: CharacterMotionId;
 }
 
 export interface StoryProject {

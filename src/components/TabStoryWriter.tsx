@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import {
   BACKGROUND_PRESETS,
+  CHARACTER_MOTION_PRESETS,
   DURATION_PRESETS,
   EXPRESSION_PRESETS,
   NARRATOR_PRESETS,
@@ -27,6 +28,7 @@ import {
 import {
   ApiSettings,
   AvatarConfig,
+  CharacterMotionId,
   ExpressionId,
   StoryProject,
   TimelineScene,
@@ -600,6 +602,19 @@ export function TabStoryWriter({
                   {BACKGROUND_PRESETS.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.name}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={scene.characterMotion || 'stand-idle'}
+                  title="Character Motion Path"
+                  onChange={(e) => updateScene(scene.id, { characterMotion: e.target.value as CharacterMotionId })}
+                  className="h-8 min-w-[125px] max-w-[160px] flex-1 rounded-md border border-[#2a2f3c] bg-[#0b0d11] px-2 text-xs text-[#e2e6ed]"
+                >
+                  {CHARACTER_MOTION_PRESETS.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label}
                     </option>
                   ))}
                 </select>

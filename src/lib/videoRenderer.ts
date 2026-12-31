@@ -1,6 +1,7 @@
 import { AvatarConfig, SceneMoodId, StoryProject, SubtitleStyleId, TimelineScene } from '../types/studio';
 import { preloadImageWithCors } from './animeImageEngine';
 import { scheduleSfxForTimeline } from './sfxEngine';
+import { computeCharacterMotionState } from './constants';
 
 export const STAGE_WIDTH = 1280;
 export const STAGE_HEIGHT = 720;
@@ -869,31 +870,37 @@ export function drawStageFrame(
   // Foreground character sprite overlay when distinct from the background image (e.g. Pose Pack or Character Studio sprite)
   if (isMediaReady(spriteClosedImg) && scene.spriteUrl && scene.spriteUrl !== scene.backgroundUrl) {
     const dims = getMediaDims(spriteClosedImg);
+    const motionState = computeCharacterMotionState(
+      scene.characterMotion,
+      sceneElapsed,
+      scene.durationSec,
+      scene.characterX || 0,
+      scene.characterScale || 1,
+      scene.flipHorizontal || false
+    );
     const framingCharScale =
       scene.cameraFraming === 'close-up'
         ? 1.24
         : scene.cameraFraming === 'wide'
         ? 0.8
         : 1.0;
-    const scale = Math.max(0.45, Math.min(1.65, (scene.characterScale || 1) * framingCharScale));
+    const scale = Math.max(0.45, Math.min(1.65, motionState.scale * framingCharScale));
     const maxH = H * 0.86 * scale;
     const drawH = maxH;
     const drawW = (dims.w / Math.max(1, dims.h)) * drawH;
-    const centerX = W / 2 + ((scene.characterX || 0) / 100) * W;
+    const centerX = W / 2 + (motionState.x / 100) * W;
 
-    // Procedural breathing + talking bounce + subtle natural blink dip
-    const breathWave = Math.sin(elapsedSec * 2.1);
+    // Procedural breathing + talking bounce + walk cycle bounce
+    const breathWave = Math.sin(sceneElapsed * 2.1);
     const breathScaleY = options.isPlaying ? 1 + breathWave * 0.014 : 1;
     const amp =
       typeof options.audioAmplitude === 'number' && options.audioAmplitude > 0.01
         ? options.audioAmplitude
         : scene.lipSync && options.isPlaying
-        ? 0.35 + 0.35 * Math.abs(Math.sin(elapsedSec * 12.5))
+        ? 0.35 + 0.35 * Math.abs(Math.sin(sceneElapsed * 12.5))
         : 0;
-    const bounceY = options.isPlaying
-      ? -Math.abs(Math.sin(elapsedSec * 14.5)) * (2.5 + amp * 8.5) * S + breathWave * 2 * S
-      : 0;
-    const blinkCycle = elapsedSec % 3.8;
+    const bounceY = (options.isPlaying ? -Math.abs(Math.sin(sceneElapsed * 14.5)) * (2.5 + amp * 8.5) * S : 0) + motionState.bounceY * S;
+    const blinkCycle = sceneElapsed % 3.8;
     const blinkSquint =
       options.isPlaying && scene.expression !== 'shocked' && blinkCycle > 3.64 ? 0.985 : 1;
     const bottomY = H - 4 * S + bounceY;
@@ -910,7 +917,8 @@ export function drawStageFrame(
       ctx.shadowBlur = 18 * S;
     }
     ctx.translate(centerX, bottomY - drawH / 2);
-    ctx.scale(scene.flipHorizontal ? -1 : 1, breathScaleY * blinkSquint);
+    ctx.rotate(motionState.tiltRad);
+    ctx.scale(motionState.isFlipped ? -1 : 1, breathScaleY * blinkSquint);
     ctx.drawImage(spriteClosedImg, -drawW / 2, -drawH / 2, drawW, drawH);
     ctx.restore();
   }

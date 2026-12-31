@@ -3,6 +3,7 @@ import {
   AvatarConfig,
   BackgroundPreset,
   CameraMotionId,
+  CharacterMotionId,
   ExpressionPreset,
   AccessoryStyle,
   EyeStyle,
@@ -605,3 +606,127 @@ export function estimateSceneDuration(narration: string, rate = 1.0): number {
   const raw = words / (2.45 * Math.max(0.65, rate));
   return Math.max(4, Math.min(90, Math.round(raw * 10) / 10));
 }
+
+export interface CharacterMotionPresetItem {
+  id: CharacterMotionId;
+  label: string;
+  description: string;
+}
+
+export const CHARACTER_MOTION_PRESETS: CharacterMotionPresetItem[] = [
+  { id: 'stand-idle', label: 'Stand Idle', description: 'Stays centered with subtle breathing bob' },
+  { id: 'enter-left', label: 'Enter Left -> Center', description: 'Walks in smoothly from off-screen left' },
+  { id: 'enter-right', label: 'Enter Right -> Center', description: 'Walks in smoothly from off-screen right' },
+  { id: 'walk-left-right', label: 'Walk Left -> Right', description: 'Moves steadily across the full scene' },
+  { id: 'walk-right-left', label: 'Walk Right -> Left', description: 'Walks across right to left' },
+  { id: 'close-up-step-in', label: 'Center -> Close-Up Step In', description: 'Steps forward with scale zoom' },
+  { id: 'step-back', label: 'Step Back / Recoil', description: 'Quick startled slide backward' },
+  { id: 'dash-run', label: 'Dash / Run Across', description: 'Fast angled sprint with speed lines' },
+  { id: 'exit-left', label: 'Exit Left', description: 'Walks off-screen left at the end' },
+  { id: 'exit-right', label: 'Exit Right', description: 'Walks off-screen right at the end' },
+];
+
+export function computeCharacterMotionState(
+  motion: CharacterMotionId | undefined,
+  elapsedSec: number,
+  durationSec: number,
+  baseX: number,
+  baseScale: number,
+  flip: boolean
+) {
+  const dur = Math.max(0.5, durationSec);
+  const p = Math.max(0, Math.min(1, elapsedSec / dur));
+  const easeOut = 1 - Math.pow(1 - p, 3);
+  const easeInOut = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+
+  let x = baseX;
+  let scale = baseScale;
+  let tiltRad = 0;
+  let isFlipped = flip;
+  let isMoving = false;
+
+  const m = motion || 'stand-idle';
+
+  switch (m) {
+    case 'enter-left': {
+      const startX = -48;
+      x = startX + (baseX - startX) * easeOut;
+      isMoving = p < 0.85;
+      isFlipped = false;
+      break;
+    }
+    case 'enter-right': {
+      const startX = 48;
+      x = startX + (baseX - startX) * easeOut;
+      isMoving = p < 0.85;
+      isFlipped = true;
+      break;
+    }
+    case 'walk-left-right': {
+      const startX = -38;
+      const endX = 38;
+      x = startX + (endX - startX) * p;
+      isMoving = true;
+      isFlipped = false;
+      break;
+    }
+    case 'walk-right-left': {
+      const startX = 38;
+      const endX = -38;
+      x = startX + (endX - startX) * p;
+      isMoving = true;
+      isFlipped = true;
+      break;
+    }
+    case 'close-up-step-in': {
+      scale = baseScale * (1.0 + 0.28 * easeOut);
+      x = baseX + (p * 4);
+      break;
+    }
+    case 'step-back': {
+      const recoil = Math.sin(p * Math.PI) * 14;
+      x = baseX + (p < 0.3 ? -recoil : 4);
+      break;
+    }
+    case 'dash-run': {
+      const startX = -42;
+      const endX = 42;
+      x = startX + (endX - startX) * easeInOut;
+      scale = baseScale * 1.05;
+      tiltRad = 0.06;
+      isMoving = true;
+      isFlipped = false;
+      break;
+    }
+    case 'exit-left': {
+      const endX = -52;
+      x = baseX + (endX - baseX) * easeOut;
+      isMoving = p > 0.2;
+      isFlipped = true;
+      break;
+    }
+    case 'exit-right': {
+      const endX = 52;
+      x = baseX + (endX - baseX) * easeOut;
+      isMoving = p > 0.2;
+      isFlipped = false;
+      break;
+    }
+    case 'stand-idle':
+    default: {
+      x = baseX;
+      scale = baseScale;
+      break;
+    }
+  }
+
+  let bounceY = 0;
+  if (isMoving) {
+    const stepCycle = elapsedSec * 9.2;
+    bounceY = -Math.abs(Math.sin(stepCycle)) * 7;
+    tiltRad += Math.sin(stepCycle) * 0.045;
+  }
+
+  return { x, scale, bounceY, tiltRad, isFlipped };
+}
+

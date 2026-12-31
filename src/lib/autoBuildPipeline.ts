@@ -3,6 +3,7 @@ import {
   AssetResolutionTier,
   AvatarConfig,
   CameraMotionId,
+  CharacterMotionId,
   ExpressionId,
   HandDrawnStyleId,
   MusicTrackMoodId,
@@ -1301,6 +1302,19 @@ export async function runAutoBuildOrchestrator(
       transitionType,
       locationId: beat.locationId,
       useVectorArt: false,
+      characterMotion: (
+        [
+          'enter-left',
+          'walk-left-right',
+          'close-up-step-in',
+          'step-back',
+          'dash-run',
+          'enter-right',
+          'walk-right-left',
+          'stand-idle',
+          'exit-right',
+        ] as CharacterMotionId[]
+      )[idx % 9],
     };
   });
 

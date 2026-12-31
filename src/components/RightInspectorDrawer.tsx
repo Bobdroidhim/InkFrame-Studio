@@ -16,11 +16,13 @@ import {
 import {
   BACKGROUND_PRESETS,
   CAMERA_MOTION_PRESETS,
+  CHARACTER_MOTION_PRESETS,
   EXPRESSION_PRESETS,
   SUBTITLE_STYLES,
 } from '../lib/constants';
 import {
   CameraMotionId,
+  CharacterMotionId,
   ExpressionId,
   SceneMoodId,
   SceneTransitionId,
@@ -569,6 +571,25 @@ export function RightInspectorDrawer({
                     }
                     className="w-full accent-[#f59e0b]"
                   />
+                </label>
+
+                <label className="flex flex-col gap-1.5 pt-1">
+                  <span className="text-[11px] font-medium text-[#9098a9]">Character Motion Preset</span>
+                  <select
+                    value={activeScene.characterMotion || 'stand-idle'}
+                    onChange={(e) =>
+                      onUpdateScene(activeScene.id, {
+                        characterMotion: e.target.value as CharacterMotionId,
+                      })
+                    }
+                    className="h-8 rounded-lg border border-[#262b36] bg-[#0b0d11] px-2.5 text-xs text-[#f1f5f9]"
+                  >
+                    {CHARACTER_MOTION_PRESETS.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
                 </label>
 
                 <div className="flex items-center gap-1.5">
