@@ -1,0 +1,135 @@
+import { RotateCcw, Sparkles, X } from 'lucide-react';
+import { SUBTITLE_STYLES } from '../lib/constants';
+import { SubtitleStyleId } from '../types/studio';
+
+interface SettingsModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  showTutorialOnStartup: boolean;
+  onToggleTutorialOnStartup: (next: boolean) => void;
+  subtitleStyle: SubtitleStyleId;
+  onSubtitleStyleChange: (style: SubtitleStyleId) => void;
+  onLaunchTutorial: () => void;
+  onOpenApiKeys: () => void;
+  onResetProject: () => void;
+}
+
+export function SettingsModal({
+  isOpen,
+  onClose,
+  showTutorialOnStartup,
+  onToggleTutorialOnStartup,
+  subtitleStyle,
+  onSubtitleStyleChange,
+  onLaunchTutorial,
+  onOpenApiKeys,
+  onResetProject,
+}: SettingsModalProps) {
+  if (!isOpen) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-md overflow-hidden rounded-xl border border-[#2a2f3c] bg-[#111318] shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between border-b border-[#222630] px-5 py-4">
+          <h2 className="font-display text-base font-bold text-[#f1f3f5]">Studio Settings</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close settings"
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#2a2f3c] bg-[#171a21] text-[#9098a9] hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="space-y-5 p-5">
+          {/* Prominent Replay Tutorial Action */}
+          <div className="space-y-2.5 rounded-xl border border-[#f59e0b]/40 bg-[#f59e0b]/10 p-4">
+            <p className="text-xs font-semibold text-[#fcd34d]">Need a refresher?</p>
+            <p className="text-xs leading-relaxed text-[#d4dae4]">
+              Replay the animated 5-step walkthrough covering free API keys, 1-Click Beginner Mode, poses, lip-sync, and video export.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onLaunchTutorial();
+              }}
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#f59e0b] px-4 py-2.5 text-xs font-bold text-[#0c0d10] hover:bg-[#fbbf24]"
+            >
+              <Sparkles className="h-4 w-4" />
+              View Animated Tutorial / Quick-Start Guide
+            </button>
+          </div>
+
+          {/* Startup Toggle */}
+          <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-[#242833] bg-[#14171e] px-3.5 py-3">
+            <div>
+              <p className="text-xs font-semibold text-[#f1f3f5]">Auto-launch tutorial on startup</p>
+              <p className="text-[11px] text-[#8891a2]">Show the Quick-Start guide when opening InkFrame Studio.</p>
+            </div>
+            <input
+              type="checkbox"
+              checked={showTutorialOnStartup}
+              onChange={(e) => onToggleTutorialOnStartup(e.target.checked)}
+              className="h-4 w-4 accent-[#f59e0b]"
+            />
+          </label>
+
+          {/* Default Subtitle Style */}
+          <div className="space-y-2">
+            <span className="text-xs font-semibold text-[#c5cbd6]">Default Subtitle Style</span>
+            <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#0c0e13] p-1">
+              {SUBTITLE_STYLES.map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => onSubtitleStyleChange(st.id)}
+                  className={`rounded-md py-1.5 text-xs font-medium transition-colors ${
+                    subtitleStyle === st.id
+                      ? 'bg-[#252a36] text-[#fcd34d]'
+                      : 'text-[#8891a2] hover:text-white'
+                  }`}
+                >
+                  {st.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Quick Links */}
+          <div className="flex items-center justify-between gap-2 border-t border-[#222630] pt-4">
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenApiKeys();
+              }}
+              className="rounded-lg border border-[#2c313d] bg-[#171a21] px-3.5 py-2 text-xs font-medium text-[#e2e6ed] hover:border-[#f59e0b]"
+            >
+              Manage API Keys
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                onResetProject();
+                onClose();
+              }}
+              className="flex items-center gap-1.5 rounded-lg border border-[#2c313d] bg-[#171a21] px-3.5 py-2 text-xs font-medium text-[#a5aebf] hover:border-red-500/40 hover:text-red-300"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Reset Project
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

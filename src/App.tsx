@@ -1,0 +1,1251 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Check,
+  Film,
+  FolderOpen,
+  Image as ImageIcon,
+  MessageSquareText,
+  Save,
+  Settings,
+  SlidersHorizontal,
+  UserSquare2,
+  Wand2,
+} from 'lucide-react';
+import {
+  ApiSettings,
+  AvatarConfig,
+  ExpressionId,
+  StoryProject,
+  StudioAsset,
+  StudioMode,
+  SubtitleStyleId,
+  TimelineScene,
+} from './types/studio';
+import {
+  CreatorProfile,
+  KeyProviderId,
+  ProfileAvatarId,
+  SavedProjectRecord,
+  VaultApiKey,
+} from './types/vault';
+import {
+  loadApiSettings,
+  loadAvatarConfig,
+  loadSavedAssets,
+  loadStoryProject,
+  saveApiSettings,
+  saveAssets,
+  saveAvatarConfig,
+  saveStoryProject,
+} from './lib/storage';
+import {
+  createDefaultProfile,
+  deleteProfile,
+  deleteProjectRecord,
+  getActiveProfileId,
+  getAllProfiles,
+  getProjectsForProfile,
+  hashPin,
+  saveProfile,
+  saveProjectRecord,
+  setActiveProfileId,
+} from './lib/indexedDb';
+import { User, onAuthStateChanged } from 'firebase/auth';
+import { auth } from './lib/firebase';
+import {
+  deleteCloudProject,
+  ensureCloudUserProfile,
+  fetchCloudProjects,
+  hydrateCloudProjectToLocal,
+  updateCloudUserProfile,
+  upsertCloudProject,
+} from './lib/firebaseSync';
+import {
+  CAMERA_MOTION_PRESETS,
+  estimateSceneDuration,
+  resolveBackgroundUrl,
+} from './lib/constants';
+import { buildLocalStoryBlueprint } from './lib/providers';
+import { exportAvatarDataUrl } from './lib/avatarRenderer';
+import { AccountVaultModal } from './components/AccountVaultModal';
+import { ProjectsHub } from './components/ProjectsHub';
+import { ProfileAvatarIcon } from './components/ProfileAvatarIcon';
+import { ExportVideoModal } from './components/ExportVideoModal';
+import { QuickStartTutorialModal } from './components/QuickStartTutorialModal';
+import { SettingsModal } from './components/SettingsModal';
+import { BeginnerAutoStudio } from './components/BeginnerAutoStudio';
+import { TabCharacterMaker } from './components/TabCharacterMaker';
+import { TabBackgroundGenerator } from './components/TabBackgroundGenerator';
+import { TabStoryWriter } from './components/TabStoryWriter';
+import { StudioStage } from './components/StudioStage';
+import { MultiTrackTimeline } from './components/MultiTrackTimeline';
+import { RightInspectorDrawer } from './components/RightInspectorDrawer';
+
+const RAIL_ITEMS: Array<{
+  id: StudioMode;
+  label: string;
+  icon: typeof Wand2;
+}> = [
+  { id: 'beginner', label: 'Auto-Studio', icon: Wand2 },
+  { id: 'character', label: 'Character', icon: UserSquare2 },
+  { id: 'backgrounds', label: 'Backgrounds', icon: ImageIcon },
+  { id: 'script', label: 'Script', icon: MessageSquareText },
+  { id: 'timeline', label: 'Timeline', icon: Film },
+  { id: 'projects', label: 'Projects', icon: FolderOpen },
+];
+
+const FALLBACK_PROFILE: CreatorProfile = createDefaultProfile('Creator');
+
+function pickDefaultKey(profile: CreatorProfile, provider: KeyProviderId): VaultApiKey | undefined {
+  return (
+    profile.apiKeys.find((k) => k.provider === provider && k.isDefault) ??
+    profile.apiKeys.find((k) => k.provider === provider)
+  );
+}
+
+function buildMigratedKeysFromSettings(legacy: ApiSettings): VaultApiKey[] {
+  const now = Date.now();
+  const migrated: VaultApiKey[] = [];
+  if (legacy.geminiKey?.trim()) {
+    migrated.push({
+      id: `key-migrated-gemini-${now}`,
+      provider: 'gemini',
+      label: 'Migrated Gemini Key',
+      key: legacy.geminiKey.trim(),
+      textModel: legacy.geminiTextModel,
+      imageModel: legacy.geminiImageModel,
+      isDefault: true,
+      status: 'untested',
+      createdAt: now,
+    });
+  }
+  if (legacy.openrouterKey?.trim()) {
+    migrated.push({
+      id: `key-migrated-openrouter-${now + 1}`,
+      provider: 'openrouter',
+      label: 'Migrated OpenRouter Key',
+      key: legacy.openrouterKey.trim(),
+      textModel: legacy.openrouterTextModel,
+      imageModel: legacy.openrouterImageModel,
+      isDefault: true,
+      status: 'untested',
+      createdAt: now + 1,
+    });
+  }
+  if (legacy.openaiKey?.trim()) {
+    migrated.push({
+      id: `key-migrated-openai-${now + 2}`,
+      provider: 'openai',
+      label: 'Migrated OpenAI Key',
+      key: legacy.openaiKey.trim(),
+      textModel: legacy.openaiTextModel,
+      imageModel: legacy.openaiImageModel,
+      isDefault: true,
+      status: 'untested',
+      createdAt: now + 2,
+    });
+  }
+  if (legacy.anthropicKey?.trim()) {
+    migrated.push({
+      id: `key-migrated-anthropic-${now + 3}`,
+      provider: 'anthropic',
+      label: 'Migrated Claude Key',
+      key: legacy.anthropicKey.trim(),
+      textModel: legacy.anthropicTextModel,
+      isDefault: true,
+      status: 'untested',
+      createdAt: now + 3,
+    });
+  }
+  return migrated;
+}
+
+function createInitialStory(avatar: AvatarConfig): StoryProject {
+  const title = 'What If You Were a God, But Raised by Humans?';
+  return {
+    title,
+    protagonistName: 'Kai',
+    lengthMinutes: 5,
+    styleId: avatar.styleId || 'ifnation',
+    narratorPreset: 'storyteller',
+    subtitleStyle: 'youtube',
+    scenes: buildLocalStoryBlueprint(title, 'Kai', 5, avatar),
+    updatedAt: Date.now(),
+  };
+}
+
+export default function App() {
+  const [mode, setMode] = useState<StudioMode>('beginner');
+  const [vaultModalOpen, setVaultModalOpen] = useState(false);
+  const [vaultInitialTab, setVaultInitialTab] = useState<'cloud' | 'keys' | 'profile'>('cloud');
+  const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
+
+  // First-visit animated tutorial persistence
+  const [tutorialDismissed, setTutorialDismissed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('inkframe_tutorial_dismissed_v1') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [tutorialOpen, setTutorialOpen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('inkframe_tutorial_dismissed_v1') !== 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const [settings, setSettings] = useState<ApiSettings>(() => loadApiSettings());
+  const [avatarConfig, setAvatarConfig] = useState<AvatarConfig>(() => loadAvatarConfig());
+  const [assets, setAssets] = useState<StudioAsset[]>(() => loadSavedAssets());
+  const [story, setStory] = useState<StoryProject>(
+    () => loadStoryProject(avatarConfig) ?? createInitialStory(avatarConfig)
+  );
+  const [referenceImage, setReferenceImage] = useState<string | null>(null);
+
+  // Local Account, API Vault & IndexedDB Projects state
+  const [profiles, setProfiles] = useState<CreatorProfile[]>([FALLBACK_PROFILE]);
+  const [activeProfileId, setActiveProfileIdState] = useState<string>(FALLBACK_PROFILE.id);
+  const [projects, setProjects] = useState<SavedProjectRecord[]>([]);
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+  const [vaultReady, setVaultReady] = useState(false);
+  const [savedFeedback, setSavedFeedback] = useState(false);
+  const savedTimerRef = useRef<number | null>(null);
+
+  const activeProfile = useMemo(
+    () => profiles.find((p) => p.id === activeProfileId) ?? profiles[0] ?? FALLBACK_PROFILE,
+    [profiles, activeProfileId]
+  );
+
+  // Firebase Auth & Cloud Sync state
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [emailVerifiedTick, setEmailVerifiedTick] = useState(0);
+  const [cloudProjectCount, setCloudProjectCount] = useState<number | null>(null);
+  const [cloudSyncing, setCloudSyncing] = useState(false);
+  const [cloudSyncMessage, setCloudSyncMessage] = useState<string | null>(null);
+
+  // Timeline playback state
+  const [activeSceneId, setActiveSceneId] = useState<string | null>(
+    () => story.scenes[0]?.id ?? null
+  );
+  const [currentTimeSec, setCurrentTimeSec] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
+
+  const openVault = (tab: 'cloud' | 'keys' | 'profile') => {
+    setVaultInitialTab(tab);
+    setVaultModalOpen(true);
+  };
+
+  // Auth Readiness Gate
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
+      setAuthUser(nextUser);
+      setAuthReady(true);
+      if (!nextUser) {
+        setCloudProjectCount(null);
+        setCloudSyncMessage(null);
+      }
+    });
+    return unsubscribe;
+  }, []);
+
+  // Load local profiles & projects from IndexedDB on mount (with one-time legacy key migration)
+  useEffect(() => {
+    let cancelled = false;
+    const initVault = async () => {
+      try {
+        let list = await getAllProfiles();
+        let selectedId = await getActiveProfileId();
+
+        if (list.length === 0) {
+          const legacy = loadApiSettings();
+          const migratedKeys = buildMigratedKeysFromSettings(legacy);
+          const starterProfile: CreatorProfile = {
+            ...createDefaultProfile('Creator'),
+            freeBrowserMode: migratedKeys.length === 0 ? true : legacy.freeBrowserMode,
+            activeTextProvider:
+              migratedKeys.length === 0 ? 'browser' : legacy.activeTextProvider,
+            activeImageProvider:
+              migratedKeys.length === 0 ? 'browser' : legacy.activeImageProvider,
+            apiKeys: migratedKeys,
+          };
+          await saveProfile(starterProfile);
+          await setActiveProfileId(starterProfile.id);
+          list = [starterProfile];
+          selectedId = starterProfile.id;
+        }
+
+        const current = list.find((p) => p.id === selectedId) ?? list[0];
+        const profileProjects = await getProjectsForProfile(current.id);
+        if (cancelled) return;
+
+        setProfiles(list);
+        setActiveProfileIdState(current.id);
+        setProjects(profileProjects);
+        setVaultReady(true);
+      } catch {
+        if (!cancelled) setVaultReady(true);
+      }
+    };
+    void initVault();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Sync active profile's vault keys and mode toggle into ApiSettings consumed by studio tabs
+  useEffect(() => {
+    if (!vaultReady) return;
+    const gemini = pickDefaultKey(activeProfile, 'gemini');
+    const openrouter = pickDefaultKey(activeProfile, 'openrouter');
+    const openai = pickDefaultKey(activeProfile, 'openai');
+    const anthropic = pickDefaultKey(activeProfile, 'anthropic');
+
+    setSettings((prev) => ({
+      ...prev,
+      freeBrowserMode: activeProfile.freeBrowserMode,
+      activeTextProvider: activeProfile.activeTextProvider,
+      activeImageProvider: activeProfile.activeImageProvider,
+      geminiKey: gemini?.key ?? '',
+      geminiTextModel: gemini?.textModel || prev.geminiTextModel,
+      geminiImageModel: gemini?.imageModel || prev.geminiImageModel,
+      openrouterKey: openrouter?.key ?? '',
+      openrouterTextModel: openrouter?.textModel || prev.openrouterTextModel,
+      openrouterImageModel: openrouter?.imageModel || prev.openrouterImageModel,
+      openaiKey: openai?.key ?? '',
+      openaiTextModel: openai?.textModel || prev.openaiTextModel,
+      openaiImageModel: openai?.imageModel || prev.openaiImageModel,
+      anthropicKey: anthropic?.key ?? '',
+      anthropicTextModel: anthropic?.textModel || prev.anthropicTextModel,
+    }));
+  }, [activeProfile, vaultReady]);
+
+  // Persistence to localStorage for fast reload continuity
+  useEffect(() => saveApiSettings(settings), [settings]);
+  useEffect(() => saveAvatarConfig(avatarConfig), [avatarConfig]);
+  useEffect(() => {
+    saveAssets(assets);
+  }, [assets]);
+  useEffect(() => saveStoryProject(story), [story]);
+
+  useEffect(() => {
+    return () => {
+      if (savedTimerRef.current) window.clearTimeout(savedTimerRef.current);
+    };
+  }, []);
+
+  const flashSaved = useCallback(() => {
+    setSavedFeedback(true);
+    if (savedTimerRef.current) window.clearTimeout(savedTimerRef.current);
+    savedTimerRef.current = window.setTimeout(() => setSavedFeedback(false), 1800);
+  }, []);
+
+  const buildProjectRecord = useCallback(
+    (targetId?: string, overrideTitle?: string): SavedProjectRecord => {
+      const now = Date.now();
+      const id = targetId ?? activeProjectId ?? `proj-${now}`;
+      const existing = projects.find((p) => p.id === id);
+      const cleanScenes = story.scenes.map((s) => ({
+        ...s,
+        audioUrl: s.audioUrl?.startsWith('blob:') ? undefined : s.audioUrl,
+      }));
+      const title = overrideTitle?.trim() || story.title.trim() || 'Untitled Story';
+      const thumb =
+        cleanScenes[0]?.backgroundUrl || resolveBackgroundUrl('night-rooftop', assets);
+
+      return {
+        id,
+        profileId: activeProfile.id,
+        title,
+        mode: activeProfile.freeBrowserMode ? 'offline' : 'api',
+        thumbnailUrl: thumb,
+        sceneCount: cleanScenes.length,
+        project: { ...story, title, scenes: cleanScenes, updatedAt: now },
+        assets,
+        avatarConfig,
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now,
+      };
+    },
+    [activeProjectId, projects, story, assets, avatarConfig, activeProfile]
+  );
+
+  // Debounced auto-save into IndexedDB whenever an active project is open
+  useEffect(() => {
+    if (!vaultReady || !activeProjectId) return;
+    const timer = window.setTimeout(() => {
+      const record = buildProjectRecord(activeProjectId);
+      void saveProjectRecord(record).then(() => {
+        setProjects((prev) => {
+          const rest = prev.filter((p) => p.id !== record.id);
+          return [record, ...rest].sort((a, b) => b.updatedAt - a.updatedAt);
+        });
+      });
+    }, 2000);
+    return () => window.clearTimeout(timer);
+  }, [story, assets, avatarConfig, activeProjectId, vaultReady, buildProjectRecord]);
+
+  const activeScene = useMemo(
+    () => story.scenes.find((s) => s.id === activeSceneId) ?? story.scenes[0] ?? null,
+    [story.scenes, activeSceneId]
+  );
+
+  const handleSaveAsset = (asset: StudioAsset) => {
+    setAssets((prev) => [asset, ...prev]);
+  };
+
+  const handleDeleteAsset = (id: string) => {
+    setAssets((prev) => prev.filter((a) => a.id !== id));
+  };
+
+  const handleDownloadAsset = (asset: StudioAsset) => {
+    const link = document.createElement('a');
+    link.href = asset.url;
+    link.download = `${asset.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  };
+
+  const updateScene = (sceneId: string, patch: Partial<TimelineScene>) => {
+    setStory((prev) => ({
+      ...prev,
+      scenes: prev.scenes.map((s) => (s.id === sceneId ? { ...s, ...patch } : s)),
+      updatedAt: Date.now(),
+    }));
+  };
+
+  const handleSwapExpression = (sceneId: string, expr: ExpressionId) => {
+    const closed = exportAvatarDataUrl(
+      { ...avatarConfig, expression: expr, backgroundMode: 'transparent' },
+      768,
+      { mouthOpen: false }
+    );
+    const open = exportAvatarDataUrl(
+      { ...avatarConfig, expression: expr, backgroundMode: 'transparent' },
+      768,
+      { mouthOpen: true }
+    );
+    updateScene(sceneId, { expression: expr, spriteUrl: closed, spriteOpenUrl: open });
+  };
+
+  const handleApplyAssetToScene = (asset: StudioAsset, targetSceneId?: string) => {
+    const id = targetSceneId ?? activeScene?.id;
+    if (!id) return;
+    if (asset.type === 'background') {
+      updateScene(id, { backgroundUrl: asset.url });
+    } else {
+      updateScene(id, {
+        spriteUrl: asset.url,
+        spriteOpenUrl: asset.url,
+        expression: asset.expression ?? 'neutral',
+      });
+    }
+    setActiveSceneId(id);
+    setMode('timeline');
+    setMobileInspectorOpen(false);
+  };
+
+  const handleAddScene = () => {
+    const nextNum = story.scenes.length + 1;
+    const closed = exportAvatarDataUrl(
+      { ...avatarConfig, expression: 'talking', backgroundMode: 'transparent' },
+      768,
+      { mouthOpen: false }
+    );
+    const open = exportAvatarDataUrl(
+      { ...avatarConfig, expression: 'talking', backgroundMode: 'transparent' },
+      768,
+      { mouthOpen: true }
+    );
+    const narration = 'You take a deep breath and step into the next twist of the story.';
+    const next: TimelineScene = {
+      id: `scene-${Date.now()}`,
+      chapterNumber: nextNum,
+      chapterTitle: `Scene ${nextNum}`,
+      narration,
+      expression: 'talking',
+      backgroundPreset: 'night-rooftop',
+      backgroundUrl: resolveBackgroundUrl('night-rooftop', assets),
+      spriteUrl: closed,
+      spriteOpenUrl: open,
+      durationSec: estimateSceneDuration(narration),
+      cameraMotion: 'zoom-in',
+      characterX: 0,
+      characterScale: 0.92,
+      flipHorizontal: false,
+      lipSync: true,
+      cameraNote: 'Standard shot',
+    };
+    setStory((prev) => ({
+      ...prev,
+      scenes: [...prev.scenes, next],
+      updatedAt: Date.now(),
+    }));
+    setActiveSceneId(next.id);
+  };
+
+  const handleDuplicateScene = (sceneId: string) => {
+    const idx = story.scenes.findIndex((s) => s.id === sceneId);
+    if (idx === -1) return;
+    const src = story.scenes[idx];
+    const copy: TimelineScene = {
+      ...src,
+      id: `scene-${Date.now()}`,
+      chapterTitle: `${src.chapterTitle} (copy)`,
+    };
+    const nextScenes = [
+      ...story.scenes.slice(0, idx + 1),
+      copy,
+      ...story.scenes.slice(idx + 1),
+    ].map((s, i) => ({ ...s, chapterNumber: i + 1 }));
+    setStory((prev) => ({ ...prev, scenes: nextScenes, updatedAt: Date.now() }));
+    setActiveSceneId(copy.id);
+  };
+
+  const handleDeleteScene = (sceneId: string) => {
+    if (story.scenes.length <= 1) return;
+    const nextScenes = story.scenes
+      .filter((s) => s.id !== sceneId)
+      .map((s, i) => ({ ...s, chapterNumber: i + 1 }));
+    setStory((prev) => ({ ...prev, scenes: nextScenes, updatedAt: Date.now() }));
+    setActiveSceneId(nextScenes[0]?.id ?? null);
+    setCurrentTimeSec(0);
+  };
+
+  const handleQuickSwapCamera = (sceneId: string) => {
+    const target = story.scenes.find((s) => s.id === sceneId);
+    if (!target) return;
+    const idx = CAMERA_MOTION_PRESETS.findIndex((c) => c.id === target.cameraMotion);
+    const nextCam = CAMERA_MOTION_PRESETS[(idx + 1) % CAMERA_MOTION_PRESETS.length].id;
+    updateScene(sceneId, { cameraMotion: nextCam });
+  };
+
+  const handleProjectBuilt = (nextProject: StoryProject, newAssets: StudioAsset[]) => {
+    setStory(nextProject);
+    setAssets((prev) => [...newAssets, ...prev]);
+    setActiveSceneId(nextProject.scenes[0]?.id ?? null);
+    setCurrentTimeSec(0);
+    setIsPlaying(false);
+  };
+
+  const handleSelectSceneAndJump = (sceneId: string, startSec: number) => {
+    setActiveSceneId(sceneId);
+    setCurrentTimeSec(startSec);
+    setIsPlaying(false);
+  };
+
+  const handlePreviewSceneFromScript = (scene: TimelineScene) => {
+    let start = 0;
+    for (const s of story.scenes) {
+      if (s.id === scene.id) break;
+      start += Math.max(1, s.durationSec);
+    }
+    setActiveSceneId(scene.id);
+    setCurrentTimeSec(start);
+    setMode('timeline');
+  };
+
+  const handleScrub = (sec: number) => {
+    setCurrentTimeSec(sec);
+    let cursor = 0;
+    for (const s of story.scenes) {
+      const dur = Math.max(1, s.durationSec);
+      if (sec <= cursor + dur) {
+        setActiveSceneId(s.id);
+        break;
+      }
+      cursor += dur;
+    }
+  };
+
+  // Profile & Vault handlers
+  const handleUpdateProfile = (next: CreatorProfile) => {
+    const updated: CreatorProfile = { ...next, updatedAt: Date.now() };
+    setProfiles((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+    void saveProfile(updated);
+  };
+
+  const handleSettingsChange = (next: ApiSettings) => {
+    setSettings(next);
+    // Keep OpenRouter default key's selected text model in sync with the profile vault
+    if (next.openrouterTextModel !== settings.openrouterTextModel) {
+      const orDefault = pickDefaultKey(activeProfile, 'openrouter');
+      if (orDefault) {
+        const nextKeys = activeProfile.apiKeys.map((k) =>
+          k.id === orDefault.id ? { ...k, textModel: next.openrouterTextModel } : k
+        );
+        handleUpdateProfile({ ...activeProfile, apiKeys: nextKeys });
+      }
+    }
+  };
+
+  const handleCreateProfile = async (
+    username: string,
+    avatarId: ProfileAvatarId,
+    pin?: string
+  ) => {
+    const now = Date.now();
+    const pinHash = pin ? await hashPin(pin) : undefined;
+    const created: CreatorProfile = {
+      id: `profile-${now}`,
+      username,
+      avatarId,
+      pinHash: pinHash || undefined,
+      freeBrowserMode: true,
+      activeTextProvider: 'browser',
+      activeImageProvider: 'browser',
+      apiKeys: [],
+      createdAt: now,
+      updatedAt: now,
+    };
+    await saveProfile(created);
+    await setActiveProfileId(created.id);
+    setProfiles((prev) => [...prev, created]);
+    setActiveProfileIdState(created.id);
+    setProjects([]);
+    setActiveProjectId(null);
+  };
+
+  const handleSwitchProfile = (profileId: string) => {
+    setActiveProfileIdState(profileId);
+    void setActiveProfileId(profileId);
+    void getProjectsForProfile(profileId).then((loaded) => {
+      setProjects(loaded);
+      if (loaded.length > 0) {
+        const latest = loaded[0];
+        setStory(latest.project);
+        setAssets(latest.assets);
+        setAvatarConfig(latest.avatarConfig);
+        setActiveSceneId(latest.project.scenes[0]?.id ?? null);
+        setActiveProjectId(latest.id);
+        setCurrentTimeSec(0);
+        setIsPlaying(false);
+      } else {
+        setActiveProjectId(null);
+      }
+    });
+  };
+
+  const handleDeleteProfile = async (profileId: string) => {
+    if (profiles.length <= 1) return;
+    await deleteProfile(profileId);
+    const remaining = profiles.filter((p) => p.id !== profileId);
+    setProfiles(remaining);
+    if (activeProfileId === profileId && remaining[0]) {
+      handleSwitchProfile(remaining[0].id);
+    }
+  };
+
+  const handleBackupImported = async () => {
+    const loadedProfiles = await getAllProfiles();
+    if (loadedProfiles.length === 0) return;
+    setProfiles(loadedProfiles);
+    const target =
+      loadedProfiles.find((p) => p.id === activeProfileId) ?? loadedProfiles[0];
+    setActiveProfileIdState(target.id);
+    await setActiveProfileId(target.id);
+    const loadedProjects = await getProjectsForProfile(target.id);
+    setProjects(loadedProjects);
+  };
+
+  // Project Manager (IndexedDB + optional Firebase cloud sync) handlers
+  const handleSaveCurrentProject = async () => {
+    const record = buildProjectRecord();
+    await saveProjectRecord(record);
+    setActiveProjectId(record.id);
+    setProjects((prev) => {
+      const rest = prev.filter((p) => p.id !== record.id);
+      return [record, ...rest].sort((a, b) => b.updatedAt - a.updatedAt);
+    });
+    flashSaved();
+    if (authUser?.emailVerified) {
+      try {
+        await ensureCloudUserProfile(authUser, {
+          displayName: activeProfile.username,
+          avatarId: activeProfile.avatarId,
+          freeBrowserMode: activeProfile.freeBrowserMode,
+          activeTextProvider: activeProfile.activeTextProvider,
+          activeImageProvider: activeProfile.activeImageProvider,
+        });
+        await upsertCloudProject(authUser, record);
+      } catch {
+        // Keep local save safe if cloud sync fails or hits quota
+      }
+    }
+  };
+
+  const handleOpenProject = (record: SavedProjectRecord) => {
+    setStory(record.project);
+    setAssets(record.assets);
+    setAvatarConfig(record.avatarConfig);
+    setActiveProjectId(record.id);
+    setActiveSceneId(record.project.scenes[0]?.id ?? null);
+    setCurrentTimeSec(0);
+    setIsPlaying(false);
+    setMode('timeline');
+  };
+
+  const handleCreateNewProject = () => {
+    const fresh = createInitialStory(avatarConfig);
+    setStory(fresh);
+    setActiveProjectId(null);
+    setActiveSceneId(fresh.scenes[0]?.id ?? null);
+    setCurrentTimeSec(0);
+    setIsPlaying(false);
+    setMode('beginner');
+  };
+
+  const handleRenameProject = async (projectId: string, newTitle: string) => {
+    const target = projects.find((p) => p.id === projectId);
+    if (!target) return;
+    const updated: SavedProjectRecord = {
+      ...target,
+      title: newTitle,
+      project: { ...target.project, title: newTitle, updatedAt: Date.now() },
+      updatedAt: Date.now(),
+    };
+    await saveProjectRecord(updated);
+    setProjects((prev) =>
+      prev.map((p) => (p.id === projectId ? updated : p)).sort((a, b) => b.updatedAt - a.updatedAt)
+    );
+    if (activeProjectId === projectId) {
+      setStory((prev) => ({ ...prev, title: newTitle, updatedAt: Date.now() }));
+    }
+  };
+
+  const handleDuplicateProject = async (record: SavedProjectRecord) => {
+    const now = Date.now();
+    const copyTitle = `${record.title} (Copy)`;
+    const copy: SavedProjectRecord = {
+      ...record,
+      id: `proj-${now}`,
+      title: copyTitle,
+      project: { ...record.project, title: copyTitle, updatedAt: now },
+      createdAt: now,
+      updatedAt: now,
+    };
+    await saveProjectRecord(copy);
+    setProjects((prev) => [copy, ...prev].sort((a, b) => b.updatedAt - a.updatedAt));
+  };
+
+  const handleDeleteProject = async (projectId: string) => {
+    await deleteProjectRecord(projectId);
+    setProjects((prev) => prev.filter((p) => p.id !== projectId));
+    if (activeProjectId === projectId) {
+      setActiveProjectId(null);
+    }
+    if (authUser?.emailVerified) {
+      try {
+        await deleteCloudProject(authUser, projectId);
+      } catch {
+        // Ignore offline delete error
+      }
+    }
+  };
+
+  // Pull & merge cloud projects from Firestore
+  const handleCloudPull = useCallback(
+    async (userOverride?: User | null) => {
+      const u = userOverride ?? authUser;
+      if (!u || !u.emailVerified) return;
+      setCloudSyncing(true);
+      setCloudSyncMessage(null);
+      try {
+        await ensureCloudUserProfile(u, {
+          displayName: activeProfile.username,
+          avatarId: activeProfile.avatarId,
+          freeBrowserMode: activeProfile.freeBrowserMode,
+          activeTextProvider: activeProfile.activeTextProvider,
+          activeImageProvider: activeProfile.activeImageProvider,
+        });
+        const remote = await fetchCloudProjects(u);
+        setCloudProjectCount(remote.length);
+        const merged = [...projects];
+        let pulled = 0;
+        for (const docItem of remote) {
+          const idx = merged.findIndex((p) => p.id === docItem.id);
+          if (idx === -1 || docItem.updatedAtMs > merged[idx].updatedAt) {
+            const hydrated = hydrateCloudProjectToLocal(
+              docItem,
+              activeProfile.id,
+              assets,
+              avatarConfig
+            );
+            await saveProjectRecord(hydrated);
+            if (idx === -1) merged.push(hydrated);
+            else merged[idx] = hydrated;
+            pulled++;
+          }
+        }
+        merged.sort((a, b) => b.updatedAt - a.updatedAt);
+        setProjects(merged);
+        setCloudSyncMessage(
+          pulled > 0
+            ? `Pulled ${pulled} project(s) from your Firebase account (${remote.length} total).`
+            : `All caught up (${remote.length} project(s) in cloud).`
+        );
+      } catch (err) {
+        setCloudSyncMessage(
+          err instanceof Error && err.message.includes('Quota')
+            ? 'Daily free-tier quota exceeded. Resets at midnight Pacific.'
+            : 'Could not sync with Firebase right now. Try again shortly.'
+        );
+      } finally {
+        setCloudSyncing(false);
+      }
+    },
+    [authUser, activeProfile, projects, assets, avatarConfig]
+  );
+
+  // Push local projects to Firestore, then pull latest
+  const handleCloudSyncNow = useCallback(async () => {
+    if (!authUser || !authUser.emailVerified) return;
+    setCloudSyncing(true);
+    setCloudSyncMessage(null);
+    try {
+      await ensureCloudUserProfile(authUser, {
+        displayName: activeProfile.username,
+        avatarId: activeProfile.avatarId,
+        freeBrowserMode: activeProfile.freeBrowserMode,
+        activeTextProvider: activeProfile.activeTextProvider,
+        activeImageProvider: activeProfile.activeImageProvider,
+      });
+      await updateCloudUserProfile(authUser, {
+        displayName: authUser.displayName || activeProfile.username,
+        avatarId: activeProfile.avatarId,
+        freeBrowserMode: activeProfile.freeBrowserMode,
+        activeTextProvider: activeProfile.activeTextProvider,
+        activeImageProvider: activeProfile.activeImageProvider,
+      });
+      let pushed = 0;
+      for (const localRec of projects) {
+        await upsertCloudProject(authUser, localRec);
+        pushed++;
+      }
+      const remote = await fetchCloudProjects(authUser);
+      setCloudProjectCount(remote.length);
+      const merged = [...projects];
+      let pulled = 0;
+      for (const docItem of remote) {
+        const idx = merged.findIndex((p) => p.id === docItem.id);
+        if (idx === -1 || docItem.updatedAtMs > merged[idx].updatedAt) {
+          const hydrated = hydrateCloudProjectToLocal(
+            docItem,
+            activeProfile.id,
+            assets,
+            avatarConfig
+          );
+          await saveProjectRecord(hydrated);
+          if (idx === -1) merged.push(hydrated);
+          else merged[idx] = hydrated;
+          pulled++;
+        }
+      }
+      merged.sort((a, b) => b.updatedAt - a.updatedAt);
+      setProjects(merged);
+      setCloudSyncMessage(
+        `Synced: ${pushed} saved to cloud, ${pulled} updated (${remote.length} total).`
+      );
+    } catch (err) {
+      setCloudSyncMessage(
+        err instanceof Error && err.message.includes('Quota')
+          ? 'Daily free-tier quota exceeded. Resets at midnight Pacific.'
+          : 'Could not complete cloud sync. Check your connection and try again.'
+      );
+    } finally {
+      setCloudSyncing(false);
+    }
+  }, [authUser, activeProfile, projects, assets, avatarConfig]);
+
+  // Automatically hydrate cloud profile & projects when auth becomes ready and user is signed in & verified
+  useEffect(() => {
+    if (!authReady || !vaultReady || !authUser || !authUser.emailVerified) return;
+    void handleCloudPull(authUser);
+    // Run only when user identity or verification status changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authReady, vaultReady, authUser?.uid, authUser?.emailVerified, emailVerifiedTick]);
+
+  const handleCloseTutorial = (dontShowAgain: boolean) => {
+    setTutorialOpen(false);
+    if (dontShowAgain) {
+      setTutorialDismissed(true);
+      try {
+        localStorage.setItem('inkframe_tutorial_dismissed_v1', 'true');
+      } catch {
+        // Ignore storage error
+      }
+    }
+  };
+
+  const handleToggleTutorialOnStartup = (showOnStartup: boolean) => {
+    const dismissed = !showOnStartup;
+    setTutorialDismissed(dismissed);
+    try {
+      localStorage.setItem('inkframe_tutorial_dismissed_v1', String(dismissed));
+    } catch {
+      // Ignore storage error
+    }
+  };
+
+  const handleResetProject = () => {
+    const fresh = createInitialStory(avatarConfig);
+    setStory(fresh);
+    setActiveSceneId(fresh.scenes[0]?.id ?? null);
+    setCurrentTimeSec(0);
+    setIsPlaying(false);
+  };
+
+  return (
+    <div className="flex h-screen flex-col overflow-hidden bg-[#0a0b0e] text-[#f1f3f5]">
+      {/* Compact Top Utility Bar (CapCut / Linear Inspired) */}
+      <header className="z-30 flex h-[54px] shrink-0 items-center justify-between gap-4 border-b border-[#20242e] bg-[#0e1015] px-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setMode('beginner')}
+            className="font-display text-base font-extrabold tracking-tight text-[#f1f3f5] whitespace-nowrap shrink-0"
+          >
+            InkFrame Studio
+          </button>
+          <span className="hidden h-4 w-[1px] bg-[#2a2f3c] sm:block" />
+          <span className="hidden truncate text-xs text-[#8d95a6] sm:block sm:max-w-[260px] lg:max-w-[380px]">
+            {story.title}
+          </span>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setMobileInspectorOpen(true)}
+            aria-label="Open Inspector"
+            className="flex h-8 items-center gap-1.5 rounded-lg border border-[#2a2f3c] bg-[#161922] px-2.5 text-xs font-medium text-[#d4dae4] whitespace-nowrap shrink-0 lg:hidden"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            Inspector
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleSaveCurrentProject()}
+            title="Save project to local browser storage"
+            className={`hidden h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors sm:flex ${
+              savedFeedback
+                ? 'border-[#f59e0b]/70 bg-[#f59e0b]/15 text-[#fcd34d]'
+                : 'border-[#2b303e] bg-[#161922] text-[#dce1ea] hover:border-[#f59e0b]/70'
+            }`}
+          >
+            {savedFeedback ? <Check className="h-3.5 w-3.5" /> : <Save className="h-3.5 w-3.5" />}
+            {savedFeedback ? 'Saved' : 'Save'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSettingsModalOpen(true)}
+            aria-label="Open Studio Settings"
+            title="Settings & Quick-Start Guide"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#2b303e] bg-[#161922] text-[#c5cbd6] transition-colors hover:border-[#f59e0b]/70 hover:text-white"
+          >
+            <Settings className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openVault('cloud')}
+            title="Cloud Account, Profile & API Key Vault"
+            className="flex h-8 items-center gap-2 rounded-lg border border-[#2b303e] bg-[#161922] pl-1.5 pr-2.5 text-xs whitespace-nowrap shrink-0 transition-colors hover:border-[#f59e0b]/70"
+          >
+            <ProfileAvatarIcon avatarId={activeProfile.avatarId} size={22} />
+            <span className="hidden max-w-[104px] truncate font-semibold text-[#f1f3f5] md:inline">
+              {authUser?.displayName || activeProfile.username}
+            </span>
+            <span
+              className={`hidden text-[10px] font-medium xl:inline ${
+                authUser ? 'text-emerald-300' : 'text-[#8d95a6]'
+              }`}
+            >
+              {authUser ? 'Cloud' : activeProfile.freeBrowserMode ? 'Offline' : 'API Key'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setExportModalOpen(true)}
+            className="flex h-8 items-center gap-1.5 rounded-lg bg-[#f59e0b] px-3 text-xs font-bold text-[#0c0d10] whitespace-nowrap shrink-0 transition-colors hover:bg-[#fbbf24]"
+          >
+            <Film className="h-3.5 w-3.5" />
+            Export Video
+          </button>
+        </div>
+      </header>
+
+      {/* Main 3-Panel Studio Body */}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {/* Panel 1: Left Icon Rail (Desktop) */}
+        <nav
+          aria-label="Studio tools"
+          className="hidden w-[78px] shrink-0 flex-col items-center gap-1.5 border-r border-[#20242e] bg-[#0e1015] py-3 md:flex"
+        >
+          {RAIL_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = mode === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setMode(item.id);
+                  if (item.id !== 'timeline') setIsPlaying(false);
+                }}
+                className={`group flex w-[64px] flex-col items-center gap-1 rounded-lg py-2.5 transition-colors ${
+                  active
+                    ? 'bg-[#f59e0b]/15 text-[#fcd34d]'
+                    : 'text-[#8891a2] hover:bg-[#161922] hover:text-[#e2e6ed]'
+                }`}
+              >
+                <Icon className="h-5 w-5" />
+                <span className="text-[10px] font-medium leading-none">{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Panel 2: Center Interactive Stage / Studio Workspace + Bottom Timeline */}
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          {mode === 'timeline' ? (
+            <>
+              <div className="min-h-0 flex-1 overflow-hidden">
+                <StudioStage
+                  scenes={story.scenes}
+                  activeSceneId={activeSceneId}
+                  onSelectScene={setActiveSceneId}
+                  currentTimeSec={currentTimeSec}
+                  onTimeChange={setCurrentTimeSec}
+                  isPlaying={isPlaying}
+                  onPlayToggle={setIsPlaying}
+                  subtitleStyle={story.subtitleStyle}
+                  narratorPreset={story.narratorPreset}
+                />
+              </div>
+              <MultiTrackTimeline
+                scenes={story.scenes}
+                activeSceneId={activeSceneId}
+                currentTimeSec={currentTimeSec}
+                onSelectScene={handleSelectSceneAndJump}
+                onScrub={handleScrub}
+                onAddScene={handleAddScene}
+                onDuplicateScene={handleDuplicateScene}
+                onDeleteScene={handleDeleteScene}
+                onDropAssetOnScene={(sceneId, asset) => handleApplyAssetToScene(asset, sceneId)}
+                onQuickSwapCamera={handleQuickSwapCamera}
+              />
+            </>
+          ) : (
+            <main className="min-w-0 flex-1 overflow-y-auto bg-[#0b0c10] px-4 py-6 sm:px-7">
+              {mode === 'beginner' && (
+                <BeginnerAutoStudio
+                  settings={settings}
+                  story={story}
+                  avatarConfig={avatarConfig}
+                  referenceImage={referenceImage}
+                  onAvatarChange={setAvatarConfig}
+                  onProjectBuilt={handleProjectBuilt}
+                  onOpenTimeline={() => setMode('timeline')}
+                  onOpenExport={() => setExportModalOpen(true)}
+                />
+              )}
+
+              {mode === 'character' && (
+                <div className="mx-auto max-w-5xl pb-8">
+                  <TabCharacterMaker
+                    settings={settings}
+                    avatarConfig={avatarConfig}
+                    onAvatarChange={setAvatarConfig}
+                    referenceImage={referenceImage}
+                    onReferenceChange={setReferenceImage}
+                    onSaveAsset={handleSaveAsset}
+                    onSendToStage={(url, label) => {
+                      if (activeScene) {
+                        updateScene(activeScene.id, {
+                          spriteUrl: url,
+                          spriteOpenUrl: url,
+                          chapterTitle: activeScene.chapterTitle || label,
+                        });
+                      }
+                      setMode('timeline');
+                    }}
+                    onOpenApiKeys={() => openVault('keys')}
+                  />
+                </div>
+              )}
+
+              {mode === 'backgrounds' && (
+                <div className="mx-auto max-w-5xl pb-8">
+                  <TabBackgroundGenerator
+                    settings={settings}
+                    onSaveAsset={handleSaveAsset}
+                    onSendBackgroundToStage={(url) => {
+                      if (activeScene) {
+                        updateScene(activeScene.id, { backgroundUrl: url });
+                      }
+                      setMode('timeline');
+                    }}
+                    onOpenApiKeys={() => openVault('keys')}
+                  />
+                </div>
+              )}
+
+              {mode === 'script' && (
+                <TabStoryWriter
+                  settings={settings}
+                  story={story}
+                  avatarConfig={avatarConfig}
+                  onStoryChange={setStory}
+                  onPreviewScene={handlePreviewSceneFromScript}
+                  onOpenApiKeys={() => openVault('keys')}
+                />
+              )}
+
+              {mode === 'projects' && (
+                <ProjectsHub
+                  projects={projects}
+                  activeProjectId={activeProjectId}
+                  onOpenProject={handleOpenProject}
+                  onCreateNewProject={handleCreateNewProject}
+                  onSaveCurrentProject={handleSaveCurrentProject}
+                  onRenameProject={handleRenameProject}
+                  onDuplicateProject={handleDuplicateProject}
+                  onDeleteProject={handleDeleteProject}
+                />
+              )}
+            </main>
+          )}
+        </div>
+
+        {/* Panel 3: Right Inspector & Assets Drawer (Desktop) */}
+        <div className="hidden w-[300px] shrink-0 lg:block xl:w-[324px]">
+          <RightInspectorDrawer
+            activeScene={activeScene}
+            subtitleStyle={story.subtitleStyle}
+            onSubtitleStyleChange={(subtitleStyle: SubtitleStyleId) =>
+              setStory((prev) => ({ ...prev, subtitleStyle, updatedAt: Date.now() }))
+            }
+            onUpdateScene={updateScene}
+            onSwapExpression={handleSwapExpression}
+            assets={assets}
+            onApplyAsset={(asset) => handleApplyAssetToScene(asset)}
+            onDownloadAsset={handleDownloadAsset}
+            onDeleteAsset={handleDeleteAsset}
+          />
+        </div>
+      </div>
+
+      {/* Mobile Bottom Navigation Bar */}
+      <nav
+        aria-label="Mobile studio navigation"
+        className="flex h-14 shrink-0 items-center justify-around border-t border-[#20242e] bg-[#0e1015] md:hidden"
+      >
+        {RAIL_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const active = mode === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setMode(item.id)}
+              className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 px-0.5 py-1 text-[9.5px] font-medium ${
+                active ? 'text-[#f59e0b]' : 'text-[#8891a2]'
+              }`}
+            >
+              <Icon className="h-4 w-4 shrink-0" />
+              <span className="truncate max-w-full">{item.label === 'Auto-Studio' ? 'Auto' : item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Mobile Inspector Slide-Over */}
+      {mobileInspectorOpen && (
+        <div className="fixed inset-0 z-40 flex justify-end bg-black/70 lg:hidden">
+          <div className="h-full w-[310px] max-w-[90vw]">
+            <RightInspectorDrawer
+              activeScene={activeScene}
+              subtitleStyle={story.subtitleStyle}
+              onSubtitleStyleChange={(subtitleStyle: SubtitleStyleId) =>
+                setStory((prev) => ({ ...prev, subtitleStyle, updatedAt: Date.now() }))
+              }
+              onUpdateScene={updateScene}
+              onSwapExpression={handleSwapExpression}
+              assets={assets}
+              onApplyAsset={(asset) => handleApplyAssetToScene(asset)}
+              onDownloadAsset={handleDownloadAsset}
+              onDeleteAsset={handleDeleteAsset}
+              onCloseMobile={() => setMobileInspectorOpen(false)}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Modals */}
+      <AccountVaultModal
+        isOpen={vaultModalOpen}
+        initialTab={vaultInitialTab}
+        onClose={() => setVaultModalOpen(false)}
+        profiles={profiles}
+        activeProfile={activeProfile}
+        settings={settings}
+        onUpdateProfile={handleUpdateProfile}
+        onCreateProfile={handleCreateProfile}
+        onSwitchProfile={handleSwitchProfile}
+        onDeleteProfile={handleDeleteProfile}
+        onSettingsChange={handleSettingsChange}
+        onBackupImported={handleBackupImported}
+        onOpenProjects={() => setMode('projects')}
+        authUser={authUser}
+        authReady={authReady}
+        localProjectCount={projects.length}
+        cloudProjectCount={cloudProjectCount}
+        cloudSyncing={cloudSyncing}
+        cloudSyncMessage={cloudSyncMessage}
+        onCloudSyncNow={handleCloudSyncNow}
+        onCloudPull={() => handleCloudPull()}
+        onAuthUserRefreshed={(u) => {
+          setAuthUser(u);
+          if (u?.emailVerified) setEmailVerifiedTick((t) => t + 1);
+        }}
+      />
+
+      <ExportVideoModal
+        isOpen={exportModalOpen}
+        onClose={() => setExportModalOpen(false)}
+        project={story}
+        assets={assets}
+      />
+
+      <SettingsModal
+        isOpen={settingsModalOpen}
+        onClose={() => setSettingsModalOpen(false)}
+        showTutorialOnStartup={!tutorialDismissed}
+        onToggleTutorialOnStartup={handleToggleTutorialOnStartup}
+        subtitleStyle={story.subtitleStyle}
+        onSubtitleStyleChange={(subtitleStyle: SubtitleStyleId) =>
+          setStory((prev) => ({ ...prev, subtitleStyle, updatedAt: Date.now() }))
+        }
+        onLaunchTutorial={() => setTutorialOpen(true)}
+        onOpenApiKeys={() => openVault('keys')}
+        onResetProject={handleResetProject}
+      />
+
+      <QuickStartTutorialModal
+        isOpen={tutorialOpen}
+        onClose={handleCloseTutorial}
+        onJumpToMode={(m) => setMode(m)}
+        onOpenKeys={() => openVault('keys')}
+      />
+    </div>
+  );
+}

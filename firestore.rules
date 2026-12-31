@@ -1,0 +1,240 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 60
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 160
+        && data.avatarId is string
+        && data.avatarId in [
+          'amber-ink',
+          'cobalt-hero',
+          'crimson-scarf',
+          'emerald-sage',
+          'slate-director',
+          'gold-power'
+        ]
+        && data.freeBrowserMode is bool
+        && data.activeTextProvider is string
+        && data.activeTextProvider in ['browser', 'gemini', 'openrouter', 'openai', 'anthropic']
+        && data.activeImageProvider is string
+        && data.activeImageProvider in ['browser', 'gemini', 'openrouter', 'openai']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAvatarConfig(cfg) {
+      return cfg is map
+        && cfg.keys().size() <= 20;
+    }
+
+    function isValidCloudProject(data, userId) {
+      return data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 120
+        && data.protagonistName is string
+        && data.protagonistName.size() >= 1
+        && data.protagonistName.size() <= 60
+        && data.mode is string
+        && data.mode in ['offline', 'api']
+        && data.styleId is string
+        && data.styleId in ['ifnation', 'webcomic', 'flash']
+        && data.lengthMinutes is number
+        && data.lengthMinutes in [1, 5, 10, 20]
+        && data.narratorPreset is string
+        && data.narratorPreset in ['storyteller', 'energetic', 'cinematic', 'dramatic']
+        && data.subtitleStyle is string
+        && data.subtitleStyle in ['youtube', 'minimal', 'comic']
+        && data.sceneCount is number
+        && data.sceneCount >= 0
+        && data.sceneCount <= 40
+        && data.thumbnailUrl is string
+        && data.thumbnailUrl.size() <= 2000
+        && data.scenes is list
+        && data.scenes.size() <= 40
+        && (data.scenes.size() == 0 || data.scenes[0] is map)
+        && isValidAvatarConfig(data.avatarConfig)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Private creator profile (PII email strictly restricted to owner)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && incoming().keys().hasAll([
+          'ownerId',
+          'displayName',
+          'email',
+          'avatarId',
+          'freeBrowserMode',
+          'activeTextProvider',
+          'activeImageProvider',
+          'createdAt',
+          'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'ownerId',
+          'displayName',
+          'email',
+          'avatarId',
+          'freeBrowserMode',
+          'activeTextProvider',
+          'activeImageProvider',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'avatarId',
+          'freeBrowserMode',
+          'activeTextProvider',
+          'activeImageProvider',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidId(userId) && isVerifiedOwner(userId);
+
+      // Master-gated user-owned animation projects subcollection
+      match /projects/{projectId} {
+        allow get: if isValidId(userId)
+          && isValidId(projectId)
+          && isOwner(userId)
+          && resource.data.ownerId == request.auth.uid;
+
+        allow list: if isOwner(userId)
+          && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId)
+          && isValidId(projectId)
+          && isVerifiedOwner(userId)
+          && incoming().keys().hasAll([
+            'ownerId',
+            'title',
+            'protagonistName',
+            'mode',
+            'styleId',
+            'lengthMinutes',
+            'narratorPreset',
+            'subtitleStyle',
+            'sceneCount',
+            'thumbnailUrl',
+            'scenes',
+            'avatarConfig',
+            'createdAt',
+            'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId',
+            'title',
+            'protagonistName',
+            'mode',
+            'styleId',
+            'lengthMinutes',
+            'narratorPreset',
+            'subtitleStyle',
+            'sceneCount',
+            'thumbnailUrl',
+            'scenes',
+            'avatarConfig',
+            'createdAt',
+            'updatedAt'
+          ])
+          && isValidCloudProject(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isValidId(userId)
+          && isValidId(projectId)
+          && isVerifiedOwner(userId)
+          && isValidCloudProject(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'protagonistName',
+            'mode',
+            'styleId',
+            'lengthMinutes',
+            'narratorPreset',
+            'subtitleStyle',
+            'sceneCount',
+            'thumbnailUrl',
+            'scenes',
+            'avatarConfig',
+            'updatedAt'
+          ])
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow delete: if isValidId(userId)
+          && isValidId(projectId)
+          && isVerifiedOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId));
+      }
+    }
+  }
+}

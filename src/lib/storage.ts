@@ -1,0 +1,142 @@
+import {
+  DEFAULT_API_SETTINGS,
+  DEFAULT_AVATAR_CONFIG,
+  estimateSceneDuration,
+  resolveBackgroundUrl,
+  STARTER_ASSETS,
+} from './constants';
+import {
+  ApiSettings,
+  AvatarConfig,
+  StoryProject,
+  StudioAsset,
+  TimelineScene,
+} from '../types/studio';
+import { exportAvatarDataUrl } from './avatarRenderer';
+
+const KEYS = {
+  apiSettings: 'inkframe_api_settings_v1',
+  assets: 'inkframe_assets_v1',
+  avatar: 'inkframe_avatar_v1',
+  story: 'inkframe_story_v2',
+};
+
+export function loadApiSettings(): ApiSettings {
+  try {
+    const raw = localStorage.getItem(KEYS.apiSettings);
+    if (!raw) return { ...DEFAULT_API_SETTINGS };
+    const parsed = JSON.parse(raw) as Partial<ApiSettings>;
+    return { ...DEFAULT_API_SETTINGS, ...parsed };
+  } catch {
+    return { ...DEFAULT_API_SETTINGS };
+  }
+}
+
+export function saveApiSettings(settings: ApiSettings): void {
+  try {
+    localStorage.setItem(KEYS.apiSettings, JSON.stringify(settings));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+export function clearSavedApiKeys(): ApiSettings {
+  const cleared: ApiSettings = {
+    ...DEFAULT_API_SETTINGS,
+    freeBrowserMode: true,
+    activeTextProvider: 'browser',
+    activeImageProvider: 'browser',
+  };
+  saveApiSettings(cleared);
+  return cleared;
+}
+
+export function loadSavedAssets(): StudioAsset[] {
+  try {
+    const raw = localStorage.getItem(KEYS.assets);
+    if (!raw) return [...STARTER_ASSETS];
+    const parsed = JSON.parse(raw) as StudioAsset[];
+    if (!Array.isArray(parsed) || parsed.length === 0) return [...STARTER_ASSETS];
+    return parsed;
+  } catch {
+    return [...STARTER_ASSETS];
+  }
+}
+
+export function saveAssets(assets: StudioAsset[]): boolean {
+  try {
+    localStorage.setItem(KEYS.assets, JSON.stringify(assets));
+    return true;
+  } catch {
+    try {
+      localStorage.setItem(KEYS.assets, JSON.stringify(assets.slice(0, 12)));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+export function loadAvatarConfig(): AvatarConfig {
+  try {
+    const raw = localStorage.getItem(KEYS.avatar);
+    if (!raw) return { ...DEFAULT_AVATAR_CONFIG };
+    const parsed = JSON.parse(raw) as Partial<AvatarConfig>;
+    return { ...DEFAULT_AVATAR_CONFIG, ...parsed };
+  } catch {
+    return { ...DEFAULT_AVATAR_CONFIG };
+  }
+}
+
+export function saveAvatarConfig(config: AvatarConfig): void {
+  try {
+    localStorage.setItem(KEYS.avatar, JSON.stringify(config));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+export function loadStoryProject(avatarFallback: AvatarConfig): StoryProject | null {
+  try {
+    const raw = localStorage.getItem(KEYS.story);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StoryProject;
+    if (!parsed || !Array.isArray(parsed.scenes)) return null;
+    const scenes: TimelineScene[] = parsed.scenes.map((s) => ({
+      ...s,
+      backgroundUrl: s.backgroundUrl || resolveBackgroundUrl(s.backgroundPreset),
+      spriteUrl:
+        s.spriteUrl ||
+        exportAvatarDataUrl(
+          { ...avatarFallback, expression: s.expression, backgroundMode: 'transparent' },
+          512,
+          { mouthOpen: false }
+        ),
+      durationSec: s.durationSec || estimateSceneDuration(s.narration),
+      cameraMotion: s.cameraMotion || 'zoom-in',
+      characterX: typeof s.characterX === 'number' ? s.characterX : 0,
+      characterScale: typeof s.characterScale === 'number' ? s.characterScale : 0.92,
+      flipHorizontal: Boolean(s.flipHorizontal),
+      lipSync: s.lipSync !== false,
+    }));
+    return { ...parsed, scenes };
+  } catch {
+    return null;
+  }
+}
+
+export function saveStoryProject(story: StoryProject): void {
+  try {
+    // Strip large blob URLs before saving to localStorage
+    const clean: StoryProject = {
+      ...story,
+      scenes: story.scenes.map((s) => ({
+        ...s,
+        audioUrl: s.audioUrl?.startsWith('blob:') ? undefined : s.audioUrl,
+      })),
+    };
+    localStorage.setItem(KEYS.story, JSON.stringify(clean));
+  } catch {
+    // Ignore quota errors gracefully
+  }
+}

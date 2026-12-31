@@ -1,0 +1,1110 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Check,
+  ChevronDown,
+  Cloud,
+  Download,
+  Eye,
+  EyeOff,
+  FolderOpen,
+  KeyRound,
+  Loader2,
+  Lock,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Star,
+  Trash2,
+  Upload,
+  UserPlus,
+  X,
+} from 'lucide-react';
+import {
+  ApiSettings,
+  ImageProvider,
+  OpenRouterModel,
+  TextProvider,
+} from '../types/studio';
+import {
+  CreatorProfile,
+  KeyProviderId,
+  ProfileAvatarId,
+  VaultApiKey,
+} from '../types/vault';
+import {
+  PROFILE_AVATAR_OPTIONS,
+  exportAccountBackupJson,
+  hashPin,
+  importAccountBackupJson,
+} from '../lib/indexedDb';
+import { maskApiKey, testProviderApiKey } from '../lib/keyTester';
+import { fetchOpenRouterModels } from '../lib/providers';
+import { FEATURED_OPENROUTER_FREE_MODELS } from '../lib/constants';
+import { User } from 'firebase/auth';
+import { ProfileAvatarIcon } from './ProfileAvatarIcon';
+import { FirebaseAuthTab } from './FirebaseAuthTab';
+
+interface AccountVaultModalProps {
+  isOpen: boolean;
+  initialTab: 'cloud' | 'keys' | 'profile';
+  onClose: () => void;
+  profiles: CreatorProfile[];
+  activeProfile: CreatorProfile;
+  settings: ApiSettings;
+  onUpdateProfile: (next: CreatorProfile) => void;
+  onCreateProfile: (username: string, avatarId: ProfileAvatarId, pin?: string) => Promise<void>;
+  onSwitchProfile: (profileId: string) => void;
+  onDeleteProfile: (profileId: string) => Promise<void>;
+  onSettingsChange: (next: ApiSettings) => void;
+  onBackupImported: () => Promise<void>;
+  onOpenProjects: () => void;
+  authUser: User | null;
+  authReady: boolean;
+  localProjectCount: number;
+  cloudProjectCount: number | null;
+  cloudSyncing: boolean;
+  cloudSyncMessage: string | null;
+  onCloudSyncNow: () => Promise<void>;
+  onCloudPull: () => Promise<void>;
+  onAuthUserRefreshed: (user: User | null) => void;
+}
+
+const PROVIDER_META: Record<
+  KeyProviderId,
+  { name: string; placeholder: string; defaultText: string; defaultImage?: string }
+> = {
+  gemini: {
+    name: 'Google AI Studio (Gemini)',
+    placeholder: 'AIza...',
+    defaultText: 'gemini-2.5-flash',
+    defaultImage: 'gemini-2.5-flash-image',
+  },
+  openrouter: {
+    name: 'OpenRouter',
+    placeholder: 'sk-or-v1-...',
+    defaultText: 'google/gemini-2.0-flash-exp:free',
+  },
+  openai: {
+    name: 'OpenAI',
+    placeholder: 'sk-...',
+    defaultText: 'gpt-4o-mini',
+    defaultImage: 'gpt-image-1',
+  },
+  anthropic: {
+    name: 'Anthropic Claude',
+    placeholder: 'sk-ant-...',
+    defaultText: 'claude-3-5-sonnet-20241022',
+  },
+};
+
+export function AccountVaultModal({
+  isOpen,
+  initialTab,
+  onClose,
+  profiles,
+  activeProfile,
+  settings,
+  onUpdateProfile,
+  onCreateProfile,
+  onSwitchProfile,
+  onDeleteProfile,
+  onSettingsChange,
+  onBackupImported,
+  onOpenProjects,
+  authUser,
+  authReady,
+  localProjectCount,
+  cloudProjectCount,
+  cloudSyncing,
+  cloudSyncMessage,
+  onCloudSyncNow,
+  onCloudPull,
+  onAuthUserRefreshed,
+}: AccountVaultModalProps) {
+  const [tab, setTab] = useState<'cloud' | 'keys' | 'profile'>(initialTab);
+  useEffect(() => {
+    if (isOpen) setTab(initialTab);
+  }, [isOpen, initialTab]);
+
+  // Add Key Form State
+  const [newProvider, setNewProvider] = useState<KeyProviderId>('gemini');
+  const [newLabel, setNewLabel] = useState('');
+  const [newKeyValue, setNewKeyValue] = useState('');
+  const [newTextModel, setNewTextModel] = useState(PROVIDER_META.gemini.defaultText);
+
+  // Per-key UI state
+  const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
+  const [testingId, setTestingId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editLabel, setEditLabel] = useState('');
+  const [editKeyValue, setEditKeyValue] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  // OpenRouter Live Model Auto-Discovery
+  const [orModels, setOrModels] = useState<OpenRouterModel[]>([]);
+  const [orLoading, setOrLoading] = useState(false);
+  const [orSearch, setOrSearch] = useState('');
+  const [orFilter, setOrFilter] = useState<'free' | 'image' | 'all'>('free');
+  const [orDropdownOpen, setOrDropdownOpen] = useState(false);
+
+  // Profile creation & PIN unlock state
+  const [creatingProfile, setCreatingProfile] = useState(false);
+  const [newUsername, setNewUsername] = useState('');
+  const [newAvatarId, setNewAvatarId] = useState<ProfileAvatarId>('cobalt-hero');
+  const [newPin, setNewPin] = useState('');
+  const [unlockTarget, setUnlockTarget] = useState<CreatorProfile | null>(null);
+  const [unlockPin, setUnlockPin] = useState('');
+  const [pinError, setPinError] = useState<string | null>(null);
+  const [backupNotice, setBackupNotice] = useState<string | null>(null);
+  const [confirmDeleteProfileId, setConfirmDeleteProfileId] = useState<string | null>(null);
+  const backupInputRef = useRef<HTMLInputElement | null>(null);
+
+  const filteredOrModels = useMemo(() => {
+    const q = orSearch.trim().toLowerCase();
+    return orModels
+      .filter((m) => {
+        if (orFilter === 'free' && !m.isFree) return false;
+        if (orFilter === 'image' && !m.supportsImage) return false;
+        if (!q) return true;
+        return m.id.toLowerCase().includes(q) || m.name.toLowerCase().includes(q);
+      })
+      .slice(0, 80);
+  }, [orModels, orSearch, orFilter]);
+
+  if (!isOpen) return null;
+
+  const handleFetchOpenRouter = async () => {
+    setOrLoading(true);
+    try {
+      const key =
+        activeProfile.apiKeys.find((k) => k.provider === 'openrouter' && k.isDefault)?.key ||
+        newKeyValue;
+      const list = await fetchOpenRouterModels(key);
+      setOrModels(list);
+    } catch {
+      // Keep featured defaults silently if fetch blocked
+    } finally {
+      setOrLoading(false);
+    }
+  };
+
+  const handleAddKey = () => {
+    const cleanKey = newKeyValue.trim();
+    if (!cleanKey) return;
+    const existingForProvider = activeProfile.apiKeys.filter((k) => k.provider === newProvider);
+    const shouldDefault = existingForProvider.length === 0;
+    const entry: VaultApiKey = {
+      id: `key-${Date.now()}`,
+      provider: newProvider,
+      label: newLabel.trim() || `${PROVIDER_META[newProvider].name} Key`,
+      key: cleanKey,
+      textModel: newTextModel.trim() || PROVIDER_META[newProvider].defaultText,
+      imageModel: PROVIDER_META[newProvider].defaultImage,
+      isDefault: shouldDefault,
+      status: 'untested',
+      createdAt: Date.now(),
+    };
+    const nextKeys = [entry, ...activeProfile.apiKeys];
+    onUpdateProfile({
+      ...activeProfile,
+      apiKeys: nextKeys,
+      freeBrowserMode: false,
+      activeTextProvider:
+        activeProfile.freeBrowserMode ? newProvider : activeProfile.activeTextProvider,
+      activeImageProvider:
+        activeProfile.freeBrowserMode && newProvider !== 'anthropic'
+          ? newProvider
+          : activeProfile.activeImageProvider,
+    });
+    setNewLabel('');
+    setNewKeyValue('');
+  };
+
+  const handleSetDefault = (keyItem: VaultApiKey) => {
+    const nextKeys = activeProfile.apiKeys.map((k) =>
+      k.provider === keyItem.provider ? { ...k, isDefault: k.id === keyItem.id } : k
+    );
+    onUpdateProfile({
+      ...activeProfile,
+      apiKeys: nextKeys,
+    });
+  };
+
+  const handleTestKey = async (keyItem: VaultApiKey) => {
+    setTestingId(keyItem.id);
+    const result = await testProviderApiKey(keyItem.provider, keyItem.key);
+    const nextKeys = activeProfile.apiKeys.map((k) =>
+      k.id === keyItem.id
+        ? {
+            ...k,
+            status: result.status,
+            statusMessage: result.message,
+            lastTestedAt: Date.now(),
+          }
+        : k
+    );
+    onUpdateProfile({ ...activeProfile, apiKeys: nextKeys });
+    setTestingId(null);
+  };
+
+  const handleSaveEditKey = (id: string) => {
+    if (!editKeyValue.trim()) return;
+    const nextKeys = activeProfile.apiKeys.map((k) =>
+      k.id === id
+        ? {
+            ...k,
+            label: editLabel.trim() || k.label,
+            key: editKeyValue.trim(),
+            status: 'untested' as const,
+            statusMessage: undefined,
+          }
+        : k
+    );
+    onUpdateProfile({ ...activeProfile, apiKeys: nextKeys });
+    setEditingId(null);
+  };
+
+  const handleDeleteKey = (id: string) => {
+    const target = activeProfile.apiKeys.find((k) => k.id === id);
+    let nextKeys = activeProfile.apiKeys.filter((k) => k.id !== id);
+    // Promote next key of same provider if default was removed
+    if (target?.isDefault) {
+      const fallbackIdx = nextKeys.findIndex((k) => k.provider === target.provider);
+      if (fallbackIdx !== -1) {
+        nextKeys = nextKeys.map((k, i) => (i === fallbackIdx ? { ...k, isDefault: true } : k));
+      }
+    }
+    onUpdateProfile({ ...activeProfile, apiKeys: nextKeys });
+    setConfirmDeleteId(null);
+  };
+
+  const handleToggleMode = (useOffline: boolean) => {
+    if (useOffline) {
+      onUpdateProfile({
+        ...activeProfile,
+        freeBrowserMode: true,
+        activeTextProvider: 'browser',
+        activeImageProvider: 'browser',
+      });
+    } else {
+      const firstText = activeProfile.apiKeys.find((k) => k.isDefault)?.provider ?? 'gemini';
+      const defaultImgKey = activeProfile.apiKeys.find(
+        (k) => k.isDefault && k.provider !== 'anthropic'
+      );
+      const firstImg: ImageProvider =
+        defaultImgKey && defaultImgKey.provider !== 'anthropic'
+          ? defaultImgKey.provider
+          : 'gemini';
+      onUpdateProfile({
+        ...activeProfile,
+        freeBrowserMode: false,
+        activeTextProvider: firstText,
+        activeImageProvider: firstImg,
+      });
+    }
+  };
+
+  const handleCreateProfileSubmit = async () => {
+    if (!newUsername.trim()) return;
+    await onCreateProfile(newUsername.trim(), newAvatarId, newPin.trim() || undefined);
+    setNewUsername('');
+    setNewPin('');
+    setCreatingProfile(false);
+  };
+
+  const handleAttemptSwitch = (profile: CreatorProfile) => {
+    if (profile.id === activeProfile.id) return;
+    if (profile.pinHash) {
+      setUnlockTarget(profile);
+      setUnlockPin('');
+      setPinError(null);
+    } else {
+      onSwitchProfile(profile.id);
+    }
+  };
+
+  const handleUnlockSubmit = async () => {
+    if (!unlockTarget?.pinHash) return;
+    const h = await hashPin(unlockPin);
+    if (h === unlockTarget.pinHash) {
+      onSwitchProfile(unlockTarget.id);
+      setUnlockTarget(null);
+      setUnlockPin('');
+      setPinError(null);
+    } else {
+      setPinError('Incorrect PIN. Try again.');
+    }
+  };
+
+  const handleExportBackup = async () => {
+    const json = await exportAccountBackupJson();
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `inkframe-account-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setBackupNotice('Exported full account backup (.json)');
+    setTimeout(() => setBackupNotice(null), 2600);
+  };
+
+  const handleImportBackupFile = async (file?: File | null) => {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const { profileCount, projectCount } = await importAccountBackupJson(text);
+      await onBackupImported();
+      setBackupNotice(`Restored ${profileCount} profile(s) & ${projectCount} project(s).`);
+      setTimeout(() => setBackupNotice(null), 3200);
+    } catch (err) {
+      setBackupNotice(err instanceof Error ? err.message : 'Invalid backup file.');
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+      onClick={onClose}
+    >
+      <div
+        className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[#2a2f3c] bg-[#111318] shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#222630] px-6 py-4">
+          <div className="flex items-center gap-3">
+            <ProfileAvatarIcon avatarId={activeProfile.avatarId} size={36} />
+            <div>
+              <h2 className="font-display text-base font-bold text-[#f1f3f5]">
+                {authUser?.displayName || activeProfile.username} — Account &amp; API Vault
+              </h2>
+              <p className="flex items-center gap-1.5 text-xs text-[#8d95a6]">
+                <ShieldCheck className="h-3.5 w-3.5 text-[#f59e0b]" />
+                {authUser
+                  ? `Signed in (${authUser.email}) · API keys stay local`
+                  : 'Sign in for cloud project sync or use local IndexedDB'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenProjects();
+              }}
+              className="flex h-8 items-center gap-1.5 rounded-lg border border-[#2d3240] bg-[#171a22] px-3 text-xs font-medium text-[#dce1ea] hover:border-[#f59e0b]"
+            >
+              <FolderOpen className="h-3.5 w-3.5" />
+              My Projects
+            </button>
+            <button
+              type="button"
+              aria-label="Close vault modal"
+              onClick={onClose}
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#2a2f3c] bg-[#171a21] text-[#9098a9] hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Tab Bar */}
+        <div className="flex items-center gap-6 overflow-x-auto border-b border-[#20242e] bg-[#0e1015] px-6">
+          <button
+            type="button"
+            onClick={() => setTab('cloud')}
+            className={`relative flex shrink-0 items-center gap-1.5 py-3 text-xs font-semibold ${
+              tab === 'cloud' ? 'text-[#f1f3f5]' : 'text-[#8891a2] hover:text-white'
+            }`}
+          >
+            <Cloud className="h-3.5 w-3.5" />
+            Cloud Account
+            {authUser && <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />}
+            {tab === 'cloud' && (
+              <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#f59e0b]" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTab('keys')}
+            className={`relative flex shrink-0 items-center gap-1.5 py-3 text-xs font-semibold ${
+              tab === 'keys' ? 'text-[#f1f3f5]' : 'text-[#8891a2] hover:text-white'
+            }`}
+          >
+            <KeyRound className="h-3.5 w-3.5" />
+            My API Keys ({activeProfile.apiKeys.length})
+            {tab === 'keys' && (
+              <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#f59e0b]" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTab('profile')}
+            className={`relative flex shrink-0 items-center gap-1.5 py-3 text-xs font-semibold ${
+              tab === 'profile' ? 'text-[#f1f3f5]' : 'text-[#8891a2] hover:text-white'
+            }`}
+          >
+            <UserPlus className="h-3.5 w-3.5" />
+            Profiles &amp; Backup ({profiles.length})
+            {tab === 'profile' && (
+              <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#f59e0b]" />
+            )}
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+          {tab === 'cloud' ? (
+            <FirebaseAuthTab
+              user={authUser}
+              authReady={authReady}
+              activeProfile={activeProfile}
+              localProjectCount={localProjectCount}
+              cloudProjectCount={cloudProjectCount}
+              syncing={cloudSyncing}
+              syncMessage={cloudSyncMessage}
+              onSyncNow={onCloudSyncNow}
+              onPullFromCloud={onCloudPull}
+              onOpenProjects={() => {
+                onClose();
+                onOpenProjects();
+              }}
+              onUserRefreshed={onAuthUserRefreshed}
+            />
+          ) : tab === 'keys' ? (
+            <>
+              {/* Prominent Seamless Mode Switcher */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#2a2f3c] bg-[#151820] p-4">
+                <div>
+                  <p className="text-xs font-bold text-[#f1f3f5]">Studio Mode Switcher</p>
+                  <p className="mt-0.5 text-[11px] text-[#8d95a6]">
+                    Switch freely anytime—none of your saved keys or projects are lost.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1 rounded-lg bg-[#0b0d11] p-1">
+                  <button
+                    type="button"
+                    onClick={() => handleToggleMode(true)}
+                    className={`rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                      activeProfile.freeBrowserMode
+                        ? 'bg-[#f59e0b] text-[#0c0d10]'
+                        : 'text-[#8d95a6] hover:text-white'
+                    }`}
+                  >
+                    100% Free Offline Mode
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleMode(false)}
+                    className={`rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                      !activeProfile.freeBrowserMode
+                        ? 'bg-[#252b38] text-[#fcd34d]'
+                        : 'text-[#8d95a6] hover:text-white'
+                    }`}
+                  >
+                    API Key Mode
+                  </button>
+                </div>
+              </div>
+
+              {/* Plain-English Guide */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="rounded-lg border border-[#232732] bg-[#13161d] px-3.5 py-2.5 text-[11px] text-[#a5aebf]">
+                  <span className="font-semibold text-[#fcd34d]">Offline Mode:</span> Built-in 2D
+                  character builder, starter backgrounds, story templates &amp; device voice. No key needed.
+                </div>
+                <div className="rounded-lg border border-[#232732] bg-[#13161d] px-3.5 py-2.5 text-[11px] text-[#a5aebf]">
+                  <span className="font-semibold text-[#f1f3f5]">API Key Mode:</span> Your own free
+                  or paid keys unlock AI scripts, reference-locked AI sprites &amp; MP3 voiceovers.
+                </div>
+              </div>
+
+              {/* Active Routing */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-medium text-[#b5bcc9]">Active Script Provider</span>
+                  <select
+                    value={activeProfile.freeBrowserMode ? 'browser' : activeProfile.activeTextProvider}
+                    onChange={(e) => {
+                      const val = e.target.value as TextProvider;
+                      onUpdateProfile({
+                        ...activeProfile,
+                        activeTextProvider: val,
+                        freeBrowserMode:
+                          val === 'browser' && activeProfile.activeImageProvider === 'browser',
+                      });
+                    }}
+                    className="h-9 rounded-lg border border-[#2b303c] bg-[#0c0e13] px-3 text-xs text-[#f1f3f5]"
+                  >
+                    <option value="browser">Built-in Story Blueprints (Free)</option>
+                    <option value="gemini">Google AI Studio (Gemini)</option>
+                    <option value="openrouter">
+                      OpenRouter ({settings.openrouterTextModel || ':free'})
+                    </option>
+                    <option value="openai">OpenAI (GPT)</option>
+                    <option value="anthropic">Anthropic (Claude)</option>
+                  </select>
+                </label>
+
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-medium text-[#b5bcc9]">Active Image Provider</span>
+                  <select
+                    value={activeProfile.freeBrowserMode ? 'browser' : activeProfile.activeImageProvider}
+                    onChange={(e) => {
+                      const val = e.target.value as ImageProvider;
+                      onUpdateProfile({
+                        ...activeProfile,
+                        activeImageProvider: val,
+                        freeBrowserMode:
+                          val === 'browser' && activeProfile.activeTextProvider === 'browser',
+                      });
+                    }}
+                    className="h-9 rounded-lg border border-[#2b303c] bg-[#0c0e13] px-3 text-xs text-[#f1f3f5]"
+                  >
+                    <option value="browser">Built-in 2D Vector Canvas (Free)</option>
+                    <option value="gemini">Google AI Studio (Gemini Image / Imagen)</option>
+                    <option value="openrouter">OpenRouter Image Model</option>
+                    <option value="openai">OpenAI (gpt-image-1 / dall-e-3)</option>
+                  </select>
+                </label>
+              </div>
+
+              {/* Add New API Key Form */}
+              <div className="space-y-3 rounded-xl border border-[#272b38] bg-[#14171f] p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-bold text-[#f1f3f5]">Add API Key to Vault</h3>
+                  {newProvider === 'openrouter' && (
+                    <button
+                      type="button"
+                      onClick={() => void handleFetchOpenRouter()}
+                      disabled={orLoading}
+                      className="flex items-center gap-1 rounded-md border border-[#2f3543] bg-[#1b1f29] px-2.5 py-1 text-[11px] font-medium text-[#d4dae4] hover:border-[#f59e0b]"
+                    >
+                      {orLoading ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <RefreshCw className="h-3 w-3" />
+                      )}
+                      Auto-Fetch :free Models
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
+                  <select
+                    value={newProvider}
+                    onChange={(e) => {
+                      const p = e.target.value as KeyProviderId;
+                      setNewProvider(p);
+                      setNewTextModel(PROVIDER_META[p].defaultText);
+                    }}
+                    className="h-9 rounded-lg border border-[#2b303c] bg-[#0c0e13] px-2.5 text-xs text-[#f1f3f5] sm:col-span-3"
+                  >
+                    <option value="gemini">Gemini (Free Tier)</option>
+                    <option value="openrouter">OpenRouter (:free)</option>
+                    <option value="openai">OpenAI (GPT + TTS)</option>
+                    <option value="anthropic">Claude (Anthropic)</option>
+                  </select>
+
+                  <input
+                    type="text"
+                    value={newLabel}
+                    onChange={(e) => setNewLabel(e.target.value)}
+                    placeholder="Label (e.g. My Free Key)"
+                    className="h-9 rounded-lg border border-[#2b303c] bg-[#0c0e13] px-3 text-xs text-[#f1f3f5] placeholder-[#525a6b] sm:col-span-3"
+                  />
+
+                  <input
+                    type="password"
+                    value={newKeyValue}
+                    onChange={(e) => setNewKeyValue(e.target.value)}
+                    placeholder={PROVIDER_META[newProvider].placeholder}
+                    className="h-9 rounded-lg border border-[#2b303c] bg-[#0c0e13] px-3 font-mono text-xs text-[#f1f3f5] placeholder-[#525a6b] sm:col-span-4"
+                  />
+
+                  <button
+                    type="button"
+                    disabled={!newKeyValue.trim()}
+                    onClick={handleAddKey}
+                    className="flex h-9 items-center justify-center gap-1 rounded-lg bg-[#f59e0b] px-3 text-xs font-bold text-[#0c0d10] hover:bg-[#fbbf24] disabled:opacity-40 sm:col-span-2"
+                  >
+                    <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+                    Save Key
+                  </button>
+                </div>
+
+                {/* Optional OpenRouter searchable picker */}
+                {newProvider === 'openrouter' && (
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setOrDropdownOpen((v) => !v)}
+                      className="flex h-8 w-full items-center justify-between rounded-md border border-[#2b303c] bg-[#0c0e13] px-2.5 font-mono text-[11px] text-[#dce1ea]"
+                    >
+                      <span className="truncate">Default model: {newTextModel}</span>
+                      <ChevronDown className="h-3.5 w-3.5 text-[#767f91]" />
+                    </button>
+                    {orDropdownOpen && (
+                      <div className="absolute left-0 right-0 top-9 z-40 rounded-lg border border-[#323846] bg-[#14171e] p-2 shadow-2xl">
+                        <div className="mb-1.5 flex items-center gap-1.5 rounded border border-[#2b303c] bg-[#0c0e13] px-2">
+                          <Search className="h-3 w-3 text-[#767f91]" />
+                          <input
+                            type="text"
+                            value={orSearch}
+                            onChange={(e) => setOrSearch(e.target.value)}
+                            placeholder="Search OpenRouter models..."
+                            className="h-7 w-full bg-transparent text-[11px] text-white focus:outline-none"
+                          />
+                        </div>
+                        <div className="mb-1.5 flex gap-1 rounded bg-[#0c0e13] p-0.5">
+                          {(['free', 'image', 'all'] as const).map((f) => (
+                            <button
+                              key={f}
+                              type="button"
+                              onClick={() => setOrFilter(f)}
+                              className={`flex-1 rounded py-0.5 text-[10px] font-medium ${
+                                orFilter === f ? 'bg-[#252a36] text-[#fcd34d]' : 'text-[#8891a2]'
+                              }`}
+                            >
+                              {f === 'free' ? 'Free only' : f === 'image' ? 'Image' : 'All'}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="max-h-36 space-y-0.5 overflow-y-auto">
+                          {(orModels.length === 0
+                            ? FEATURED_OPENROUTER_FREE_MODELS.map((id) => ({
+                                id,
+                                name: id,
+                                isFree: true,
+                                supportsImage: false,
+                              }))
+                            : filteredOrModels
+                          ).map((m) => (
+                            <button
+                              key={m.id}
+                              type="button"
+                              onClick={() => {
+                                setNewTextModel(m.id);
+                                onSettingsChange({ ...settings, openrouterTextModel: m.id });
+                                setOrDropdownOpen(false);
+                              }}
+                              className="flex w-full items-center justify-between rounded px-2 py-1 text-left font-mono text-[10px] text-[#dce1ea] hover:bg-[#202531]"
+                            >
+                              <span className="truncate">{m.id}</span>
+                              {m.isFree && <span className="text-[#fcd34d]">FREE</span>}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Saved Key Cards */}
+              <div className="space-y-2.5">
+                <h3 className="text-xs font-semibold text-[#c5cbd6]">
+                  Saved API Keys ({activeProfile.apiKeys.length})
+                </h3>
+
+                {activeProfile.apiKeys.length === 0 ? (
+                  <div className="rounded-lg border border-dashed border-[#2b3140] bg-[#13161d] py-8 text-center">
+                    <p className="text-xs font-medium text-[#d4dae4]">No API keys added yet</p>
+                    <p className="mt-1 text-[11px] text-[#7e8799]">
+                      Stay in 100% Free Offline Mode above, or add a free Gemini / OpenRouter key to unlock AI generation.
+                    </p>
+                  </div>
+                ) : (
+                  activeProfile.apiKeys.map((k) => {
+                    const revealed = Boolean(revealedIds[k.id]);
+                    const isEditing = editingId === k.id;
+                    const isDeleting = confirmDeleteId === k.id;
+                    const statusBadge =
+                      k.status === 'valid'
+                        ? { text: 'Active', cls: 'text-emerald-300' }
+                        : k.status === 'quota'
+                        ? { text: 'Quota Exceeded', cls: 'text-red-300' }
+                        : k.status === 'invalid'
+                        ? { text: 'Invalid', cls: 'text-red-300' }
+                        : { text: 'Untested', cls: 'text-[#8d95a6]' };
+
+                    return (
+                      <div
+                        key={k.id}
+                        className={`space-y-2.5 rounded-xl border p-3.5 ${
+                          k.isDefault
+                            ? 'border-[#f59e0b]/60 bg-[#171a22]'
+                            : 'border-[#252a36] bg-[#13161d]'
+                        }`}
+                      >
+                        {isEditing ? (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <input
+                              type="text"
+                              value={editLabel}
+                              onChange={(e) => setEditLabel(e.target.value)}
+                              className="h-8 flex-1 rounded-md border border-[#2f3545] bg-[#0c0e13] px-2.5 text-xs text-white"
+                            />
+                            <input
+                              type="text"
+                              value={editKeyValue}
+                              onChange={(e) => setEditKeyValue(e.target.value)}
+                              className="h-8 flex-[1.4] rounded-md border border-[#2f3545] bg-[#0c0e13] px-2.5 font-mono text-xs text-white"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleSaveEditKey(k.id)}
+                              className="h-8 rounded-md bg-[#f59e0b] px-3 text-xs font-bold text-[#0c0d10]"
+                            >
+                              Save
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingId(null)}
+                              className="h-8 rounded-md border border-[#2f3545] px-2.5 text-xs text-[#9098a9]"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-xs font-bold text-[#f1f3f5]">{k.label}</span>
+                                <span className="text-[11px] text-[#8d95a6]">
+                                  {PROVIDER_META[k.provider].name}
+                                </span>
+                                {k.isDefault && (
+                                  <span className="text-[11px] font-semibold text-[#fcd34d]">
+                                    · Default
+                                  </span>
+                                )}
+                                <span className={`text-[11px] font-semibold ${statusBadge.cls}`}>
+                                  · {statusBadge.text}
+                                </span>
+                              </div>
+                              <div className="mt-1 flex items-center gap-2 font-mono text-[11px] text-[#a5aebf]">
+                                <span>{revealed ? k.key : maskApiKey(k.key)}</span>
+                                <button
+                                  type="button"
+                                  aria-label={revealed ? 'Hide key' : 'Reveal key'}
+                                  onClick={() =>
+                                    setRevealedIds((prev) => ({ ...prev, [k.id]: !prev[k.id] }))
+                                  }
+                                  className="text-[#767f91] hover:text-white"
+                                >
+                                  {revealed ? (
+                                    <EyeOff className="h-3.5 w-3.5" />
+                                  ) : (
+                                    <Eye className="h-3.5 w-3.5" />
+                                  )}
+                                </button>
+                              </div>
+                              {k.statusMessage && (
+                                <p className="mt-0.5 text-[10px] text-[#8d95a6]">{k.statusMessage}</p>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={testingId === k.id}
+                                onClick={() => void handleTestKey(k)}
+                                className="flex h-8 items-center gap-1 rounded-md border border-[#2f3545] bg-[#1b1f29] px-2.5 text-[11px] font-medium text-[#e2e6ed] hover:border-[#f59e0b]"
+                              >
+                                {testingId === k.id ? (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                ) : (
+                                  <Check className="h-3 w-3 text-[#f59e0b]" />
+                                )}
+                                Test
+                              </button>
+
+                              {!k.isDefault && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleSetDefault(k)}
+                                  className="flex h-8 items-center gap-1 rounded-md border border-[#2f3545] bg-[#1b1f29] px-2.5 text-[11px] font-medium text-[#d4dae4] hover:border-[#f59e0b]"
+                                >
+                                  <Star className="h-3 w-3" />
+                                  Set Default
+                                </button>
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingId(k.id);
+                                  setEditLabel(k.label);
+                                  setEditKeyValue(k.key);
+                                }}
+                                aria-label="Edit key"
+                                className="flex h-8 w-8 items-center justify-center rounded-md border border-[#2f3545] bg-[#1b1f29] text-[#b0b7c4] hover:text-white"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+
+                              {isDeleting ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteKey(k.id)}
+                                  className="h-8 rounded-md bg-red-600 px-2.5 text-[11px] font-semibold text-white hover:bg-red-500"
+                                >
+                                  Confirm
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteId(k.id)}
+                                  aria-label="Delete key"
+                                  className="flex h-8 w-8 items-center justify-center rounded-md border border-[#2f3545] bg-[#1b1f29] text-[#9098a9] hover:border-red-500/50 hover:text-red-300"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </>
+          ) : (
+            /* Profiles & Backup Tab */
+            <div className="space-y-5">
+              {/* Backup Actions */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#272b38] bg-[#14171f] p-4">
+                <div>
+                  <h3 className="text-xs font-bold text-[#f1f3f5]">
+                    Move Your Account Anywhere (.json Backup)
+                  </h3>
+                  <p className="mt-0.5 text-[11px] text-[#8d95a6]">
+                    Download all profiles, saved API keys, and animation projects to restore on any other computer.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleExportBackup()}
+                    className="flex h-9 items-center gap-1.5 rounded-lg bg-[#f59e0b] px-3.5 text-xs font-bold text-[#0c0d10] hover:bg-[#fbbf24]"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Export Backup
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => backupInputRef.current?.click()}
+                    className="flex h-9 items-center gap-1.5 rounded-lg border border-[#323846] bg-[#1b1f29] px-3.5 text-xs font-medium text-[#e2e6ed] hover:border-[#f59e0b]"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    Import Backup
+                  </button>
+                  <input
+                    ref={backupInputRef}
+                    type="file"
+                    accept="application/json"
+                    onChange={(e) => void handleImportBackupFile(e.target.files?.[0])}
+                    className="hidden"
+                  />
+                </div>
+              </div>
+
+              {backupNotice && (
+                <p className="rounded-lg border border-[#f59e0b]/40 bg-[#f59e0b]/10 px-3.5 py-2 text-xs font-medium text-[#fcd34d]">
+                  {backupNotice}
+                </p>
+              )}
+
+              {/* PIN Unlock Dialog */}
+              {unlockTarget && (
+                <div className="space-y-2.5 rounded-xl border border-[#f59e0b]/60 bg-[#181c26] p-4">
+                  <div className="flex items-center gap-2 text-xs font-bold text-[#fcd34d]">
+                    <Lock className="h-4 w-4" />
+                    Enter PIN for {unlockTarget.username}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="password"
+                      value={unlockPin}
+                      onChange={(e) => setUnlockPin(e.target.value)}
+                      placeholder="4-digit PIN"
+                      className="h-9 w-40 rounded-md border border-[#323846] bg-[#0c0e13] px-3 font-mono text-xs text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleUnlockSubmit()}
+                      className="h-9 rounded-md bg-[#f59e0b] px-4 text-xs font-bold text-[#0c0d10]"
+                    >
+                      Unlock
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setUnlockTarget(null)}
+                      className="h-9 rounded-md border border-[#323846] px-3 text-xs text-[#9098a9]"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                  {pinError && <p className="text-xs text-red-400">{pinError}</p>}
+                </div>
+              )}
+
+              {/* Profile Switcher Grid */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-semibold text-[#c5cbd6]">Local Creator Profiles</h3>
+                  <button
+                    type="button"
+                    onClick={() => setCreatingProfile((v) => !v)}
+                    className="flex items-center gap-1 rounded-md border border-[#2f3545] bg-[#181c25] px-2.5 py-1.5 text-xs font-medium text-[#fcd34d] hover:border-[#f59e0b]"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    New Profile
+                  </button>
+                </div>
+
+                {creatingProfile && (
+                  <div className="space-y-3 rounded-xl border border-[#2d3342] bg-[#151822] p-4">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <label className="flex flex-col gap-1">
+                        <span className="text-[11px] text-[#a5aebf]">Display Name</span>
+                        <input
+                          type="text"
+                          value={newUsername}
+                          onChange={(e) => setNewUsername(e.target.value)}
+                          placeholder="e.g. Alex Studio"
+                          className="h-9 rounded-md border border-[#2f3545] bg-[#0c0e13] px-3 text-xs text-white"
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1">
+                        <span className="text-[11px] text-[#a5aebf]">Optional PIN Lock</span>
+                        <input
+                          type="password"
+                          value={newPin}
+                          onChange={(e) => setNewPin(e.target.value)}
+                          placeholder="Leave empty for no PIN"
+                          className="h-9 rounded-md border border-[#2f3545] bg-[#0c0e13] px-3 font-mono text-xs text-white"
+                        />
+                      </label>
+                    </div>
+                    <div className="space-y-1.5">
+                      <span className="text-[11px] text-[#a5aebf]">Choose 2D Avatar</span>
+                      <div className="flex flex-wrap gap-2">
+                        {PROFILE_AVATAR_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setNewAvatarId(opt.id)}
+                            className={`rounded-full p-0.5 transition-transform ${
+                              newAvatarId === opt.id
+                                ? 'scale-105 ring-2 ring-[#f59e0b]'
+                                : 'opacity-75 hover:opacity-100'
+                            }`}
+                          >
+                            <ProfileAvatarIcon avatarId={opt.id} size={36} />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setCreatingProfile(false)}
+                        className="rounded-md border border-[#2f3545] px-3 py-1.5 text-xs text-[#9098a9]"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!newUsername.trim()}
+                        onClick={() => void handleCreateProfileSubmit()}
+                        className="rounded-md bg-[#f59e0b] px-4 py-1.5 text-xs font-bold text-[#0c0d10] disabled:opacity-40"
+                      >
+                        Create Profile
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {profiles.map((p) => {
+                    const isActive = p.id === activeProfile.id;
+                    return (
+                      <div
+                        key={p.id}
+                        className={`flex items-center justify-between gap-3 rounded-xl border p-3 ${
+                          isActive
+                            ? 'border-[#f59e0b]/70 bg-[#f59e0b]/10'
+                            : 'border-[#252a36] bg-[#13161d]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleAttemptSwitch(p)}
+                          className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                        >
+                          <ProfileAvatarIcon avatarId={p.avatarId} size={36} />
+                          <div className="min-w-0">
+                            <p className="flex items-center gap-1.5 truncate text-xs font-bold text-[#f1f3f5]">
+                              {p.username}
+                              {p.pinHash && <Lock className="h-3 w-3 text-[#8d95a6]" />}
+                            </p>
+                            <p className="text-[11px] text-[#8d95a6]">
+                              {p.apiKeys.length} keys ·{' '}
+                              {p.freeBrowserMode ? 'Offline Mode' : 'API Key Mode'}
+                            </p>
+                          </div>
+                        </button>
+
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {isActive && (
+                            <span className="text-[10px] font-bold text-[#fcd34d]">ACTIVE</span>
+                          )}
+                          {profiles.length > 1 && !isActive && (
+                            confirmDeleteProfileId === p.id ? (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await onDeleteProfile(p.id);
+                                  setConfirmDeleteProfileId(null);
+                                }}
+                                className="rounded bg-red-600 px-2 py-1 text-[10px] font-semibold text-white"
+                              >
+                                Delete
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                aria-label={`Delete ${p.username}`}
+                                onClick={() => setConfirmDeleteProfileId(p.id)}
+                                className="flex h-7 w-7 items-center justify-center rounded border border-[#2f3545] text-[#8d95a6] hover:text-red-300"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

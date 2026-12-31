@@ -1,0 +1,346 @@
+import { DragEvent, useMemo } from 'react';
+import {
+  Copy,
+  Image as ImageIcon,
+  Plus,
+  Subtitles,
+  Trash2,
+  User,
+  Volume2,
+} from 'lucide-react';
+import { StudioAsset, TimelineScene } from '../types/studio';
+import { CAMERA_MOTION_PRESETS, EXPRESSION_PRESETS } from '../lib/constants';
+
+interface MultiTrackTimelineProps {
+  scenes: TimelineScene[];
+  activeSceneId: string | null;
+  currentTimeSec: number;
+  onSelectScene: (sceneId: string, startSec: number) => void;
+  onScrub: (sec: number) => void;
+  onAddScene: () => void;
+  onDuplicateScene: (sceneId: string) => void;
+  onDeleteScene: (sceneId: string) => void;
+  onDropAssetOnScene: (sceneId: string, asset: StudioAsset) => void;
+  onQuickSwapCamera: (sceneId: string) => void;
+}
+
+const PX_PER_SEC = 18;
+
+export function MultiTrackTimeline({
+  scenes,
+  activeSceneId,
+  currentTimeSec,
+  onSelectScene,
+  onScrub,
+  onAddScene,
+  onDuplicateScene,
+  onDeleteScene,
+  onDropAssetOnScene,
+  onQuickSwapCamera,
+}: MultiTrackTimelineProps) {
+  const layout = useMemo(() => {
+    let cursor = 0;
+    return scenes.map((scene) => {
+      const dur = Math.max(2, scene.durationSec);
+      const start = cursor;
+      cursor += dur;
+      return {
+        scene,
+        start,
+        duration: dur,
+        widthPx: Math.max(118, dur * PX_PER_SEC),
+      };
+    });
+  }, [scenes]);
+
+  const totalDuration = useMemo(
+    () => layout.reduce((sum, item) => sum + item.duration, 0),
+    [layout]
+  );
+
+  const totalWidthPx = useMemo(
+    () => Math.max(700, layout.reduce((sum, item) => sum + item.widthPx + 4, 0)),
+    [layout]
+  );
+
+  const playheadLeftPx = useMemo(() => {
+    for (const item of layout) {
+      if (currentTimeSec <= item.start + item.duration) {
+        const localFrac = Math.max(0, (currentTimeSec - item.start) / item.duration);
+        const preceding = layout
+          .filter((x) => x.start < item.start)
+          .reduce((acc, x) => acc + x.widthPx + 4, 0);
+        return preceding + localFrac * item.widthPx;
+      }
+    }
+    return 0;
+  }, [layout, currentTimeSec]);
+
+  const handleRulerClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = Math.max(0, e.clientX - rect.left);
+    let acc = 0;
+    for (const item of layout) {
+      if (x <= acc + item.widthPx) {
+        const frac = (x - acc) / item.widthPx;
+        onScrub(item.start + frac * item.duration);
+        return;
+      }
+      acc += item.widthPx + 4;
+    }
+    onScrub(totalDuration);
+  };
+
+  const handleDrop = (e: DragEvent<HTMLDivElement>, sceneId: string) => {
+    e.preventDefault();
+    const raw = e.dataTransfer.getData('application/inkframe-asset');
+    if (!raw) return;
+    try {
+      const asset = JSON.parse(raw) as StudioAsset;
+      onDropAssetOnScene(sceneId, asset);
+    } catch {
+      // Ignore invalid drag payload
+    }
+  };
+
+  return (
+    <div className="flex h-[256px] shrink-0 flex-col border-t border-[#222630] bg-[#0e1015] select-none">
+      {/* Timeline Toolbar */}
+      <div className="flex h-10 shrink-0 items-center justify-between border-b border-[#1d212a] bg-[#12151c] px-4">
+        <div className="flex items-center gap-3">
+          <span className="font-display text-xs font-semibold text-[#f1f3f5]">Timeline</span>
+          <span className="font-mono text-[11px] text-[#8891a2] tabular-nums">
+            {scenes.length} scenes · {Math.round(totalDuration)}s
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onAddScene}
+            className="flex h-7 items-center gap-1 rounded-md border border-[#2c3240] bg-[#1a1e27] px-2.5 text-[11px] font-medium text-[#e2e6ed] hover:border-[#f59e0b]"
+          >
+            <Plus className="h-3 w-3" />
+            Add Scene
+          </button>
+          {activeSceneId && (
+            <>
+              <button
+                type="button"
+                onClick={() => onDuplicateScene(activeSceneId)}
+                title="Duplicate selected scene"
+                className="flex h-7 w-7 items-center justify-center rounded-md border border-[#2c3240] bg-[#1a1e27] text-[#b0b7c4] hover:text-white"
+              >
+                <Copy className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                disabled={scenes.length <= 1}
+                onClick={() => onDeleteScene(activeSceneId)}
+                title="Delete selected scene"
+                className="flex h-7 w-7 items-center justify-center rounded-md border border-[#2c3240] bg-[#1a1e27] text-[#b0b7c4] hover:border-red-500/40 hover:text-red-300 disabled:opacity-35"
+              >
+                <Trash2 className="h-3 w-3" />
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Tracks Grid */}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {/* Track Labels Column */}
+        <div className="flex w-[118px] shrink-0 flex-col border-r border-[#1e222b] bg-[#111319] text-[11px] font-medium text-[#9098a9]">
+          <div className="h-6 border-b border-[#1c2029]" />
+          <div className="flex h-12 items-center gap-2 border-b border-[#1a1e27] px-3">
+            <ImageIcon className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+            <span className="truncate">Background</span>
+          </div>
+          <div className="flex h-12 items-center gap-2 border-b border-[#1a1e27] px-3">
+            <User className="h-3.5 w-3.5 shrink-0 text-[#f59e0b]" />
+            <span className="truncate">Character</span>
+          </div>
+          <div className="flex h-10 items-center gap-2 border-b border-[#1a1e27] px-3">
+            <Subtitles className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+            <span className="truncate">Subtitles</span>
+          </div>
+          <div className="flex h-11 items-center gap-2 px-3">
+            <Volume2 className="h-3.5 w-3.5 shrink-0 text-violet-400" />
+            <span className="truncate">Voiceover</span>
+          </div>
+        </div>
+
+        {/* Scrollable Tracks Area */}
+        <div className="relative flex-1 overflow-x-auto overflow-y-hidden">
+          <div className="relative flex h-full flex-col" style={{ width: `${totalWidthPx + 32}px` }}>
+            {/* Playhead Indicator Line */}
+            <div
+              className="pointer-events-none absolute bottom-0 top-0 z-20 w-[2px] bg-[#f59e0b]"
+              style={{ left: `${playheadLeftPx + 8}px` }}
+            >
+              <div className="absolute -left-[5px] top-0 h-3 w-3 rounded-b-sm bg-[#f59e0b]" />
+            </div>
+
+            {/* Time Ruler */}
+            <div
+              onClick={handleRulerClick}
+              className="flex h-6 cursor-pointer items-center gap-1 border-b border-[#1c2029] bg-[#0b0d11] px-2 font-mono text-[10px] text-[#6d7688] tabular-nums"
+            >
+              {layout.map(({ scene, start, widthPx }) => (
+                <div
+                  key={`ruler-${scene.id}`}
+                  className="shrink-0 truncate border-l border-[#252a36] pl-1.5"
+                  style={{ width: `${widthPx}px` }}
+                >
+                  {Math.floor(start)}s · Ch {scene.chapterNumber}
+                </div>
+              ))}
+            </div>
+
+            {/* Track 1: Backgrounds */}
+            <div className="flex h-12 items-center gap-1 border-b border-[#1a1e27] px-2">
+              {layout.map(({ scene, start, widthPx }) => {
+                const selected = scene.id === activeSceneId;
+                const cam =
+                  CAMERA_MOTION_PRESETS.find((c) => c.id === scene.cameraMotion)?.shortLabel ??
+                  'Static';
+                return (
+                  <div
+                    key={`bg-${scene.id}`}
+                    onClick={() => onSelectScene(scene.id, start)}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => handleDrop(e, scene.id)}
+                    style={{ width: `${widthPx}px` }}
+                    className={`relative h-9 shrink-0 cursor-pointer overflow-hidden rounded-md border transition-colors ${
+                      selected
+                        ? 'border-[#f59e0b] ring-1 ring-[#f59e0b]/40'
+                        : 'border-[#2b3140] hover:border-[#4b556a]'
+                    }`}
+                  >
+                    <img
+                      src={scene.backgroundUrl}
+                      alt={scene.chapterTitle}
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover opacity-80"
+                    />
+                    <div className="absolute inset-0 flex items-center justify-between bg-gradient-to-r from-black/75 via-black/35 to-black/65 px-2 text-[10px]">
+                      <span className="truncate font-semibold text-white">
+                        {scene.chapterTitle}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onQuickSwapCamera(scene.id);
+                        }}
+                        title="Click to cycle camera motion"
+                        className="ml-1 shrink-0 rounded bg-black/70 px-1.5 py-0.5 font-mono text-[9px] text-[#fcd34d] hover:bg-[#f59e0b] hover:text-black"
+                      >
+                        {cam}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Track 2: Character Sprites */}
+            <div className="flex h-12 items-center gap-1 border-b border-[#1a1e27] px-2">
+              {layout.map(({ scene, start, widthPx }) => {
+                const selected = scene.id === activeSceneId;
+                const exprLabel =
+                  EXPRESSION_PRESETS.find((e) => e.id === scene.expression)?.shortLabel ??
+                  scene.expression;
+                return (
+                  <div
+                    key={`char-${scene.id}`}
+                    onClick={() => onSelectScene(scene.id, start)}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => handleDrop(e, scene.id)}
+                    style={{ width: `${widthPx}px` }}
+                    className={`flex h-9 shrink-0 cursor-pointer items-center gap-2 overflow-hidden rounded-md border px-1.5 transition-colors ${
+                      selected
+                        ? 'border-[#f59e0b] bg-[#f59e0b]/20'
+                        : 'border-[#332c20] bg-[#1e1a14] hover:border-[#6e5628]'
+                    }`}
+                  >
+                    <img
+                      src={scene.spriteUrl}
+                      alt={exprLabel}
+                      referrerPolicy="no-referrer"
+                      className="h-7 w-7 shrink-0 rounded bg-black/30 object-contain"
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate text-[10px] font-semibold text-[#fde68a]">
+                        {exprLabel}
+                      </p>
+                      <p className="truncate font-mono text-[9px] text-[#b09f7a]">
+                        {scene.lipSync ? 'Lip-flap on' : 'Static'}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Track 3: Subtitles */}
+            <div className="flex h-10 items-center gap-1 border-b border-[#1a1e27] px-2">
+              {layout.map(({ scene, start, widthPx }) => {
+                const selected = scene.id === activeSceneId;
+                return (
+                  <div
+                    key={`sub-${scene.id}`}
+                    onClick={() => onSelectScene(scene.id, start)}
+                    style={{ width: `${widthPx}px` }}
+                    className={`flex h-7 shrink-0 cursor-pointer items-center overflow-hidden rounded border px-2 text-[10px] transition-colors ${
+                      selected
+                        ? 'border-emerald-400/70 bg-emerald-500/20 text-emerald-100'
+                        : 'border-[#1f332c] bg-[#121f1a] text-emerald-300/80 hover:border-emerald-500/40'
+                    }`}
+                  >
+                    <span className="truncate">{scene.narration}</span>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Track 4: Voiceover Waveform */}
+            <div className="flex h-11 items-center gap-1 px-2">
+              {layout.map(({ scene, start, widthPx }) => {
+                const selected = scene.id === activeSceneId;
+                const bars = Math.max(10, Math.floor((widthPx - 16) / 6));
+                return (
+                  <div
+                    key={`vo-${scene.id}`}
+                    onClick={() => onSelectScene(scene.id, start)}
+                    style={{ width: `${widthPx}px` }}
+                    className={`flex h-8 shrink-0 cursor-pointer items-center gap-[3px] overflow-hidden rounded border px-2 transition-colors ${
+                      selected
+                        ? 'border-violet-400/70 bg-violet-500/20'
+                        : scene.audioUrl
+                        ? 'border-[#33294d] bg-[#1b1629]'
+                        : 'border-[#252834] bg-[#151820]'
+                    }`}
+                  >
+                    {Array.from({ length: bars }).map((_, i) => {
+                      const h = 28 + Math.abs(Math.sin((i + scene.chapterNumber * 3) * 0.9)) * 62;
+                      return (
+                        <span
+                          key={i}
+                          className={`w-[2px] shrink-0 rounded-full ${
+                            scene.audioUrl ? 'bg-violet-400/85' : 'bg-[#4f586e]'
+                          }`}
+                          style={{ height: `${Math.round(h)}%` }}
+                        />
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

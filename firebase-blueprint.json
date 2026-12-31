@@ -1,0 +1,182 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private creator profile and studio preferences owned by a single Firebase authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the document path userId."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Creator display name shown in the studio header."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160,
+          "description": "Private user email address isolated to owner-only reads."
+        },
+        "avatarId": {
+          "type": "string",
+          "enum": [
+            "amber-ink",
+            "cobalt-hero",
+            "crimson-scarf",
+            "emerald-sage",
+            "slate-director",
+            "gold-power"
+          ],
+          "description": "Selected 2D studio avatar preset."
+        },
+        "freeBrowserMode": {
+          "type": "boolean",
+          "description": "Whether the user prefers 100% Free Offline Browser Mode."
+        },
+        "activeTextProvider": {
+          "type": "string",
+          "enum": ["browser", "gemini", "openrouter", "openai", "anthropic"],
+          "description": "Active script generation provider preference."
+        },
+        "activeImageProvider": {
+          "type": "string",
+          "enum": ["browser", "gemini", "openrouter", "openai"],
+          "description": "Active artwork generation provider preference."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set once on profile creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated on every profile edit."
+        }
+      },
+      "required": [
+        "ownerId",
+        "displayName",
+        "email",
+        "avatarId",
+        "freeBrowserMode",
+        "activeTextProvider",
+        "activeImageProvider",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudProject": {
+      "title": "CloudProject",
+      "description": "Synced 2D animation project metadata, story script, scene list, and character appearance owned by the signed-in user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the parent userId."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Project title."
+        },
+        "protagonistName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Main character name."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["offline", "api"],
+          "description": "Mode used when project was last saved."
+        },
+        "styleId": {
+          "type": "string",
+          "enum": ["ifnation", "webcomic", "flash"],
+          "description": "Hand-drawn 2D art style preset."
+        },
+        "lengthMinutes": {
+          "type": "number",
+          "enum": [1, 5, 10, 20],
+          "description": "Target episode length in minutes."
+        },
+        "narratorPreset": {
+          "type": "string",
+          "enum": ["storyteller", "energetic", "cinematic", "dramatic"],
+          "description": "Narrator voice preset."
+        },
+        "subtitleStyle": {
+          "type": "string",
+          "enum": ["youtube", "minimal", "comic"],
+          "description": "Caption style preset."
+        },
+        "sceneCount": {
+          "type": "number",
+          "description": "Total number of scenes (0-40)."
+        },
+        "thumbnailUrl": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Optional https/relative preview background URL."
+        },
+        "scenes": {
+          "type": "array",
+          "description": "Bounded list (max 40) of compact scene definitions without base64 blobs."
+        },
+        "avatarConfig": {
+          "type": "object",
+          "description": "Compact avatar configuration map to re-render sprites identically on any device."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set once on project creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated on every project save."
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "protagonistName",
+        "mode",
+        "styleId",
+        "lengthMinutes",
+        "narratorPreset",
+        "subtitleStyle",
+        "sceneCount",
+        "thumbnailUrl",
+        "scenes",
+        "avatarConfig",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private creator profile and studio preferences (strictly owner-only read/write)."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/CloudProject" },
+      "description": "User-owned cloud animation projects scoped strictly under their parent user profile."
+    }
+  }
+}

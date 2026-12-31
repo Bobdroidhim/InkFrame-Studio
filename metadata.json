@@ -1,0 +1,6 @@
+{
+  "name": "InkFrame Studio — 2D YouTube Animation Studio",
+  "description": "All-in-one dark-mode 2D YouTube animation studio for crafting flat vector character sprites, matching 16:9 cartoon backgrounds, What-If story scripts, and voiceovers using your own API keys or zero-key browser mode.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
