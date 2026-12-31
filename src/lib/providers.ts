@@ -12,6 +12,45 @@ import {
   resolveBackgroundUrl,
 } from './constants';
 import { exportAvatarDataUrl } from './avatarRenderer';
+import { exportBackgroundDataUrl } from './backgroundRenderer';
+
+export function isQuotaOrLimitZeroError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  return /429|limit:\s*0|resource_exhausted|quota|billing|rate[- ]limit|free[- ]tier|exceeded your current/i.test(
+    msg
+  );
+}
+
+/**
+ * Smart Free-Tier Routing:
+ * Gemini free-tier keys and OpenRouter `:free` models excel at text/JSON script direction,
+ * while image-generation endpoints return HTTP 429 / "limit: 0" without paid billing.
+ */
+export function shouldUseTextOnlyFreeTier(settings: ApiSettings): boolean {
+  if (settings.freeBrowserMode || settings.activeImageProvider === 'browser') {
+    return true;
+  }
+  if (settings.activeImageProvider === 'gemini') {
+    const imgModel = (settings.geminiImageModel || '').toLowerCase();
+    // Free Google AI Studio keys return limit: 0 on Gemini image/preview-image/imagen models
+    if (
+      !imgModel ||
+      imgModel.includes('preview-image') ||
+      imgModel.includes('flash-image') ||
+      imgModel.includes('imagen')
+    ) {
+      return true;
+    }
+  }
+  if (settings.activeImageProvider === 'openrouter') {
+    const imgModel = (settings.openrouterImageModel || '').trim().toLowerCase();
+    const txtModel = (settings.openrouterTextModel || '').trim().toLowerCase();
+    if (!imgModel || imgModel.endsWith(':free') || txtModel.endsWith(':free')) {
+      return true;
+    }
+  }
+  return false;
+}
 
 interface OpenRouterApiModel {
   id: string;
@@ -409,6 +448,61 @@ export async function generateOpenAITTS(
   return await res.blob();
 }
 
+function mapExpressionAlias(raw: string): ExpressionId {
+  const v = raw.trim().toLowerCase();
+  if (v.includes('god') || v.includes('power') || v.includes('aura') || v.includes('awak')) {
+    return 'god-mode';
+  }
+  if (v.includes('shock') || v.includes('gasp') || v.includes('surpris')) return 'shocked';
+  if (v.includes('angr') || v.includes('mad') || v.includes('rage') || v.includes('furi')) {
+    return 'angry';
+  }
+  if (v.includes('sad') || v.includes('worr') || v.includes('fear') || v.includes('nerv')) {
+    return 'sad';
+  }
+  if (v.includes('point') || v.includes('smug') || v.includes('confid') || v.includes('hero')) {
+    return 'pointing';
+  }
+  if (v.includes('talk') || v.includes('speak') || v.includes('narrat')) return 'talking';
+  if (v.includes('neutr') || v.includes('calm')) return 'neutral';
+  return 'talking';
+}
+
+function mapCameraAlias(raw: string, expr: ExpressionId, idx: number): CameraMotionId {
+  const v = raw.trim().toLowerCase();
+  if (v.includes('shake') || v.includes('impact')) return 'shake';
+  if (v.includes('zoom') || v.includes('push')) return 'zoom-in';
+  if (v.includes('pan-left') || v.includes('left')) return 'pan-left';
+  if (v.includes('pan-right') || v.includes('right')) return 'pan-right';
+  if (v.includes('pan')) return idx % 2 === 0 ? 'pan-left' : 'pan-right';
+  if (v.includes('static') || v.includes('hold')) return 'static';
+  if (expr === 'shocked' || expr === 'angry') return 'shake';
+  if (expr === 'god-mode') return 'zoom-in';
+  const fallback: CameraMotionId[] = ['zoom-in', 'pan-left', 'shake', 'pan-right', 'static'];
+  return fallback[idx % fallback.length];
+}
+
+function mapBackgroundAlias(raw: string): string {
+  const v = raw.trim().toLowerCase();
+  if (v.includes('celest') || v.includes('heaven') || v.includes('divine')) {
+    return 'celestial-realm';
+  }
+  if (v.includes('hall') || v.includes('locker') || v.includes('school')) {
+    return 'highschool-hallway';
+  }
+  if (v.includes('suburb') || v.includes('street') || v.includes('neighb') || v.includes('house')) {
+    return 'suburban-street';
+  }
+  if (v.includes('storm') || v.includes('rain') || v.includes('lightn') || v.includes('thunder')) {
+    return 'stormy-sky';
+  }
+  if (v.includes('class') || v.includes('desk')) return 'abandoned-classroom';
+  if (v.includes('train') || v.includes('station') || v.includes('platform')) return 'train-station';
+  if (v.includes('cliff') || v.includes('mount') || v.includes('valley')) return 'cliff-overlook';
+  if (v.includes('void') || v.includes('cosmic') || v.includes('space')) return 'cosmic-void';
+  return 'night-rooftop';
+}
+
 export function buildLocalStoryBlueprint(
   title: string,
   protagonist: string,
@@ -426,6 +520,8 @@ export function buildLocalStoryBlueprint(
     bg: string;
     camera: CameraMotionId;
     cameraNote: string;
+    pose: string;
+    powerAura?: boolean;
     text: string;
   }> = [
     {
@@ -433,7 +529,8 @@ export function buildLocalStoryBlueprint(
       expression: 'neutral',
       bg: 'suburban-street',
       camera: 'zoom-in',
-      cameraNote: 'Slow push-in establishing ordinary life',
+      cameraNote: 'Slow Push-In establishing ordinary life',
+      pose: 'Calm waist-up stance',
       text: `You grow up believing you are completely ordinary. Every morning starts the same way—creaking stairs, cold cereal, and the hum of power lines outside your window. Your parents call you ${name}, and neither notices that every streetlamp flickers brighter whenever you pass underneath.`,
     },
     {
@@ -441,15 +538,17 @@ export function buildLocalStoryBlueprint(
       expression: 'shocked',
       bg: 'highschool-hallway',
       camera: 'shake',
-      cameraNote: 'Snap-cut with impact shake when time stops',
-      text: `It happens on a Tuesday between third and fourth period. Someone shoves your shoulder near locker 104, and for half a second, you forget to hold back. You blink—and the entire hallway freezes dead silent. Even dust hanging in the window beam stops falling.`,
+      cameraNote: 'Impact Shake when time stops',
+      pose: 'Wide eyes, tense raised shoulders',
+      text: `It happens on a Tuesday between third and fourth period. Someone shoves your shoulder near locker 104, and for half a second, you forget to hold back. You blink—and the entire hallway freezes dead silent. Even dust hanging in the sunbeam stops falling.`,
     },
     {
       chapterTitle: 'The Rooftop Question',
       expression: 'talking',
       bg: 'night-rooftop',
       camera: 'pan-left',
-      cameraNote: 'Slow pan across city lights',
+      cameraNote: 'Dramatic Pan across moonlit skyline',
+      pose: 'Explaining with raised hand',
       text: `That night you climb the rusted stairs to the school rooftop just to breathe. You whisper the question out loud into the cold wind: "${cleanTitle}" Below you, the city blinks back like a game board waiting for its first move.`,
     },
     {
@@ -457,7 +556,8 @@ export function buildLocalStoryBlueprint(
       expression: 'sad',
       bg: 'suburban-street',
       camera: 'pan-right',
-      cameraNote: 'Soft drift away showing isolation',
+      cameraNote: 'Soft drift showing isolation',
+      pose: 'Worried brow, slumped shoulders',
       text: `Power isn't exciting at first—it's terrifyingly lonely. You sit at the kitchen table smiling through your mom's stories, knowing a single careless exhale could rewrite the sky above your neighborhood.`,
     },
     {
@@ -465,16 +565,19 @@ export function buildLocalStoryBlueprint(
       expression: 'angry',
       bg: 'stormy-sky',
       camera: 'shake',
-      cameraNote: 'Tight shake on lightning crack',
+      cameraNote: 'Impact Shake on lightning crack',
+      pose: 'Grit teeth, intense glare',
       text: `Then the sirens wail across town and the clouds tear open over the ridge. You tell yourself to stay hidden—until you hear your dad's voice shouting over the static. Something snaps inside your chest, and you stop holding back.`,
     },
     {
       chapterTitle: 'God-Mode Awakening',
       expression: 'god-mode',
-      bg: 'stormy-sky',
+      bg: 'celestial-realm',
       camera: 'zoom-in',
-      cameraNote: 'Dramatic zoom onto glowing gold eyes',
-      text: `Rain freezes three inches above your hair. Your eyes ignite solid gold, and one silent shockwave turns midnight into daylight. You step off the edge of the rooftop—and the air locks solid beneath your shoes.`,
+      cameraNote: 'Slow Push-In onto glowing gold eyes',
+      pose: 'Power-Up stance with energy aura',
+      powerAura: true,
+      text: `Rain freezes three inches above your hair. Your eyes ignite solid gold, and one silent shockwave splits the clouds into a celestial sky. You step off the edge of the rooftop—and the air locks solid beneath your shoes.`,
     },
     {
       chapterTitle: 'The Rule You Make',
@@ -482,29 +585,39 @@ export function buildLocalStoryBlueprint(
       bg: 'night-rooftop',
       camera: 'static',
       cameraNote: 'Heroic pointing frame hold',
+      pose: 'Smug confident finger point',
       text: `By sunrise the world knows something impossible stood above the skyline. Governments panic and satellites trace empty air. You simply point back toward one quiet house where two people left the porch light on for you.`,
     },
     {
       chapterTitle: 'Tomorrow Still Matters',
       expression: 'neutral',
-      bg: 'night-rooftop',
+      bg: 'celestial-realm',
       camera: 'zoom-in',
-      cameraNote: 'Calm hold to outro card',
+      cameraNote: 'Calm Slow Push-In to outro card',
+      pose: 'Grounded calm smile',
       text: `The hardest part of being a god raised by humans isn't controlling the lightning. It's choosing to walk downstairs, wipe your shoes on the mat, and sit at breakfast like tomorrow still matters.`,
     },
   ];
 
+  const bgCache = new Map<string, string>();
   return beats.slice(0, sceneCount).map((beat, idx) => {
+    const isGod = beat.expression === 'god-mode' || Boolean(beat.powerAura);
     const baseSprite = exportAvatarDataUrl(
       { ...avatarConfig, expression: beat.expression, backgroundMode: 'transparent' },
       768,
-      { mouthOpen: false }
+      { mouthShape: beat.expression === 'angry' ? 'grit-teeth' : 'closed', powerAura: isGod }
     );
     const openSprite = exportAvatarDataUrl(
       { ...avatarConfig, expression: beat.expression, backgroundMode: 'transparent' },
       768,
-      { mouthOpen: true }
+      {
+        mouthShape: beat.expression === 'shocked' ? 'shocked-o' : 'wide-talk',
+        powerAura: isGod,
+      }
     );
+    if (!bgCache.has(beat.bg)) {
+      bgCache.set(beat.bg, exportBackgroundDataUrl(beat.bg, 640, 360) || resolveBackgroundUrl(beat.bg));
+    }
     return {
       id: `scene-${Date.now()}-${idx}`,
       chapterNumber: idx + 1,
@@ -512,16 +625,19 @@ export function buildLocalStoryBlueprint(
       narration: beat.text,
       expression: beat.expression,
       backgroundPreset: beat.bg,
-      backgroundUrl: resolveBackgroundUrl(beat.bg),
+      backgroundUrl: bgCache.get(beat.bg) || resolveBackgroundUrl(beat.bg),
       spriteUrl: baseSprite,
       spriteOpenUrl: openSprite,
       durationSec: estimateSceneDuration(beat.text),
       cameraMotion: beat.camera,
       characterX: idx % 2 === 0 ? 0 : idx % 3 === 0 ? -8 : 8,
-      characterScale: beat.expression === 'god-mode' ? 1.02 : 0.92,
+      characterScale: isGod ? 1.02 : 0.94,
       flipHorizontal: idx % 3 === 1,
       lipSync: true,
       cameraNote: beat.cameraNote,
+      powerAura: isGod,
+      pose: beat.pose,
+      useVectorArt: true,
     };
   });
 }
@@ -533,23 +649,7 @@ export function extractScenesFromAIResponse(
   const trimmed = raw.trim();
   const jsonMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
   const candidate = jsonMatch ? jsonMatch[1].trim() : trimmed;
-
-  const validExpressions: ExpressionId[] = [
-    'neutral',
-    'talking',
-    'shocked',
-    'angry',
-    'sad',
-    'pointing',
-    'god-mode',
-  ];
-  const validCameras: CameraMotionId[] = [
-    'static',
-    'zoom-in',
-    'shake',
-    'pan-left',
-    'pan-right',
-  ];
+  const bgCache = new Map<string, string>();
 
   const makeScene = (
     idx: number,
@@ -558,35 +658,48 @@ export function extractScenesFromAIResponse(
     expr: ExpressionId,
     bgPreset: string,
     cameraMotion: CameraMotionId,
-    cameraNote: string
+    cameraNote: string,
+    pose?: string,
+    powerAura?: boolean
   ): TimelineScene => {
+    const isGod = expr === 'god-mode' || Boolean(powerAura);
+    const resolvedBg = mapBackgroundAlias(bgPreset);
     const baseSprite = exportAvatarDataUrl(
       { ...avatarConfig, expression: expr, backgroundMode: 'transparent' },
       768,
-      { mouthOpen: false }
+      { mouthShape: expr === 'angry' ? 'grit-teeth' : 'closed', powerAura: isGod }
     );
     const openSprite = exportAvatarDataUrl(
       { ...avatarConfig, expression: expr, backgroundMode: 'transparent' },
       768,
-      { mouthOpen: true }
+      { mouthShape: expr === 'shocked' ? 'shocked-o' : 'wide-talk', powerAura: isGod }
     );
+    if (!bgCache.has(resolvedBg)) {
+      bgCache.set(
+        resolvedBg,
+        exportBackgroundDataUrl(resolvedBg, 640, 360) || resolveBackgroundUrl(resolvedBg)
+      );
+    }
     return {
       id: `scene-${Date.now()}-${idx}`,
       chapterNumber: idx + 1,
       chapterTitle,
       narration,
       expression: expr,
-      backgroundPreset: bgPreset,
-      backgroundUrl: resolveBackgroundUrl(bgPreset),
+      backgroundPreset: resolvedBg,
+      backgroundUrl: bgCache.get(resolvedBg) || resolveBackgroundUrl(resolvedBg),
       spriteUrl: baseSprite,
       spriteOpenUrl: openSprite,
       durationSec: estimateSceneDuration(narration),
       cameraMotion,
       characterX: idx % 2 === 0 ? 0 : idx % 3 === 0 ? -6 : 6,
-      characterScale: expr === 'god-mode' ? 1.0 : 0.92,
-      flipHorizontal: false,
+      characterScale: isGod ? 1.02 : 0.94,
+      flipHorizontal: idx % 4 === 2,
       lipSync: true,
       cameraNote,
+      pose,
+      powerAura: isGod,
+      useVectorArt: true,
     };
   };
 
@@ -602,24 +715,28 @@ export function extractScenesFromAIResponse(
       return arr
         .filter((item: Record<string, unknown>) => item && typeof item.narration === 'string')
         .map((item: Record<string, unknown>, idx: number) => {
-          const exprRaw = String(item.expression ?? 'talking').toLowerCase() as ExpressionId;
-          const expr = validExpressions.includes(exprRaw) ? exprRaw : 'talking';
-          const camRaw = String(item.cameraMotion ?? '').toLowerCase() as CameraMotionId;
-          const cam = validCameras.includes(camRaw)
-            ? camRaw
-            : expr === 'shocked' || expr === 'angry'
-            ? 'shake'
-            : expr === 'god-mode'
-            ? 'zoom-in'
-            : validCameras[idx % validCameras.length];
+          const expr = mapExpressionAlias(String(item.emotion ?? item.expression ?? 'talking'));
+          const powerAura =
+            Boolean(item.powerAura) ||
+            expr === 'god-mode' ||
+            /god[- ]?mode|gold eyes|aura/i.test(String(item.emotion ?? item.pose ?? ''));
+          const cam = mapCameraAlias(
+            String(item.cameraEffect ?? item.cameraMotion ?? ''),
+            expr,
+            idx
+          );
+          const bg = String(item.backgroundType ?? item.backgroundPreset ?? 'night-rooftop');
+          const pose = item.pose ? String(item.pose) : undefined;
           return makeScene(
             idx,
             String(item.chapterTitle ?? `Chapter ${idx + 1}`),
             String(item.narration ?? ''),
-            expr,
-            String(item.backgroundPreset ?? 'night-rooftop'),
+            powerAura ? 'god-mode' : expr,
+            bg,
             cam,
-            String(item.cameraNote ?? 'Dynamic flat-2D framing')
+            String(item.cameraNote ?? item.cameraEffect ?? 'Dynamic 2D framing'),
+            pose,
+            powerAura
           );
         });
     } catch {
@@ -641,16 +758,34 @@ export function extractScenesFromAIResponse(
     .split(/\n{2,}/)
     .map((p) => p.trim())
     .filter((p) => p.length > 20);
-  const cycleBg = ['suburban-street', 'highschool-hallway', 'night-rooftop', 'stormy-sky'];
-  return paragraphs.slice(0, 10).map((text, idx) =>
-    makeScene(
+  const cycleBg = [
+    'suburban-street',
+    'highschool-hallway',
+    'night-rooftop',
+    'stormy-sky',
+    'celestial-realm',
+  ];
+  const cycleExpr: ExpressionId[] = [
+    'neutral',
+    'shocked',
+    'talking',
+    'sad',
+    'angry',
+    'god-mode',
+    'pointing',
+  ];
+  return paragraphs.slice(0, 10).map((text, idx) => {
+    const expr = cycleExpr[idx % cycleExpr.length];
+    return makeScene(
       idx,
       `Scene ${idx + 1}`,
       text,
-      validExpressions[idx % validExpressions.length],
+      expr,
       cycleBg[idx % cycleBg.length],
-      validCameras[idx % validCameras.length],
-      'Match beat to narration'
-    )
-  );
+      mapCameraAlias('', expr, idx),
+      'Auto-matched camera motion',
+      undefined,
+      expr === 'god-mode'
+    );
+  });
 }

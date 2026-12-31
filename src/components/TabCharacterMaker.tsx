@@ -31,7 +31,11 @@ import {
   StudioAsset,
 } from '../types/studio';
 import { exportAvatarDataUrl, renderAvatarToCanvas } from '../lib/avatarRenderer';
-import { generateImageWithProvider } from '../lib/providers';
+import {
+  generateImageWithProvider,
+  isQuotaOrLimitZeroError,
+  shouldUseTextOnlyFreeTier,
+} from '../lib/providers';
 
 interface TabCharacterMakerProps {
   settings: ApiSettings;
@@ -151,8 +155,25 @@ export function TabCharacterMaker({
   };
 
   const handleGenerateAiSprite = async () => {
-    if (!isAiImageActive) {
-      onOpenApiKeys();
+    if (!isAiImageActive || shouldUseTextOnlyFreeTier(settings)) {
+      // Zero-error free-tier routing: render upgraded Pro 2D Vector sprite immediately
+      setAiPreviewUrl(null);
+      const vectorUrl = exportAvatarDataUrl(avatarConfig, 1024, {
+        powerAura: avatarConfig.expression === 'god-mode',
+      });
+      const label = `Pro Vector · ${activeExpression.shortLabel}`;
+      onSaveAsset({
+        id: `sprite-vec-${Date.now()}`,
+        type: 'sprite',
+        name: label,
+        url: vectorUrl,
+        expression: avatarConfig.expression,
+        backgroundMode: avatarConfig.backgroundMode,
+        source: 'canvas',
+        createdAt: Date.now(),
+      });
+      onSendToStage(vectorUrl, label);
+      showNotice('Rendered Pro 2D Vector sprite (free tier)');
       return;
     }
     setGenerating(true);
@@ -185,7 +206,28 @@ export function TabCharacterMaker({
       onSendToStage(imageUrl, label);
       showNotice('Generated & saved AI sprite');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Sprite generation failed.');
+      if (isQuotaOrLimitZeroError(err)) {
+        // Silent instant fallback to upgraded Pro 2D Vector renderer — zero error popups
+        setAiPreviewUrl(null);
+        const fallbackUrl = exportAvatarDataUrl(avatarConfig, 1024, {
+          powerAura: avatarConfig.expression === 'god-mode',
+        });
+        const label = `Pro Vector · ${activeExpression.shortLabel}`;
+        onSaveAsset({
+          id: `sprite-vec-${Date.now()}`,
+          type: 'sprite',
+          name: label,
+          url: fallbackUrl,
+          expression: avatarConfig.expression,
+          backgroundMode: avatarConfig.backgroundMode,
+          source: 'canvas',
+          createdAt: Date.now(),
+        });
+        onSendToStage(fallbackUrl, label);
+        showNotice('Rendered with Pro 2D Vector Engine');
+      } else {
+        setErrorMsg(err instanceof Error ? err.message : 'Sprite generation failed.');
+      }
     } finally {
       setGenerating(false);
     }
@@ -447,9 +489,9 @@ export function TabCharacterMaker({
                 ) : (
                   <Sparkles className="h-4 w-4" />
                 )}
-                {isAiImageActive
+                {isAiImageActive && !shouldUseTextOnlyFreeTier(settings)
                   ? `Generate AI Sprite (${settings.activeImageProvider})`
-                  : 'Connect API Key for AI Pose Generation'}
+                  : 'Render Pro 2D Vector Sprite'}
               </button>
               {aiPreviewUrl && (
                 <button

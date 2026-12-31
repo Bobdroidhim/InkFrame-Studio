@@ -6,7 +6,12 @@ import {
   buildBackgroundPrompt,
 } from '../lib/constants';
 import { ApiSettings, BackgroundPreset, StudioAsset } from '../types/studio';
-import { generateImageWithProvider } from '../lib/providers';
+import {
+  generateImageWithProvider,
+  isQuotaOrLimitZeroError,
+  shouldUseTextOnlyFreeTier,
+} from '../lib/providers';
+import { exportBackgroundDataUrl } from '../lib/backgroundRenderer';
 
 interface TabBackgroundGeneratorProps {
   settings: ApiSettings;
@@ -34,7 +39,10 @@ export function TabBackgroundGenerator({
   const [customPrompt, setCustomPrompt] = useState(BACKGROUND_PRESETS[0].promptDetail);
   const [mood, setMood] = useState(MOOD_OPTIONS[0]);
   const [previewUrl, setPreviewUrl] = useState<string>(
-    BACKGROUND_PRESETS[0].starterImage ?? ''
+    () =>
+      exportBackgroundDataUrl(BACKGROUND_PRESETS[0].id, 1280, 720) ||
+      BACKGROUND_PRESETS[0].starterImage ||
+      ''
   );
   const [previewTitle, setPreviewTitle] = useState<string>(BACKGROUND_PRESETS[0].name);
   const [generating, setGenerating] = useState(false);
@@ -47,15 +55,31 @@ export function TabBackgroundGenerator({
     setSelectedPreset(preset);
     setCustomPrompt(preset.promptDetail);
     setPreviewTitle(preset.name);
-    if (preset.starterImage) {
-      setPreviewUrl(preset.starterImage);
-    }
+    const vectorBg = exportBackgroundDataUrl(preset.id, 1280, 720);
+    setPreviewUrl(vectorBg || preset.starterImage || '');
     setErrorMsg(null);
   };
 
   const handleGenerate = async () => {
-    if (!isAiImageActive) {
-      onOpenApiKeys();
+    if (!isAiImageActive || shouldUseTextOnlyFreeTier(settings)) {
+      const vectorBg = exportBackgroundDataUrl(selectedPreset.id, 1280, 720);
+      if (vectorBg) {
+        setPreviewUrl(vectorBg);
+        onSaveAsset({
+          id: `bg-vec-${Date.now()}`,
+          type: 'background',
+          name: selectedPreset.name,
+          url: vectorBg,
+          prompt: customPrompt,
+          source: 'canvas',
+          createdAt: Date.now(),
+        });
+        onSendBackgroundToStage(vectorBg, selectedPreset.name);
+        setToast('Rendered layered 2D vector background');
+        setTimeout(() => setToast(null), 2200);
+      } else {
+        onOpenApiKeys();
+      }
       return;
     }
     setGenerating(true);
@@ -81,7 +105,26 @@ export function TabBackgroundGenerator({
       setToast('Saved 16:9 background to gallery & stage');
       setTimeout(() => setToast(null), 2200);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Background generation failed.');
+      if (isQuotaOrLimitZeroError(err)) {
+        const vectorBg = exportBackgroundDataUrl(selectedPreset.id, 1280, 720);
+        if (vectorBg) {
+          setPreviewUrl(vectorBg);
+          onSaveAsset({
+            id: `bg-vec-${Date.now()}`,
+            type: 'background',
+            name: selectedPreset.name,
+            url: vectorBg,
+            prompt: customPrompt,
+            source: 'canvas',
+            createdAt: Date.now(),
+          });
+          onSendBackgroundToStage(vectorBg, selectedPreset.name);
+          setToast('Rendered with Pro 2D Vector Engine');
+          setTimeout(() => setToast(null), 2200);
+        }
+      } else {
+        setErrorMsg(err instanceof Error ? err.message : 'Background generation failed.');
+      }
     } finally {
       setGenerating(false);
     }
@@ -305,9 +348,9 @@ export function TabBackgroundGenerator({
               ) : (
                 <Sparkles className="h-4 w-4" />
               )}
-              {isAiImageActive
+              {isAiImageActive && !shouldUseTextOnlyFreeTier(settings)
                 ? `Generate 16:9 Background (${settings.activeImageProvider})`
-                : 'Connect API Key to Generate Custom Backgrounds'}
+                : 'Render Layered 2D Background'}
             </button>
 
             {errorMsg && <p className="text-xs text-red-400">{errorMsg}</p>}

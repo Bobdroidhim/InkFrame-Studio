@@ -10,7 +10,12 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { NarratorPresetId, SubtitleStyleId, TimelineScene } from '../types/studio';
+import {
+  AvatarConfig,
+  NarratorPresetId,
+  SubtitleStyleId,
+  TimelineScene,
+} from '../types/studio';
 import { NARRATOR_PRESETS } from '../lib/constants';
 import {
   drawStageFrame,
@@ -29,6 +34,7 @@ interface StudioStageProps {
   onPlayToggle: (next: boolean) => void;
   subtitleStyle: SubtitleStyleId;
   narratorPreset: NarratorPresetId;
+  avatarConfig?: AvatarConfig;
 }
 
 function fmtTime(sec: number): string {
@@ -48,6 +54,7 @@ export function StudioStage({
   onPlayToggle,
   subtitleStyle,
   narratorPreset,
+  avatarConfig,
 }: StudioStageProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [zoom, setZoom] = useState<'fit' | '75' | '100' | '125'>('fit');
@@ -58,6 +65,9 @@ export function StudioStage({
   // Cached decoded images for zero-flicker 60fps rendering
   const imgCacheRef = useRef<Map<string, HTMLImageElement | null>>(new Map());
   const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const amplitudeBufRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
   const lastSpokenSceneRef = useRef<string | null>(null);
   const playStartWallRef = useRef<number>(0);
   const playStartOffsetRef = useRef<number>(0);
@@ -127,13 +137,35 @@ export function StudioStage({
     const open =
       imgCacheRef.current.get(hit.scene.spriteOpenUrl || hit.scene.spriteUrl) ?? closed;
 
+    let amplitude: number | undefined;
+    if (isPlaying && analyserRef.current && amplitudeBufRef.current) {
+      analyserRef.current.getByteTimeDomainData(amplitudeBufRef.current);
+      let sum = 0;
+      for (let i = 0; i < amplitudeBufRef.current.length; i++) {
+        const v = (amplitudeBufRef.current[i] - 128) / 128;
+        sum += v * v;
+      }
+      amplitude = Math.sqrt(sum / amplitudeBufRef.current.length);
+    }
+
     drawStageFrame(ctx, hit.scene, bg, closed, open, hit.progress, currentTimeSec, {
       showSubtitles,
       subtitleStyle,
       showSafeGuides: showGuides,
       isPlaying,
+      audioAmplitude: amplitude,
+      avatarConfig,
     });
-  }, [currentTimeSec, showSubtitles, subtitleStyle, showGuides, isPlaying, scenes, imgVersion]);
+  }, [
+    currentTimeSec,
+    showSubtitles,
+    subtitleStyle,
+    showGuides,
+    isPlaying,
+    scenes,
+    imgVersion,
+    avatarConfig,
+  ]);
 
   // Speak narration for current scene while playing
   const playSceneAudio = (scene: TimelineScene) => {
@@ -146,10 +178,30 @@ export function StudioStage({
 
     if (scene.audioUrl) {
       const audio = new Audio(scene.audioUrl);
+      audio.crossOrigin = 'anonymous';
       audioElRef.current = audio;
+      try {
+        if (!audioCtxRef.current) {
+          audioCtxRef.current = new AudioContext();
+        }
+        const ctx = audioCtxRef.current;
+        if (ctx.state === 'suspended') {
+          void ctx.resume();
+        }
+        const src = ctx.createMediaElementSource(audio);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        src.connect(analyser);
+        analyser.connect(ctx.destination);
+        analyserRef.current = analyser;
+        amplitudeBufRef.current = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
+      } catch {
+        analyserRef.current = null;
+      }
       void audio.play().catch(() => {});
       return;
     }
+    analyserRef.current = null;
 
     if ('speechSynthesis' in window && scene.narration.trim()) {
       const narrator =

@@ -4,9 +4,13 @@ import {
   BackgroundPreset,
   CameraMotionId,
   ExpressionPreset,
+  AccessoryStyle,
+  EyeStyle,
+  HairStyle,
   HandDrawnStyleId,
   HandDrawnStylePreset,
   NarratorPreset,
+  OutfitStyle,
   StudioAsset,
   SubtitleStyleId,
 } from '../types/studio';
@@ -248,6 +252,14 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
     swatches: ['#3c3352', '#c86f49', '#e5b25d', '#1c1824'],
   },
   {
+    id: 'celestial-realm',
+    name: 'Celestial Realm',
+    mood: 'Indigo & gold · floating arches',
+    promptDetail:
+      'ethereal high-altitude celestial realm with indigo-to-gold sky gradient, concentric glowing golden rings, floating ancient stone monoliths, luminous cloud banks, drifting gold embers',
+    swatches: ['#1d1838', '#4b3b75', '#fbbf24', '#fef08a'],
+  },
+  {
     id: 'cosmic-void',
     name: 'God-Mode Void',
     mood: 'Gold & obsidian · awakening',
@@ -326,6 +338,28 @@ export const DEFAULT_AVATAR_CONFIG: AvatarConfig = {
   flipHorizontal: false,
   styleId: 'ifnation',
 };
+
+export function buildRandomAvatarConfig(base: AvatarConfig): AvatarConfig {
+  const hairs: HairStyle[] = ['shaggy', 'spiky', 'curtains', 'swept', 'ponytail', 'twinbangs'];
+  const eyes: EyeStyle[] = ['sharp', 'determined', 'soft', 'tired'];
+  const outfits: OutfitStyle[] = ['hoodie', 'coat', 'blazer', 'jacket', 'turtleneck'];
+  const accessories: AccessoryStyle[] = ['scarf', 'headphones', 'glasses', 'bandage', 'none'];
+  const pick = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
+  const accent = pick(ACCENT_COLORS).hex;
+  return {
+    ...base,
+    hairStyle: pick(hairs),
+    hairColor: pick(HAIR_COLORS).hex,
+    skinColor: pick(SKIN_TONES).hex,
+    eyeStyle: pick(eyes),
+    eyeColor: pick(EYE_COLORS).hex,
+    outfitStyle: pick(outfits),
+    outfitPrimary: pick(OUTFIT_COLORS).hex,
+    outfitAccent: accent,
+    accessory: pick(accessories),
+    accessoryColor: accent,
+  };
+}
 
 export const HAIR_COLORS = [
   { label: 'Ink Black', hex: '#1f2430' },

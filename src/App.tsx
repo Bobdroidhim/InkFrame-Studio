@@ -420,17 +420,24 @@ export default function App() {
   };
 
   const handleSwapExpression = (sceneId: string, expr: ExpressionId) => {
+    const isGod = expr === 'god-mode';
     const closed = exportAvatarDataUrl(
       { ...avatarConfig, expression: expr, backgroundMode: 'transparent' },
       768,
-      { mouthOpen: false }
+      { mouthShape: expr === 'angry' ? 'grit-teeth' : 'closed', powerAura: isGod }
     );
     const open = exportAvatarDataUrl(
       { ...avatarConfig, expression: expr, backgroundMode: 'transparent' },
       768,
-      { mouthOpen: true }
+      { mouthShape: expr === 'shocked' ? 'shocked-o' : 'wide-talk', powerAura: isGod }
     );
-    updateScene(sceneId, { expression: expr, spriteUrl: closed, spriteOpenUrl: open });
+    updateScene(sceneId, {
+      expression: expr,
+      spriteUrl: closed,
+      spriteOpenUrl: open,
+      powerAura: isGod,
+      useVectorArt: true,
+    });
   };
 
   const handleApplyAssetToScene = (asset: StudioAsset, targetSceneId?: string) => {
@@ -480,6 +487,7 @@ export default function App() {
       flipHorizontal: false,
       lipSync: true,
       cameraNote: 'Standard shot',
+      useVectorArt: true,
     };
     setStory((prev) => ({
       ...prev,
@@ -1029,6 +1037,7 @@ export default function App() {
                   onPlayToggle={setIsPlaying}
                   subtitleStyle={story.subtitleStyle}
                   narratorPreset={story.narratorPreset}
+                  avatarConfig={avatarConfig}
                 />
               </div>
               <MultiTrackTimeline
@@ -1224,6 +1233,7 @@ export default function App() {
         onClose={() => setExportModalOpen(false)}
         project={story}
         assets={assets}
+        avatarConfig={avatarConfig}
       />
 
       <SettingsModal

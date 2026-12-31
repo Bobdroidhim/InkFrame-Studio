@@ -9,7 +9,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { StoryProject, StudioAsset } from '../types/studio';
+import { AvatarConfig, StoryProject, StudioAsset } from '../types/studio';
 import {
   getSupportedVideoMimeTypes,
   renderTimelineToVideoBlob,
@@ -20,6 +20,7 @@ interface ExportVideoModalProps {
   onClose: () => void;
   project: StoryProject;
   assets: StudioAsset[];
+  avatarConfig?: AvatarConfig;
 }
 
 function formatSrtTime(seconds: number): string {
@@ -38,6 +39,7 @@ export function ExportVideoModal({
   onClose,
   project,
   assets,
+  avatarConfig,
 }: ExportVideoModalProps) {
   const formats = useMemo(() => getSupportedVideoMimeTypes(), []);
   const [selectedMime, setSelectedMime] = useState(formats[0]?.mime ?? 'video/webm');
@@ -78,6 +80,7 @@ export function ExportVideoModal({
         mimeType: selectedMime,
         includeSubtitles,
         includeAmbientPad,
+        avatarConfig,
         signal: controller.signal,
         onProgress: (info) => {
           setProgress(info.percent);

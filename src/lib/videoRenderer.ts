@@ -1,4 +1,12 @@
-import { StoryProject, SubtitleStyleId, TimelineScene } from '../types/studio';
+import {
+  AvatarConfig,
+  MouthShapeId,
+  StoryProject,
+  SubtitleStyleId,
+  TimelineScene,
+} from '../types/studio';
+import { drawAvatarVectorLayer } from './avatarRenderer';
+import { drawLayeredBackground } from './backgroundRenderer';
 
 export const STAGE_WIDTH = 1280;
 export const STAGE_HEIGHT = 720;
@@ -45,13 +53,74 @@ function wrapLines(
   return lines.slice(0, maxLines);
 }
 
-function getActiveCaptionChunk(narration: string, progress: number): string {
+function getActiveCaptionChunk(
+  narration: string,
+  progress: number
+): { text: string; chunkProgress: number } {
   const words = narration.trim().split(/\s+/).filter(Boolean);
-  if (words.length <= 14) return narration.trim();
-  const chunkSize = 12;
+  if (words.length <= 12) {
+    return { text: narration.trim(), chunkProgress: progress };
+  }
+  const chunkSize = 10;
   const totalChunks = Math.ceil(words.length / chunkSize);
-  const chunkIndex = Math.min(totalChunks - 1, Math.floor(Math.max(0, progress) * totalChunks));
-  return words.slice(chunkIndex * chunkSize, (chunkIndex + 1) * chunkSize).join(' ');
+  const scaled = Math.max(0, Math.min(totalChunks - 0.0001, progress * totalChunks));
+  const chunkIndex = Math.floor(scaled);
+  return {
+    text: words.slice(chunkIndex * chunkSize, (chunkIndex + 1) * chunkSize).join(' '),
+    chunkProgress: scaled - chunkIndex,
+  };
+}
+
+/**
+ * Picks one of the 5 expressive mouth shapes driven either by live audio volume (0..1)
+ * or natural speaking cadence during playback.
+ */
+export function computeAutoMouthShape(
+  scene: TimelineScene,
+  elapsedSec: number,
+  isPlaying: boolean,
+  audioAmplitude?: number
+): MouthShapeId {
+  if (!scene.lipSync || !isPlaying) {
+    if (scene.expression === 'shocked') return 'shocked-o';
+    if (scene.expression === 'angry') return 'grit-teeth';
+    if (scene.expression === 'talking') return 'half-open';
+    return 'closed';
+  }
+
+  if (audioAmplitude !== undefined) {
+    if (audioAmplitude < 0.05) {
+      return scene.expression === 'angry' ? 'grit-teeth' : 'closed';
+    }
+    if (audioAmplitude < 0.14) {
+      return 'half-open';
+    }
+    if (scene.expression === 'shocked') return 'shocked-o';
+    if (scene.expression === 'angry' && audioAmplitude > 0.28) return 'grit-teeth';
+    return 'wide-talk';
+  }
+
+  // Cadence-driven syllable rhythm for browser speechSynthesis / silent preview
+  const wave =
+    Math.sin(elapsedSec * 13.5) * 0.55 +
+    Math.sin(elapsedSec * 21.3 + 0.8) * 0.3 +
+    Math.cos(elapsedSec * 7.2) * 0.15;
+
+  if (scene.expression === 'shocked') {
+    return wave > 0.08 ? 'shocked-o' : wave > -0.25 ? 'half-open' : 'closed';
+  }
+  if (scene.expression === 'angry') {
+    return wave > 0.35 ? 'wide-talk' : wave > -0.15 ? 'grit-teeth' : 'half-open';
+  }
+  if (wave > 0.26) return 'wide-talk';
+  if (wave > -0.12) return 'half-open';
+  return 'closed';
+}
+
+function shouldBlinkNow(elapsedSec: number): boolean {
+  // Natural irregular blink roughly every 3.4 seconds for ~140ms
+  const cycle = elapsedSec % 3.4;
+  return cycle > 3.24 && cycle < 3.38;
 }
 
 export function drawStageFrame(
@@ -68,6 +137,9 @@ export function drawStageFrame(
     showSafeGuides?: boolean;
     isPlaying: boolean;
     mouthOpenOverride?: boolean;
+    mouthShapeOverride?: MouthShapeId;
+    audioAmplitude?: number;
+    avatarConfig?: AvatarConfig;
   }
 ): void {
   const W = STAGE_WIDTH;
@@ -76,86 +148,135 @@ export function drawStageFrame(
   ctx.fillStyle = '#0c0d10';
   ctx.fillRect(0, 0, W, H);
 
-  // Camera Motion Math
+  // Camera Motion Math (Smooth Slow Push-In, Dramatic Pan, Impact Shake)
   let camScale = 1.0;
   let camX = 0;
   let camY = 0;
 
   if (scene.cameraMotion === 'zoom-in') {
-    camScale = 1.0 + progress * 0.12;
+    camScale = 1.0 + progress * 0.14;
   } else if (scene.cameraMotion === 'pan-left') {
-    camScale = 1.1;
-    camX = 36 - progress * 72;
+    camScale = 1.09;
+    camX = 42 - progress * 84;
   } else if (scene.cameraMotion === 'pan-right') {
-    camScale = 1.1;
-    camX = -36 + progress * 72;
+    camScale = 1.09;
+    camX = -42 + progress * 84;
   } else if (scene.cameraMotion === 'shake' && options.isPlaying) {
     camScale = 1.05;
-    camX = Math.sin(elapsedSec * 48) * 6;
-    camY = Math.cos(elapsedSec * 57) * 4;
+    camX = Math.sin(elapsedSec * 46) * 7.5;
+    camY = Math.cos(elapsedSec * 55) * 5;
   }
 
-  // Layer 1: Background with cover framing + camera motion
-  ctx.save();
-  ctx.translate(W / 2 + camX, H / 2 + camY);
-  ctx.scale(camScale, camScale);
-  if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
+  // Layer 1: Live Parallax 2D Vector Background (or custom uploaded AI image if provided)
+  const useLiveVectorBg =
+    scene.useVectorArt !== false &&
+    (!bgImg || !scene.backgroundUrl || scene.backgroundUrl.startsWith('data:image/png'));
+
+  if (useLiveVectorBg || !bgImg || !bgImg.complete || bgImg.naturalWidth === 0) {
+    drawLayeredBackground(
+      ctx,
+      scene.backgroundPreset || 'night-rooftop',
+      W,
+      H,
+      elapsedSec,
+      camScale,
+      camX,
+      camY
+    );
+  } else {
+    ctx.save();
+    ctx.translate(W / 2 + camX, H / 2 + camY);
+    ctx.scale(camScale, camScale);
     const ratio = Math.max(W / bgImg.width, H / bgImg.height);
     const drawW = bgImg.width * ratio;
     const drawH = bgImg.height * ratio;
     ctx.drawImage(bgImg, -drawW / 2, -drawH / 2, drawW, drawH);
-  } else {
-    ctx.fillStyle = '#181c26';
-    ctx.fillRect(-W / 2, -H / 2, W, H);
-  }
-  ctx.restore();
-
-  // Layer 2: Character Sprite with Lip-Flap Talking Animation
-  const mouthOpen =
-    options.mouthOpenOverride !== undefined
-      ? options.mouthOpenOverride
-      : scene.lipSync && options.isPlaying
-      ? Math.sin(elapsedSec * 14) > -0.1
-      : scene.expression === 'talking' || scene.expression === 'shocked';
-
-  const activeSprite =
-    mouthOpen && spriteOpenImg && spriteOpenImg.complete && spriteOpenImg.naturalWidth > 0
-      ? spriteOpenImg
-      : spriteClosedImg;
-
-  if (activeSprite && activeSprite.complete && activeSprite.naturalWidth > 0) {
-    const talkingBob =
-      scene.lipSync && options.isPlaying ? Math.abs(Math.sin(elapsedSec * 8)) * -8 : 0;
-    const drawH = 610 * scene.characterScale;
-    const drawW = (activeSprite.width / activeSprite.height) * drawH;
-    const centerX = W / 2 + (scene.characterX / 100) * W;
-    const bottomY = H + talkingBob;
-
-    ctx.save();
-    ctx.translate(centerX + camX * 0.35, bottomY + camY * 0.35);
-    if (scene.flipHorizontal) {
-      ctx.scale(-1, 1);
-    }
-    ctx.drawImage(activeSprite, -drawW / 2, -drawH, drawW, drawH);
     ctx.restore();
   }
 
-  // Layer 3: Auto-Generated YouTube Subtitles
+  // Layer 2: Character Acting (5-shape lip-sync, breathing, blinking, scarf sway, God-Mode aura)
+  const mouthShape: MouthShapeId = options.mouthShapeOverride
+    ? options.mouthShapeOverride
+    : options.mouthOpenOverride !== undefined
+    ? options.mouthOpenOverride
+      ? scene.expression === 'shocked'
+        ? 'shocked-o'
+        : 'wide-talk'
+      : 'closed'
+    : computeAutoMouthShape(scene, elapsedSec, options.isPlaying, options.audioAmplitude);
+
+  const talkingBob =
+    scene.lipSync && options.isPlaying && mouthShape !== 'closed'
+      ? Math.abs(Math.sin(elapsedSec * 8.5)) * -7
+      : 0;
+  const centerX = W / 2 + (scene.characterX / 100) * W + camX * 0.3;
+  const bottomY = H + talkingBob + camY * 0.3;
+  const drawH = 615 * scene.characterScale;
+
+  if (options.avatarConfig && scene.useVectorArt !== false) {
+    drawAvatarVectorLayer(
+      ctx,
+      {
+        ...options.avatarConfig,
+        expression: scene.expression,
+        flipHorizontal: scene.flipHorizontal,
+      },
+      centerX,
+      bottomY,
+      drawH,
+      {
+        mouthShape,
+        blink: shouldBlinkNow(elapsedSec),
+        breathPhase: elapsedSec * 2.15,
+        timeSec: elapsedSec,
+        powerAura: Boolean(scene.powerAura || scene.expression === 'god-mode'),
+      }
+    );
+  } else {
+    const isOpen = mouthShape !== 'closed';
+    const activeSprite =
+      isOpen && spriteOpenImg && spriteOpenImg.complete && spriteOpenImg.naturalWidth > 0
+        ? spriteOpenImg
+        : spriteClosedImg;
+
+    if (activeSprite && activeSprite.complete && activeSprite.naturalWidth > 0) {
+      const drawW = (activeSprite.width / activeSprite.height) * drawH;
+      ctx.save();
+      ctx.translate(centerX, bottomY);
+      if (scene.flipHorizontal) {
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(activeSprite, -drawW / 2, -drawH, drawW, drawH);
+      ctx.restore();
+    }
+  }
+
+  // Layer 3: Animated Bold YouTube-Style Subtitles
   if (options.showSubtitles && scene.narration.trim()) {
-    const caption = getActiveCaptionChunk(scene.narration, progress);
+    const { text: caption, chunkProgress } = getActiveCaptionChunk(scene.narration, progress);
+    // Subtle pop-in scale at the start of each phrase chunk
+    const popScale =
+      options.isPlaying && chunkProgress < 0.08
+        ? 0.93 + (chunkProgress / 0.08) * 0.07
+        : 1.0;
+
     ctx.save();
-    ctx.font = '700 32px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.font = '800 34px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    const lines = wrapLines(ctx, caption, W - 220, 2);
-    const lineHeight = 42;
+    const lines = wrapLines(ctx, caption, W - 210, 2);
+    const lineHeight = 44;
     const totalH = lines.length * lineHeight;
-    const startY = H - 56 - totalH / 2;
+    const startY = H - 58 - totalH / 2;
+
+    ctx.translate(W / 2, startY + totalH / 2 - lineHeight / 2);
+    ctx.scale(popScale, popScale);
+    ctx.translate(-W / 2, -(startY + totalH / 2 - lineHeight / 2));
 
     if (options.subtitleStyle === 'minimal') {
-      ctx.fillStyle = 'rgba(10, 12, 16, 0.72)';
-      ctx.fillRect(0, startY - 30, W, totalH + 40);
+      ctx.fillStyle = 'rgba(10, 12, 16, 0.78)';
+      ctx.fillRect(0, startY - 30, W, totalH + 38);
       ctx.fillStyle = '#ffffff';
       lines.forEach((line, i) => {
         ctx.fillText(line, W / 2, startY + i * lineHeight + 6);
@@ -163,7 +284,7 @@ export function drawStageFrame(
     } else if (options.subtitleStyle === 'comic') {
       const boxW = Math.min(
         W - 140,
-        Math.max(...lines.map((l) => ctx.measureText(l).width)) + 54
+        Math.max(...lines.map((l) => ctx.measureText(l).width)) + 56
       );
       const boxX = (W - boxW) / 2;
       const boxY = startY - 28;
@@ -180,14 +301,14 @@ export function drawStageFrame(
         ctx.fillText(line, W / 2, startY + i * lineHeight + 7);
       });
     } else {
-      // YouTube Bold: heavy black ink stroke + bright crisp white text
+      // YouTube Bold: thick dark ink outline + bright white/amber punch
       ctx.lineJoin = 'round';
-      ctx.strokeStyle = '#0a0b0e';
-      ctx.lineWidth = 10;
+      ctx.strokeStyle = '#090a0f';
+      ctx.lineWidth = 11;
       lines.forEach((line, i) => {
         const y = startY + i * lineHeight;
         ctx.strokeText(line, W / 2, y);
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = i === 0 ? '#ffffff' : '#fde047';
         ctx.fillText(line, W / 2, y);
       });
     }
@@ -230,20 +351,34 @@ export interface RenderVideoOptions {
   mimeType: string;
   includeSubtitles: boolean;
   includeAmbientPad: boolean;
-  onProgress: (info: { percent: number; sceneLabel: string; elapsedSec: number; totalSec: number }) => void;
+  avatarConfig?: AvatarConfig;
+  onProgress: (info: {
+    percent: number;
+    sceneLabel: string;
+    elapsedSec: number;
+    totalSec: number;
+  }) => void;
   signal?: AbortSignal;
 }
 
 export async function renderTimelineToVideoBlob(
   opts: RenderVideoOptions
 ): Promise<{ blob: Blob; mimeType: string; hasVoiceTracks: boolean }> {
-  const { project, mimeType, includeSubtitles, includeAmbientPad, onProgress, signal } = opts;
+  const {
+    project,
+    mimeType,
+    includeSubtitles,
+    includeAmbientPad,
+    avatarConfig,
+    onProgress,
+    signal,
+  } = opts;
   const scenes = project.scenes;
   if (scenes.length === 0) {
     throw new Error('Add at least one scene to the timeline before exporting.');
   }
 
-  // Preload all scene images
+  // Preload all scene images (used for custom AI uploads or non-vector scenes)
   const preloaded = await Promise.all(
     scenes.map(async (scene) => ({
       scene,
@@ -262,12 +397,18 @@ export async function renderTimelineToVideoBlob(
   const totalDuration = scenes.reduce((acc, s) => acc + Math.max(1, s.durationSec), 0);
   const canvasStream = canvas.captureStream(30);
 
-  // AudioContext for muxing real voiceover MP3 blobs + optional subtle cinematic bed
+  // AudioContext for muxing voiceover MP3 blobs + real-time amplitude lip-sync analysis
   let audioCtx: AudioContext | null = null;
+  let analyser: AnalyserNode | null = null;
+  let timeDomainData: Uint8Array<ArrayBuffer> | null = null;
   let hasVoiceTracks = false;
+
   try {
     audioCtx = new AudioContext();
     const dest = audioCtx.createMediaStreamDestination();
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 256;
+    timeDomainData = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
 
     let offsetSec = 0;
     for (const s of scenes) {
@@ -279,6 +420,7 @@ export async function renderTimelineToVideoBlob(
           const srcNode = audioCtx.createBufferSource();
           srcNode.buffer = buf;
           srcNode.connect(dest);
+          srcNode.connect(analyser);
           srcNode.start(audioCtx.currentTime + offsetSec + 0.05);
           hasVoiceTracks = true;
         } catch {
@@ -289,12 +431,11 @@ export async function renderTimelineToVideoBlob(
     }
 
     if (includeAmbientPad) {
-      // Very gentle warm low sine ambient bed so offline exports carry crisp atmospheric audio
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       osc.type = 'sine';
       osc.frequency.value = 110;
-      gain.gain.value = 0.015;
+      gain.gain.value = 0.014;
       osc.connect(gain);
       gain.connect(dest);
       osc.start(audioCtx.currentTime);
@@ -310,7 +451,7 @@ export async function renderTimelineToVideoBlob(
   const recorderMime = MediaRecorder.isTypeSupported(mimeType) ? mimeType : 'video/webm';
   const recorder = new MediaRecorder(canvasStream, {
     mimeType: recorderMime,
-    videoBitsPerSecond: 4_500_000,
+    videoBitsPerSecond: 5_000_000,
   });
 
   const chunks: Blob[] = [];
@@ -356,6 +497,18 @@ export async function renderTimelineToVideoBlob(
         return;
       }
 
+      // Compute RMS amplitude from live voice track for real lip-sync
+      let amplitude: number | undefined;
+      if (hasVoiceTracks && analyser && timeDomainData) {
+        analyser.getByteTimeDomainData(timeDomainData);
+        let sum = 0;
+        for (let i = 0; i < timeDomainData.length; i++) {
+          const v = (timeDomainData[i] - 128) / 128;
+          sum += v * v;
+        }
+        amplitude = Math.sqrt(sum / timeDomainData.length);
+      }
+
       // Locate active scene
       let cursor = 0;
       let activeItem = preloaded[0];
@@ -383,6 +536,8 @@ export async function renderTimelineToVideoBlob(
           subtitleStyle: project.subtitleStyle,
           showSafeGuides: false,
           isPlaying: true,
+          audioAmplitude: amplitude,
+          avatarConfig,
         }
       );
 

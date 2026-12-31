@@ -98,6 +98,8 @@ export interface StudioAsset {
   createdAt: number;
 }
 
+export type MouthShapeId = 'closed' | 'half-open' | 'wide-talk' | 'grit-teeth' | 'shocked-o';
+
 export interface TimelineScene {
   id: string;
   chapterNumber: number;
@@ -116,6 +118,9 @@ export interface TimelineScene {
   lipSync: boolean;
   audioUrl?: string;
   cameraNote: string;
+  powerAura?: boolean;
+  pose?: string;
+  useVectorArt?: boolean;
 }
 
 export interface StoryProject {

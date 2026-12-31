@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Circle,
+  Dices,
   Film,
   Loader2,
   Play,
+  Sparkles,
   Wand2,
 } from 'lucide-react';
 import {
@@ -15,25 +17,32 @@ import {
   STORY_IDEA_SEEDS,
   buildBackgroundPrompt,
   buildCharacterPrompt,
+  buildRandomAvatarConfig,
   estimateSceneDuration,
   resolveBackgroundUrl,
 } from '../lib/constants';
 import {
+  AccessoryStyle,
   ApiSettings,
   AvatarConfig,
+  HairStyle,
   HandDrawnStyleId,
   NarratorPresetId,
+  OutfitStyle,
   StoryProject,
   StudioAsset,
   TimelineScene,
 } from '../types/studio';
-import { exportAvatarDataUrl } from '../lib/avatarRenderer';
+import { exportAvatarDataUrl, renderAvatarToCanvas } from '../lib/avatarRenderer';
+import { exportBackgroundDataUrl } from '../lib/backgroundRenderer';
 import {
   buildLocalStoryBlueprint,
   extractScenesFromAIResponse,
   generateImageWithProvider,
   generateOpenAITTS,
   generateTextWithProvider,
+  isQuotaOrLimitZeroError,
+  shouldUseTextOnlyFreeTier,
 } from '../lib/providers';
 
 interface BeginnerAutoStudioProps {
@@ -65,6 +74,7 @@ export function BeginnerAutoStudio({
   onOpenTimeline,
   onOpenExport,
 }: BeginnerAutoStudioProps) {
+  const heroCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [title, setTitle] = useState(
     story.title || 'What If You Were a God, But Raised by Humans?'
   );
@@ -74,22 +84,62 @@ export function BeginnerAutoStudio({
   const [narratorId, setNarratorId] = useState<NarratorPresetId>(
     story.narratorPreset || 'storyteller'
   );
+  const [previewAura, setPreviewAura] = useState(avatarConfig.expression === 'god-mode');
 
   const [building, setBuilding] = useState(false);
   const [finished, setFinished] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [steps, setSteps] = useState<BuildStep[]>([
     { label: 'Write gripping second-person script', detail: 'Waiting to start', status: 'idle' },
-    { label: 'Generate flat-2D sprites & lip-flap pairs', detail: 'Waiting to start', status: 'idle' },
-    { label: 'Prepare voiceover audio tracks', detail: 'Waiting to start', status: 'idle' },
-    { label: 'Assemble playable timeline & subtitles', detail: 'Waiting to start', status: 'idle' },
+    { label: 'Direct emotions, poses & layered backgrounds', detail: 'Waiting to start', status: 'idle' },
+    { label: 'Prepare voiceover & lip-sync timing', detail: 'Waiting to start', status: 'idle' },
+    { label: 'Assemble animated video & subtitles', detail: 'Waiting to start', status: 'idle' },
   ]);
+
+  const useTextOnlyVectorRouting = shouldUseTextOnlyFreeTier(settings);
+
+  // Subtle live idle animation on the Step 1 Hero Preview Canvas (breathing, blinking, scarf sway, aura)
+  useEffect(() => {
+    let rafId = 0;
+    const start = performance.now();
+    const render = () => {
+      if (heroCanvasRef.current) {
+        const t = (performance.now() - start) / 1000;
+        const cycle = t % 3.4;
+        const blink = cycle > 3.24 && cycle < 3.38;
+        renderAvatarToCanvas(
+          heroCanvasRef.current,
+          {
+            ...avatarConfig,
+            styleId,
+            backgroundMode: 'dark-sky',
+            expression: previewAura ? 'god-mode' : 'talking',
+          },
+          320,
+          {
+            blink,
+            breathPhase: t * 2.1,
+            timeSec: t,
+            powerAura: previewAura,
+            mouthShape: Math.sin(t * 2.8) > 0.35 ? 'half-open' : 'closed',
+          }
+        );
+      }
+      rafId = requestAnimationFrame(render);
+    };
+    rafId = requestAnimationFrame(render);
+    return () => cancelAnimationFrame(rafId);
+  }, [avatarConfig, styleId, previewAura]);
 
   const setStep = (idx: number, status: BuildStepStatus, detail: string) => {
     setSteps((prev) => prev.map((s, i) => (i === idx ? { ...s, status, detail } : s)));
   };
 
   const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  const handleRandomizeHero = () => {
+    onAvatarChange(buildRandomAvatarConfig({ ...avatarConfig, styleId }));
+  };
 
   const handleBuildEntireVideo = async () => {
     setBuilding(true);
@@ -100,7 +150,11 @@ export function BeginnerAutoStudio({
     onAvatarChange(updatedAvatar);
 
     const isAiText = !settings.freeBrowserMode && settings.activeTextProvider !== 'browser';
-    const isAiImage = !settings.freeBrowserMode && settings.activeImageProvider !== 'browser';
+    // Smart Free-Tier Routing: never call Gemini/OpenRouter `:free` image endpoints that throw limit: 0
+    const allowAiImages =
+      !settings.freeBrowserMode &&
+      settings.activeImageProvider !== 'browser' &&
+      !useTextOnlyVectorRouting;
     const hasOpenAiTts = Boolean(settings.openaiKey.trim());
     const narrator =
       NARRATOR_PRESETS.find((n) => n.id === narratorId) ?? NARRATOR_PRESETS[0];
@@ -108,8 +162,14 @@ export function BeginnerAutoStudio({
     const createdAssets: StudioAsset[] = [];
 
     try {
-      // STEP 1: Generate gripping second-person script split into scenes
-      setStep(0, 'running', isAiText ? `Writing with ${settings.activeTextProvider}...` : 'Building story blueprint...');
+      // STEP 1: Write gripping second-person script + structured JSON scene directions
+      setStep(
+        0,
+        'running',
+        isAiText
+          ? `Directing script via ${settings.activeTextProvider} (free-tier safe)...`
+          : 'Building high-retention story blueprint...'
+      );
       let scenes: TimelineScene[] = [];
 
       if (isAiText) {
@@ -118,48 +178,50 @@ export function BeginnerAutoStudio({
           const validExprs = EXPRESSION_PRESETS.map((e) => e.id).join(', ');
           const chapterCount =
             durationMin === 1 ? 4 : durationMin === 5 ? 6 : durationMin === 10 ? 7 : 9;
-          const sys = `You are a viral YouTube 2D storytime animator. Return ONLY a valid JSON array of scenes. Each item: {"chapterNumber":1,"chapterTitle":"...","narration":"2nd-person ('You...') gripping narration paragraph","expression": one of [${validExprs}],"backgroundPreset": one of [${validBgs}],"cameraMotion": one of ["static","zoom-in","shake","pan-left","pan-right"],"cameraNote":"short camera note"}`;
+          const sys = `You are a viral YouTube 2D storytime animator. Return ONLY a valid JSON array of scenes. Each item must have: {"chapterNumber":1,"chapterTitle":"...","narration":"gripping 2nd-person ('You...') narration paragraph","emotion": one of [${validExprs}],"pose":"short pose cue","backgroundType": one of [${validBgs}],"cameraEffect": one of ["Slow Push-In","Impact Shake","Dramatic Pan","Static Hold"],"powerAura": true or false}.`;
           const raw = await generateTextWithProvider(
             settings,
             sys,
-            `Title: "${title}". Target length: ${durationMin} min. Protagonist name: "${protagonist}". Create exactly ${chapterCount} emotionally escalating scenes.`
+            `Title: "${title}". Target length: ${durationMin} min. Hero name: "${protagonist}". Write exactly ${chapterCount} emotionally escalating scenes with varied emotions and backgrounds, including a dramatic peak scene with powerAura: true and celestial-realm or stormy-sky.`
           );
           scenes = extractScenesFromAIResponse(raw, updatedAvatar);
         } catch {
           scenes = buildLocalStoryBlueprint(title, protagonist, durationMin, updatedAvatar);
         }
       } else {
-        await pause(450);
+        await pause(350);
         scenes = buildLocalStoryBlueprint(title, protagonist, durationMin, updatedAvatar);
       }
       setStep(0, 'done', `${scenes.length} scenes scripted in second-person voice`);
 
-      // STEP 2: Generate consistent 2D sprites (closed + open lip-flap) and matching backgrounds
+      // STEP 2: Render Pro 2D Vector sprites + layered 16:9 backgrounds (with silent AI fallback)
       setStep(
         1,
         'running',
-        isAiImage
-          ? `Generating style-locked sprites via ${settings.activeImageProvider}...`
-          : 'Rendering flat-2D vector sprites & lip-flap pairs...'
+        allowAiImages
+          ? `Generating style-locked art via ${settings.activeImageProvider}...`
+          : 'Rendering Pro 2D Vector characters & layered backgrounds...'
       );
 
       const usedExpressions = Array.from(new Set(scenes.map((s) => s.expression)));
-      const spriteMap = new Map<string, { closed: string; open: string }>();
+      const spriteMap = new Map<string, { closed: string; open: string; isAi: boolean }>();
+      let hitImageQuota = false;
 
       for (const expr of usedExpressions) {
+        const isGod = expr === 'god-mode';
         let closedUrl = exportAvatarDataUrl(
           { ...updatedAvatar, expression: expr, backgroundMode: 'transparent' },
           768,
-          { mouthOpen: false }
+          { mouthShape: expr === 'angry' ? 'grit-teeth' : 'closed', powerAura: isGod }
         );
         let openUrl = exportAvatarDataUrl(
           { ...updatedAvatar, expression: expr, backgroundMode: 'transparent' },
           768,
-          { mouthOpen: true }
+          { mouthShape: expr === 'shocked' ? 'shocked-o' : 'wide-talk', powerAura: isGod }
         );
+        let usedAi = false;
 
-        // If AI image key is configured, generate up to 3 signature poses automatically
-        if (isAiImage && spriteMap.size < 3) {
+        if (allowAiImages && !hitImageQuota && spriteMap.size < 3) {
           try {
             const prompt = buildCharacterPrompt(
               expr,
@@ -174,12 +236,16 @@ export function BeginnerAutoStudio({
             });
             closedUrl = aiUrl;
             openUrl = aiUrl;
-          } catch {
-            // Fall back cleanly to crisp offline flat-2D vector sprite
+            usedAi = true;
+          } catch (err) {
+            // Silent fallback to Pro 2D Vector Renderer on limit: 0 / 429 or any error
+            if (isQuotaOrLimitZeroError(err)) {
+              hitImageQuota = true;
+            }
           }
         }
 
-        spriteMap.set(expr, { closed: closedUrl, open: openUrl });
+        spriteMap.set(expr, { closed: closedUrl, open: openUrl, isAi: usedAi });
         createdAssets.push({
           id: `auto-sprite-${Date.now()}-${expr}`,
           type: 'sprite',
@@ -187,24 +253,27 @@ export function BeginnerAutoStudio({
           url: closedUrl,
           expression: expr,
           backgroundMode: 'transparent',
-          source: isAiImage ? 'ai' : 'canvas',
+          source: usedAi ? 'ai' : 'canvas',
           createdAt: Date.now(),
         });
       }
 
-      // Resolve backgrounds (optionally generating 1 custom 16:9 backdrop with AI)
-      const bgMap = new Map<string, string>();
+      const bgMap = new Map<string, { url: string; isAi: boolean }>();
       for (const scene of scenes) {
         if (!bgMap.has(scene.backgroundPreset)) {
-          let bgUrl = resolveBackgroundUrl(scene.backgroundPreset);
+          let bgUrl =
+            exportBackgroundDataUrl(scene.backgroundPreset, 1280, 720) ||
+            resolveBackgroundUrl(scene.backgroundPreset);
+          let usedAiBg = false;
           const preset = BACKGROUND_PRESETS.find((b) => b.id === scene.backgroundPreset);
-          if (isAiImage && preset && !preset.starterImage) {
+          if (allowAiImages && !hitImageQuota && preset && !preset.starterImage) {
             try {
               const prompt = buildBackgroundPrompt(preset.promptDetail, preset.mood, styleId);
               const aiBg = await generateImageWithProvider(settings, prompt, {
                 aspectRatio: '16:9',
               });
               bgUrl = aiBg;
+              usedAiBg = true;
               createdAssets.push({
                 id: `auto-bg-${Date.now()}-${scene.backgroundPreset}`,
                 type: 'background',
@@ -214,38 +283,43 @@ export function BeginnerAutoStudio({
                 source: 'ai',
                 createdAt: Date.now(),
               });
-            } catch {
-              // Keep clean starter backdrop fallback
+            } catch (err) {
+              if (isQuotaOrLimitZeroError(err)) {
+                hitImageQuota = true;
+              }
             }
           }
-          bgMap.set(scene.backgroundPreset, bgUrl);
+          bgMap.set(scene.backgroundPreset, { url: bgUrl, isAi: usedAiBg });
         }
       }
 
       scenes = scenes.map((s) => {
         const pair = spriteMap.get(s.expression);
+        const bgInfo = bgMap.get(s.backgroundPreset);
+        const isVector = !(pair?.isAi || bgInfo?.isAi);
         return {
           ...s,
           spriteUrl: pair?.closed ?? s.spriteUrl,
           spriteOpenUrl: pair?.open ?? s.spriteOpenUrl,
-          backgroundUrl: bgMap.get(s.backgroundPreset) ?? s.backgroundUrl,
+          backgroundUrl: bgInfo?.url ?? s.backgroundUrl,
+          useVectorArt: isVector,
         };
       });
 
-      await pause(300);
+      await pause(250);
       setStep(
         1,
         'done',
-        `${usedExpressions.length} expression pairs & ${bgMap.size} 16:9 scenes ready`
+        `${usedExpressions.length} acting poses & ${bgMap.size} layered 16:9 worlds ready`
       );
 
-      // STEP 3: Generate spoken voiceover tracks
+      // STEP 3: Prepare voiceover audio tracks & lip-sync timing
       setStep(
         2,
         'running',
         hasOpenAiTts
           ? `Generating studio MP3 voiceover (${narrator.openaiVoice})...`
-          : `Configuring offline neural voice (${narrator.label})...`
+          : `Syncing 5-shape lip-sync with ${narrator.label} voice...`
       );
 
       let ttsCount = 0;
@@ -272,7 +346,7 @@ export function BeginnerAutoStudio({
         }
         scenes = updatedScenes;
       } else {
-        await pause(450);
+        await pause(350);
         scenes = scenes.map((s) => ({
           ...s,
           durationSec: estimateSceneDuration(s.narration, narrator.rate),
@@ -282,13 +356,13 @@ export function BeginnerAutoStudio({
         2,
         'done',
         ttsCount > 0
-          ? `${ttsCount} MP3 voiceover tracks muxed for export`
-          : `Ready with ${narrator.label} browser voice`
+          ? `${ttsCount} MP3 voiceovers synced to mouth shapes`
+          : `Ready with ${narrator.label} voice & live lip-sync`
       );
 
-      // STEP 4: Assemble timeline & YouTube subtitles
-      setStep(3, 'running', 'Syncing lip-flap, camera motions & subtitles...');
-      await pause(400);
+      // STEP 4: Assemble animated timeline & YouTube-style subtitles
+      setStep(3, 'running', 'Adding breathing, blinking, camera pans & subtitles...');
+      await pause(300);
 
       const nextProject: StoryProject = {
         ...story,
@@ -303,7 +377,7 @@ export function BeginnerAutoStudio({
       };
 
       onProjectBuilt(nextProject, createdAssets);
-      setStep(3, 'done', `${scenes.length} animated scenes placed on timeline`);
+      setStep(3, 'done', `${scenes.length} live animated scenes ready to play & download`);
       setFinished(true);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Auto-build failed.');
@@ -316,25 +390,27 @@ export function BeginnerAutoStudio({
     <div className="mx-auto max-w-4xl space-y-6 pb-8">
       {/* Header */}
       <div className="space-y-1.5">
-        <p className="text-xs font-medium text-[#f59e0b]">1-Click Beginner Auto-Studio</p>
+        <p className="text-xs font-medium text-[#f59e0b]">1-Click Full-Auto Studio</p>
         <h1 className="font-display text-3xl font-bold tracking-tight text-[#f1f3f5]">
           Turn any idea into a talking 2D cartoon video
         </h1>
         <p className="max-w-2xl text-sm leading-relaxed text-[#9098a9]">
-          Zero animation skills required. Pick a &ldquo;What If...&rdquo; title and hand-drawn style, then let the studio script, draw, voice, lip-sync, and assemble your full timeline automatically.
+          Zero animation work required. Enter your story idea, customize or randomize your hero, choose a length, and click once to script, direct, animate, lip-sync, and subtitle your full video.
         </p>
       </div>
 
-      {/* Step 1: Pick Your Idea & Style */}
+      {/* Step 1: Story Idea, Hero Preview & Style */}
       <section className="space-y-5 rounded-xl border border-[#242833] bg-[#12141a] p-6">
-        <div className="flex items-center justify-between border-b border-[#20242e] pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#20242e] pb-3">
           <h2 className="font-display text-sm font-semibold text-[#f1f3f5]">
-            Step 1. Pick your idea, length, and hand-drawn style
+            Step 1. Story idea, hero &amp; hand-drawn style
           </h2>
           <span className="text-xs text-[#8891a2]">
             {settings.freeBrowserMode
-              ? 'Offline Free Mode'
-              : `Using ${settings.activeTextProvider} / ${settings.activeImageProvider}`}
+              ? 'Pro 2D Vector Engine (Offline)'
+              : useTextOnlyVectorRouting
+              ? `${settings.activeTextProvider} script + Pro 2D Vector art`
+              : `${settings.activeTextProvider} / ${settings.activeImageProvider}`}
           </span>
         </div>
 
@@ -377,6 +453,95 @@ export function BeginnerAutoStudio({
           ))}
         </div>
 
+        {/* Live Animated Hero Customizer Row */}
+        <div className="grid grid-cols-1 items-center gap-4 rounded-xl border border-[#242833] bg-[#0c0e13] p-4 sm:grid-cols-12">
+          <div className="flex justify-center sm:col-span-3">
+            <div className="relative h-32 w-32 overflow-hidden rounded-xl border border-[#2f3646] bg-[#101526]">
+              <canvas
+                ref={heroCanvasRef}
+                className="h-full w-full object-contain"
+                aria-label="Live animated hero character preview"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-3 sm:col-span-9">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[#f1f3f5]">Hero Appearance</span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPreviewAura((v) => !v)}
+                  className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
+                    previewAura
+                      ? 'border-[#f59e0b] bg-[#f59e0b]/20 text-[#fde047]'
+                      : 'border-[#2c313d] bg-[#14171f] text-[#b5bcc9] hover:text-white'
+                  }`}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  God-Mode Aura
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRandomizeHero}
+                  className="flex items-center gap-1.5 rounded-md border border-[#3a4254] bg-[#181c26] px-3 py-1.5 text-[11px] font-semibold text-[#f1f3f5] transition-colors hover:border-[#f59e0b]"
+                >
+                  <Dices className="h-3.5 w-3.5 text-[#f59e0b]" />
+                  Randomize Hero
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+              <select
+                value={avatarConfig.hairStyle}
+                aria-label="Hero hairstyle"
+                onChange={(e) =>
+                  onAvatarChange({ ...avatarConfig, hairStyle: e.target.value as HairStyle })
+                }
+                className="h-9 rounded-lg border border-[#2c313d] bg-[#12151c] px-2.5 text-xs text-[#f1f3f5]"
+              >
+                <option value="shaggy">Hair: Messy Shaggy</option>
+                <option value="spiky">Hair: Spiky Hero</option>
+                <option value="swept">Hair: Long Swept</option>
+                <option value="curtains">Hair: Curtain Bangs</option>
+                <option value="ponytail">Hair: High Ponytail</option>
+                <option value="twinbangs">Hair: Twin Bangs</option>
+              </select>
+
+              <select
+                value={avatarConfig.outfitStyle}
+                aria-label="Hero outfit"
+                onChange={(e) =>
+                  onAvatarChange({ ...avatarConfig, outfitStyle: e.target.value as OutfitStyle })
+                }
+                className="h-9 rounded-lg border border-[#2c313d] bg-[#12151c] px-2.5 text-xs text-[#f1f3f5]"
+              >
+                <option value="hoodie">Outfit: Zip Hoodie</option>
+                <option value="jacket">Outfit: Street Jacket</option>
+                <option value="coat">Outfit: Trench Coat</option>
+                <option value="blazer">Outfit: School Blazer</option>
+                <option value="turtleneck">Outfit: Turtleneck</option>
+              </select>
+
+              <select
+                value={avatarConfig.accessory}
+                aria-label="Hero accessory"
+                onChange={(e) =>
+                  onAvatarChange({ ...avatarConfig, accessory: e.target.value as AccessoryStyle })
+                }
+                className="h-9 rounded-lg border border-[#2c313d] bg-[#12151c] px-2.5 text-xs text-[#f1f3f5]"
+              >
+                <option value="scarf">Prop: Flowing Scarf</option>
+                <option value="headphones">Prop: Headphones</option>
+                <option value="glasses">Prop: Glasses</option>
+                <option value="bandage">Prop: Bandage</option>
+                <option value="none">Prop: None</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
         {/* Duration & Narrator */}
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
           <div className="space-y-2">
@@ -415,11 +580,9 @@ export function BeginnerAutoStudio({
           </label>
         </div>
 
-        {/* Non-AI Hand-Drawn Style Selector */}
+        {/* Hand-Drawn Style Selector */}
         <div className="space-y-2.5">
-          <span className="text-xs font-medium text-[#c5cbd6]">
-            Non-AI Hand-Drawn Style (Strict Flat 2D Lock)
-          </span>
+          <span className="text-xs font-medium text-[#c5cbd6]">Hand-Drawn Ink Style</span>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             {HAND_DRAWN_STYLES.map((style) => {
               const active = styleId === style.id;
@@ -450,15 +613,15 @@ export function BeginnerAutoStudio({
         </div>
       </section>
 
-      {/* Step 2: One-Click Build Pipeline */}
+      {/* Step 2: One-Click Auto-Generate Pipeline */}
       <section className="space-y-5 rounded-xl border border-[#242833] bg-[#12141a] p-6">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#20242e] pb-4">
           <div>
             <h2 className="font-display text-sm font-semibold text-[#f1f3f5]">
-              Step 2. Auto-generate script, sprites, voiceover &amp; timeline
+              Step 2. One-click full video generation
             </h2>
             <p className="mt-0.5 text-xs text-[#8d95a6]">
-              Builds every scene with lip-flap mouth swaps, camera motion presets, and bottom YouTube subtitles.
+              Auto-assigns emotions, layered backgrounds, blinking, breathing, 5-shape lip-sync, camera moves, and bold subtitles.
             </p>
           </div>
 
@@ -473,7 +636,7 @@ export function BeginnerAutoStudio({
             ) : (
               <Wand2 className="h-4 w-4" />
             )}
-            {building ? 'Building Your Video...' : 'Build My Entire Video'}
+            {building ? 'Generating Video...' : 'Auto-Generate Full Video'}
           </button>
         </div>
 
@@ -519,10 +682,10 @@ export function BeginnerAutoStudio({
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3">
             <div>
               <p className="text-xs font-semibold text-emerald-200">
-                Your cartoon video is assembled and ready to play!
+                Your animated video is ready to play &amp; download!
               </p>
               <p className="text-[11px] text-emerald-300/80">
-                Swap any expression or camera preset on the timeline, or export directly.
+                Preview live blinking, breathing, lip-sync, rain, and subtitles on the timeline or export directly.
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -540,7 +703,7 @@ export function BeginnerAutoStudio({
                 className="flex items-center gap-1.5 rounded-lg border border-[#3a4254] bg-[#161922] px-3.5 py-2 text-xs font-semibold text-[#f1f3f5] hover:border-[#f59e0b]"
               >
                 <Film className="h-3.5 w-3.5" />
-                Export Video
+                Download Video
               </button>
             </div>
           </div>
