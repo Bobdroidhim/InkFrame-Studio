@@ -12,6 +12,7 @@ import {
   Upload,
   Volume2,
   VolumeX,
+  Mic,
 } from 'lucide-react';
 import {
   AvatarConfig,
@@ -31,6 +32,11 @@ import {
 } from '../lib/videoRenderer';
 import { LiveSfxController } from '../lib/sfxEngine';
 import { blobToDataUrl } from '../lib/indexedDb';
+import {
+  getRankedBrowserVoices,
+  processAudioWithWebAudioCleanup,
+  speakNaturalNarration,
+} from '../lib/voiceEngine';
 
 interface StudioStageProps {
   scenes: TimelineScene[];
@@ -96,6 +102,25 @@ export function StudioStage({
   const [showGuides, setShowGuides] = useState(false);
   const [showSubtitles, setShowSubtitles] = useState(true);
   const [muted, setMuted] = useState(false);
+  const [voiceMenuOpen, setVoiceMenuOpen] = useState(false);
+  const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [selectedVoiceName, setSelectedVoiceName] = useState<string>('');
+  const [voiceSpeed, setVoiceSpeed] = useState<number>(1.0);
+  const [voicePitch, setVoicePitch] = useState<number>(0.96);
+
+  useEffect(() => {
+    const refreshVoices = () => {
+      const ranked = getRankedBrowserVoices();
+      setAvailableVoices(ranked);
+      setSelectedVoiceName((prev) => prev || ranked[0]?.name || '');
+    };
+    refreshVoices();
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.addEventListener('voiceschanged', refreshVoices);
+      return () => window.speechSynthesis.removeEventListener('voiceschanged', refreshVoices);
+    }
+    return undefined;
+  }, []);
 
   // Cached decoded images & video clips for zero-flicker 60fps rendering
   const imgCacheRef = useRef<Map<string, HTMLImageElement | null>>(new Map());
@@ -310,13 +335,11 @@ export function StudioStage({
     if ('speechSynthesis' in window && scene.narration.trim()) {
       const narrator =
         NARRATOR_PRESETS.find((n) => n.id === narratorPreset) ?? NARRATOR_PRESETS[0];
-      const utter = new SpeechSynthesisUtterance(scene.narration.trim());
-      utter.pitch = narrator.pitch;
-      utter.rate = narrator.rate;
-      const voices = window.speechSynthesis.getVoices();
-      const eng = voices.find((v) => v.lang.toLowerCase().startsWith('en'));
-      if (eng) utter.voice = eng;
-      window.speechSynthesis.speak(utter);
+      speakNaturalNarration(scene.narration.trim(), {
+        voiceName: selectedVoiceName || undefined,
+        rate: voiceSpeed * (narrator.rate / 1.0),
+        pitch: voicePitch * (narrator.pitch / 1.0),
+      });
     }
   };
 
@@ -448,9 +471,9 @@ export function StudioStage({
                 <button
                   type="button"
                   onClick={() => mp3UploadRef.current?.click()}
-                  className="flex items-center gap-1 rounded border border-[#2f3545] bg-[#161922] px-2.5 py-1 text-[11px] font-medium text-[#f1f3f5] whitespace-nowrap hover:border-[#f59e0b]"
+                  className="studio-btn flex items-center gap-1 rounded border border-[#2f3545] bg-[#181c25] px-2.5 py-1 text-[11px] font-medium text-[#f1f5f9] whitespace-nowrap hover:border-indigo-400"
                 >
-                  <Upload className="h-3 w-3 text-[#f59e0b]" />
+                  <Upload className="h-3 w-3 text-indigo-400" />
                   Upload Narration MP3
                 </button>
                 <input
@@ -461,8 +484,17 @@ export function StudioStage({
                   onChange={async (e) => {
                     const f = e.target.files?.[0];
                     if (f && onAttachNarrationMp3) {
-                      const dataUrl = await blobToDataUrl(f);
-                      if (dataUrl) onAttachNarrationMp3(dataUrl, f.name);
+                      try {
+                        const cleanedUrl = await processAudioWithWebAudioCleanup(f);
+                        const resp = await fetch(cleanedUrl);
+                        const blob = await resp.blob();
+                        const dataUrl = await blobToDataUrl(blob);
+                        URL.revokeObjectURL(cleanedUrl);
+                        if (dataUrl) onAttachNarrationMp3(dataUrl, f.name);
+                      } catch {
+                        const dataUrl = await blobToDataUrl(f);
+                        if (dataUrl) onAttachNarrationMp3(dataUrl, f.name);
+                      }
                     }
                     e.target.value = '';
                   }}
@@ -473,10 +505,10 @@ export function StudioStage({
               <button
                 type="button"
                 onClick={onOpenApiKeys}
-                className="flex items-center gap-1 rounded border border-[#f59e0b]/40 bg-[#f59e0b]/10 px-2.5 py-1 text-[11px] font-semibold text-[#fcd34d] whitespace-nowrap hover:bg-[#f59e0b]/20"
+                className="studio-btn flex items-center gap-1 rounded border border-indigo-400/40 bg-indigo-500/10 px-2.5 py-1 text-[11px] font-semibold text-indigo-200 whitespace-nowrap hover:bg-indigo-500/20"
               >
                 <KeyRound className="h-3 w-3" />
-                Add OpenAI Key
+                Optional TTS Key
               </button>
             )}
           </div>
@@ -507,7 +539,7 @@ export function StudioStage({
             type="button"
             onClick={() => onPlayToggle(!isPlaying)}
             aria-label={isPlaying ? 'Pause' : 'Play'}
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-[#f59e0b] text-[#0c0d10] transition-colors hover:bg-[#fbbf24]"
+            className="studio-btn flex h-9 w-9 items-center justify-center rounded-full bg-[#6366f1] text-white hover:bg-[#818cf8]"
           >
             {isPlaying ? (
               <Pause className="h-4 w-4 fill-current" />
@@ -536,15 +568,99 @@ export function StudioStage({
         </div>
 
         {/* Right: Stage Utility Toggles */}
-        <div className="flex items-center gap-1.5">
+        <div className="relative flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setVoiceMenuOpen((v) => !v)}
+            title="Browser voiceover settings & preview"
+            className={`flex h-8 items-center gap-1 rounded-md border px-2 text-[11px] font-medium ${
+              voiceMenuOpen
+                ? 'border-indigo-400/50 bg-indigo-500/15 text-indigo-200'
+                : 'border-transparent text-[#94a3b8] hover:bg-[#181c25] hover:text-white'
+            }`}
+          >
+            <Mic className="h-3.5 w-3.5" />
+            Voice
+          </button>
+
+          {voiceMenuOpen && (
+            <div className="studio-modal-enter absolute bottom-10 right-0 z-40 w-72 space-y-3 rounded-xl border border-[#252a36] bg-[#12151c] p-3.5 shadow-2xl">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-[#f1f5f9]">Natural Voice Picker</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    speakNaturalNarration(
+                      'This is how your InkFrame Studio narration sounds during playback.',
+                      {
+                        voiceName: selectedVoiceName || undefined,
+                        rate: voiceSpeed,
+                        pitch: voicePitch,
+                      }
+                    )
+                  }
+                  className="studio-btn rounded-md bg-[#6366f1] px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-[#818cf8]"
+                >
+                  Preview Voice
+                </button>
+              </div>
+              <select
+                value={selectedVoiceName}
+                onChange={(e) => setSelectedVoiceName(e.target.value)}
+                aria-label="Select browser narration voice"
+                className="h-8 w-full rounded-md border border-[#252a36] bg-[#0b0d11] px-2 text-[11px] text-[#f1f5f9]"
+              >
+                {availableVoices.length === 0 ? (
+                  <option value="">System default voice</option>
+                ) : (
+                  availableVoices.slice(0, 24).map((v) => (
+                    <option key={v.name} value={v.name}>
+                      {v.name} ({v.lang})
+                    </option>
+                  ))
+                )}
+              </select>
+              <label className="block space-y-1 text-[10px] text-[#94a3b8]">
+                <span className="flex justify-between tabular-nums">
+                  <span>Speed</span>
+                  <span className="font-mono text-[#f1f5f9]">{voiceSpeed.toFixed(2)}×</span>
+                </span>
+                <input
+                  type="range"
+                  min={0.85}
+                  max={1.15}
+                  step={0.01}
+                  value={voiceSpeed}
+                  onChange={(e) => setVoiceSpeed(Number(e.target.value))}
+                  className="w-full accent-[#6366f1]"
+                />
+              </label>
+              <label className="block space-y-1 text-[10px] text-[#94a3b8]">
+                <span className="flex justify-between tabular-nums">
+                  <span>Warmth / Pitch</span>
+                  <span className="font-mono text-[#f1f5f9]">{voicePitch.toFixed(2)}</span>
+                </span>
+                <input
+                  type="range"
+                  min={0.8}
+                  max={1.2}
+                  step={0.01}
+                  value={voicePitch}
+                  onChange={(e) => setVoicePitch(Number(e.target.value))}
+                  className="w-full accent-[#6366f1]"
+                />
+              </label>
+            </div>
+          )}
+
           <button
             type="button"
             onClick={() => setMuted((v) => !v)}
             aria-label={muted ? 'Unmute preview' : 'Mute preview'}
             className={`flex h-8 w-8 items-center justify-center rounded-md border text-xs ${
               muted
-                ? 'border-red-500/40 bg-red-500/10 text-red-300'
-                : 'border-transparent text-[#a5aebf] hover:bg-[#1c202a] hover:text-white'
+                ? 'border-rose-500/40 bg-rose-500/10 text-rose-300'
+                : 'border-transparent text-[#94a3b8] hover:bg-[#181c25] hover:text-white'
             }`}
           >
             {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
@@ -556,8 +672,8 @@ export function StudioStage({
             title="Toggle subtitle preview"
             className={`flex h-8 items-center gap-1 rounded-md border px-2 text-[11px] font-medium ${
               showSubtitles
-                ? 'border-[#f59e0b]/50 bg-[#f59e0b]/15 text-[#fcd34d]'
-                : 'border-transparent text-[#8891a2] hover:bg-[#1c202a] hover:text-white'
+                ? 'border-indigo-400/50 bg-indigo-500/15 text-indigo-200'
+                : 'border-transparent text-[#94a3b8] hover:bg-[#181c25] hover:text-white'
             }`}
           >
             <Subtitles className="h-3.5 w-3.5" />
@@ -572,8 +688,8 @@ export function StudioStage({
               title="Toggle Subtle Paper Grain + Crisp Ink Contrast"
               className={`flex h-8 items-center gap-1 rounded-md border px-2 text-[11px] font-medium whitespace-nowrap ${
                 paperGrainInkContrast
-                  ? 'border-[#f59e0b]/50 bg-[#f59e0b]/15 text-[#fcd34d]'
-                  : 'border-transparent text-[#8891a2] hover:bg-[#1c202a] hover:text-white'
+                  ? 'border-indigo-400/50 bg-indigo-500/15 text-indigo-200'
+                  : 'border-transparent text-[#94a3b8] hover:bg-[#181c25] hover:text-white'
               }`}
             >
               <Sparkles className="h-3.5 w-3.5" />
@@ -587,8 +703,8 @@ export function StudioStage({
             title="Toggle safe-frame guides"
             className={`flex h-8 items-center gap-1 rounded-md border px-2 text-[11px] font-medium ${
               showGuides
-                ? 'border-[#f59e0b]/50 bg-[#f59e0b]/15 text-[#fcd34d]'
-                : 'border-transparent text-[#8891a2] hover:bg-[#1c202a] hover:text-white'
+                ? 'border-indigo-400/50 bg-indigo-500/15 text-indigo-200'
+                : 'border-transparent text-[#94a3b8] hover:bg-[#181c25] hover:text-white'
             }`}
           >
             <Grid3x3 className="h-3.5 w-3.5" />

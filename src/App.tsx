@@ -229,6 +229,14 @@ export default function App() {
   const [savedFeedback, setSavedFeedback] = useState(false);
   const savedTimerRef = useRef<number | null>(null);
   const mainScrollRef = useRef<HTMLElement | null>(null);
+  const historyPastRef = useRef<StoryProject[]>([]);
+  const historyFutureRef = useRef<StoryProject[]>([]);
+  const lastCommittedStoryRef = useRef<StoryProject>(story);
+  const skipHistoryRef = useRef(false);
+  const [autosaveTimeLabel, setAutosaveTimeLabel] = useState<string>(() => {
+    const d = new Date(story.updatedAt || Date.now());
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  });
 
   const activeProfile = useMemo(
     () => profiles.find((p) => p.id === activeProfileId) ?? profiles[0] ?? FALLBACK_PROFILE,
@@ -249,6 +257,7 @@ export default function App() {
   );
   const [currentTimeSec, setCurrentTimeSec] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [inspectorFocusNonce, setInspectorFocusNonce] = useState(0);
   const [animatingSceneId, setAnimatingSceneId] = useState<string | null>(null);
   const [sceneVideoError, setSceneVideoError] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -754,6 +763,10 @@ export default function App() {
     setActiveSceneId(sceneId);
     setCurrentTimeSec(startSec);
     setIsPlaying(false);
+    setInspectorFocusNonce((n) => n + 1);
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setMobileInspectorOpen(true);
+    }
   };
 
   const handlePreviewSceneFromScript = (scene: TimelineScene) => {
@@ -1161,12 +1174,54 @@ export default function App() {
     setIsPlaying(false);
   };
 
-  // Timeline keyboard shortcuts (Space = Play/Pause, Left/Right = Jump scene)
+  // Automatic bounded Undo/Redo history + live autosave timestamp tracking
   useEffect(() => {
-    if (mode !== 'timeline') return;
+    const prev = lastCommittedStoryRef.current;
+    if (prev === story) return;
+    const d = new Date(story.updatedAt || Date.now());
+    setAutosaveTimeLabel(
+      `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+    );
+    if (skipHistoryRef.current) {
+      skipHistoryRef.current = false;
+      lastCommittedStoryRef.current = story;
+      return;
+    }
+    historyPastRef.current = [...historyPastRef.current.slice(-29), prev];
+    historyFutureRef.current = [];
+    lastCommittedStoryRef.current = story;
+  }, [story]);
+
+  // Global keyboard shortcuts (Ctrl+Z / Ctrl+Shift+Z Undo/Redo, plus Timeline Space & ArrowLeft/Right)
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const isEditable = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !isEditable) {
+        if (e.shiftKey) {
+          const next = historyFutureRef.current.pop();
+          if (next) {
+            e.preventDefault();
+            historyPastRef.current.push(lastCommittedStoryRef.current);
+            skipHistoryRef.current = true;
+            setStory(next);
+            pushToast({ title: 'Redid last change', variant: 'info' });
+          }
+        } else {
+          const prev = historyPastRef.current.pop();
+          if (prev) {
+            e.preventDefault();
+            historyFutureRef.current.push(lastCommittedStoryRef.current);
+            skipHistoryRef.current = true;
+            setStory(prev);
+            pushToast({ title: 'Undid last change', variant: 'info' });
+          }
+        }
+        return;
+      }
+
+      if (mode !== 'timeline' || isEditable) return;
       if (e.code === 'Space') {
         e.preventDefault();
         setIsPlaying((prev) => !prev);
@@ -1189,12 +1244,12 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [mode, story.scenes, activeSceneId]);
+  }, [mode, story.scenes, activeSceneId, pushToast]);
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-[#0a0b0e] text-[#f1f3f5]">
+    <div className="flex h-screen flex-col overflow-hidden bg-[#0b0d11] text-[#f1f5f9]">
       {/* Compact Top Utility Bar (CapCut / Linear Inspired) */}
-      <header className="z-30 flex h-[54px] shrink-0 items-center justify-between gap-4 border-b border-[#20242e] bg-[#0e1015] px-4">
+      <header className="z-30 flex h-[54px] shrink-0 items-center justify-between gap-4 border-b border-[#252a36] bg-[#12151c] px-4">
         <div className="flex min-w-0 items-center gap-3">
           <button
             type="button"
@@ -1220,10 +1275,10 @@ export default function App() {
               type="button"
               aria-pressed={settings.freeBrowserMode}
               onClick={() => handleSwitchCreatorMode(true)}
-              className={`rounded-md px-2.5 py-1 text-[11px] font-bold whitespace-nowrap transition-colors ${
+              className={`rounded-md px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap transition-colors ${
                 settings.freeBrowserMode
-                  ? 'bg-[#f59e0b] text-[#0c0d10]'
-                  : 'text-[#b5bcc9] hover:text-white'
+                  ? 'bg-[#6366f1] text-white'
+                  : 'text-[#94a3b8] hover:text-white'
               }`}
             >
               Offline Mode
@@ -1252,14 +1307,18 @@ export default function App() {
             Inspector
           </button>
 
+          <span className="hidden font-mono text-[10px] text-[#94a3b8] tabular-nums xl:inline">
+            Saved {autosaveTimeLabel}
+          </span>
+
           <button
             type="button"
             onClick={() => void handleSaveCurrentProject()}
             title="Save project to local browser storage"
-            className={`hidden h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors sm:flex ${
+            className={`studio-btn hidden h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold whitespace-nowrap shrink-0 sm:flex ${
               savedFeedback
-                ? 'border-[#f59e0b]/70 bg-[#f59e0b]/15 text-[#fcd34d]'
-                : 'border-[#2b303e] bg-[#161922] text-[#dce1ea] hover:border-[#f59e0b]/70'
+                ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
+                : 'border-[#252a36] bg-[#181c25] text-[#e2e8f0] hover:border-[#3a4254]'
             }`}
           >
             {savedFeedback ? <Check className="h-3.5 w-3.5" /> : <Save className="h-3.5 w-3.5" />}
@@ -1271,7 +1330,7 @@ export default function App() {
             onClick={() => setSettingsModalOpen(true)}
             aria-label="Open Studio Settings"
             title="Settings & Quick-Start Guide"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#2b303e] bg-[#161922] text-[#c5cbd6] transition-colors hover:border-[#f59e0b]/70 hover:text-white"
+            className="studio-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#252a36] bg-[#181c25] text-[#cbd5e1] hover:border-[#3a4254] hover:text-white"
           >
             <Settings className="h-4 w-4" />
           </button>
@@ -1280,15 +1339,15 @@ export default function App() {
             type="button"
             onClick={() => openVault('cloud')}
             title="Cloud Account, Profile & API Key Vault"
-            className="flex h-8 items-center gap-2 rounded-lg border border-[#2b303e] bg-[#161922] pl-1.5 pr-2.5 text-xs whitespace-nowrap shrink-0 transition-colors hover:border-[#f59e0b]/70"
+            className="studio-btn flex h-8 items-center gap-2 rounded-lg border border-[#252a36] bg-[#181c25] pl-1.5 pr-2.5 text-xs whitespace-nowrap shrink-0 hover:border-[#3a4254]"
           >
             <ProfileAvatarIcon avatarId={activeProfile.avatarId} size={22} />
-            <span className="hidden max-w-[104px] truncate font-semibold text-[#f1f3f5] md:inline">
+            <span className="hidden max-w-[104px] truncate font-semibold text-[#f1f5f9] md:inline">
               {authUser?.displayName || activeProfile.username}
             </span>
             <span
               className={`hidden text-[10px] font-medium xl:inline ${
-                authUser ? 'text-emerald-300' : 'text-[#8d95a6]'
+                authUser ? 'text-emerald-300' : 'text-[#94a3b8]'
               }`}
             >
               {authUser ? 'Cloud' : settings.freeBrowserMode ? 'Offline' : 'API Key'}
@@ -1298,7 +1357,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setExportModalOpen(true)}
-            className="flex h-8 items-center gap-1.5 rounded-lg bg-[#f59e0b] px-3 text-xs font-bold text-[#0c0d10] whitespace-nowrap shrink-0 transition-colors hover:bg-[#fbbf24]"
+            className="studio-btn flex h-8 items-center gap-1.5 rounded-lg bg-[#f8fafc] px-3 text-xs font-bold text-[#0b0d11] whitespace-nowrap shrink-0 hover:bg-white"
           >
             <Film className="h-3.5 w-3.5" />
             Export Video
@@ -1310,12 +1369,12 @@ export default function App() {
       {vaultReady && !settings.freeBrowserMode && activeProfile.apiKeys.length === 0 && (
         <div
           role="status"
-          className="z-20 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-amber-500/40 bg-amber-950/50 px-4 py-2 text-xs text-amber-100"
+          className="z-20 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-indigo-500/35 bg-indigo-950/45 px-4 py-2 text-xs text-indigo-100"
         >
           <span className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-[#f59e0b]" />
+            <AlertTriangle className="h-4 w-4 shrink-0 text-indigo-400" />
             <span>
-              <strong className="font-semibold text-[#fcd34d]">API Key Mode active with 0 keys:</strong>{' '}
+              <strong className="font-semibold text-white">API Key Mode active with 0 keys:</strong>{' '}
               Add a free Gemini or OpenRouter key, or switch back to 100% Free Offline Mode.
             </span>
           </span>
@@ -1323,14 +1382,14 @@ export default function App() {
             <button
               type="button"
               onClick={() => openVault('keys')}
-              className="rounded-md border border-amber-400/50 bg-[#161922] px-2.5 py-1 text-[11px] font-semibold text-[#fcd34d] hover:bg-[#1f2431]"
+              className="studio-btn rounded-md border border-indigo-400/40 bg-[#181c25] px-2.5 py-1 text-[11px] font-semibold text-indigo-200 hover:bg-[#202634]"
             >
               Set Up API Key
             </button>
             <button
               type="button"
               onClick={() => handleSwitchCreatorMode(true)}
-              className="rounded-md bg-[#f59e0b] px-2.5 py-1 text-[11px] font-bold text-[#0c0d10] hover:bg-[#fbbf24]"
+              className="studio-btn rounded-md bg-[#6366f1] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#818cf8]"
             >
               Switch to Free Offline Mode
             </button>
@@ -1344,7 +1403,7 @@ export default function App() {
         <nav
           role="tablist"
           aria-label="Studio tools"
-          className="hidden w-[78px] shrink-0 flex-col items-center gap-1.5 border-r border-[#20242e] bg-[#0e1015] py-3 md:flex"
+          className="hidden w-[78px] shrink-0 flex-col items-center gap-1.5 border-r border-[#252a36] bg-[#12151c] py-3 md:flex"
         >
           {RAIL_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -1359,10 +1418,10 @@ export default function App() {
                   setMode(item.id);
                   if (item.id !== 'timeline') setIsPlaying(false);
                 }}
-                className={`group flex w-[64px] flex-col items-center gap-1 rounded-lg py-2.5 transition-colors ${
+                className={`studio-btn group flex w-[64px] flex-col items-center gap-1 rounded-lg py-2.5 ${
                   active
-                    ? 'bg-[#f59e0b]/15 text-[#fcd34d]'
-                    : 'text-[#8891a2] hover:bg-[#161922] hover:text-[#e2e6ed]'
+                    ? 'bg-[#6366f1]/20 text-indigo-200 ring-1 ring-indigo-500/40'
+                    : 'text-[#94a3b8] hover:bg-[#181c25] hover:text-[#f1f5f9]'
                 }`}
               >
                 <Icon className="h-5 w-5" />
@@ -1565,6 +1624,7 @@ export default function App() {
             onDownloadAsset={handleDownloadAsset}
             onDeleteAsset={handleDeleteAsset}
             onToast={pushSimpleToast}
+            focusPropertiesNonce={inspectorFocusNonce}
           />
         </div>
       </div>
@@ -1573,7 +1633,7 @@ export default function App() {
       <nav
         role="tablist"
         aria-label="Mobile studio navigation"
-        className="flex h-14 shrink-0 items-center justify-around border-t border-[#20242e] bg-[#0e1015] md:hidden"
+        className="flex h-14 shrink-0 items-center justify-around border-t border-[#252a36] bg-[#12151c] md:hidden"
       >
         {RAIL_ITEMS.map((item) => {
           const Icon = item.icon;
@@ -1586,7 +1646,7 @@ export default function App() {
               aria-selected={active}
               onClick={() => setMode(item.id)}
               className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 px-0.5 py-1 text-[9.5px] font-medium ${
-                active ? 'text-[#f59e0b]' : 'text-[#8891a2]'
+                active ? 'text-indigo-300' : 'text-[#94a3b8]'
               }`}
             >
               <Icon className="h-4 w-4 shrink-0" />
@@ -1630,6 +1690,7 @@ export default function App() {
               onDeleteAsset={handleDeleteAsset}
               onCloseMobile={() => setMobileInspectorOpen(false)}
               onToast={pushSimpleToast}
+              focusPropertiesNonce={inspectorFocusNonce}
             />
           </div>
         </div>

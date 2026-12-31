@@ -21,6 +21,7 @@ import {
   CLEAN_2D_NEGATIVE_PROMPT,
   CLEAN_2D_STYLE_LABEL,
 } from './animeImageEngine';
+import { getSvgBackgroundDataUrl } from './svgBackgroundArt';
 
 export {
   CLEAN_2D_BG_WRAPPER,
@@ -133,7 +134,7 @@ export const DEFAULT_API_SETTINGS: ApiSettings = {
   geminiTextModel: 'gemini-2.5-flash',
   geminiImageModel: 'gemini-nano-banana-3',
   openrouterKey: '',
-  openrouterTextModel: 'meta-llama/llama-3.3-70b-instruct:free',
+  openrouterTextModel: 'z-ai/glm-5.3:free',
   openrouterImageModel: '',
   openaiKey: '',
   openaiTextModel: 'gpt-4o-mini',
@@ -396,10 +397,13 @@ export function resolveBackgroundUrl(presetId: string, assets?: StudioAsset[]): 
     const match = assets.find(
       (a) =>
         a.type === 'background' &&
-        a.name.toLowerCase().includes((preset?.name ?? presetId).toLowerCase())
+        (a.id === presetId ||
+          a.name.toLowerCase().includes((preset?.name ?? presetId).toLowerCase()))
     );
     if (match) return match.url;
   }
+  const svgUrl = getSvgBackgroundDataUrl(presetId) || (preset?.id ? getSvgBackgroundDataUrl(preset.id) : null);
+  if (svgUrl) return svgUrl;
   return STARTER_BG_NIGHT_ROOFTOP;
 }
 
@@ -539,8 +543,9 @@ export const STORY_IDEA_SEEDS = [
 ];
 
 export const FEATURED_OPENROUTER_FREE_MODELS = [
-  'meta-llama/llama-3.3-70b-instruct:free',
-  'deepseek/deepseek-r1:free',
+  'z-ai/glm-5.3:free',
+  'google/gemma-4-31b-it:free',
+  'openrouter/free',
 ];
 
 export function buildCharacterPrompt(

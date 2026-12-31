@@ -86,18 +86,14 @@ export function ExportVideoModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    setThumbHook(project.thumbnailHookText || buildAutoThumbnailHook(project.title));
-    if (modalTab === 'youtube' && !thumbUrl) {
-      setThumbLoading(true);
-      void renderYouTubeThumbnailDataUrl(
-        project,
-        project.thumbnailHookText || buildAutoThumbnailHook(project.title),
-        thumbStyle
-      )
-        .then(setThumbUrl)
-        .finally(() => setThumbLoading(false));
-    }
-  }, [isOpen, modalTab, project, thumbStyle, thumbUrl]);
+    const hook = project.thumbnailHookText || buildAutoThumbnailHook(project.title);
+    setThumbHook(hook);
+    setThumbLoading(true);
+    void renderYouTubeThumbnailDataUrl(project, hook, thumbStyle)
+      .then(setThumbUrl)
+      .catch(() => {})
+      .finally(() => setThumbLoading(false));
+  }, [isOpen, modalTab, project, thumbStyle]);
 
   if (!isOpen) return null;
 
@@ -255,7 +251,7 @@ export function ExportVideoModal({
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[#222630] px-6 py-4">
           <div className="flex items-center gap-2.5">
-            <Film className="h-5 w-5 text-[#f59e0b]" />
+            <Film className="h-5 w-5 text-indigo-400" />
             <div>
               <h2 id="export-modal-title" className="font-display text-base font-bold text-[#f1f3f5]">
                 Export Video (60fps Studio Render)
@@ -277,16 +273,16 @@ export function ExportVideoModal({
         </div>
 
         {/* Tab Switcher */}
-        <div role="tablist" aria-label="Export mode" className="flex gap-1 border-b border-[#222630] bg-[#0e1015] px-6 py-2">
+        <div role="tablist" aria-label="Export mode" className="flex gap-1 border-b border-[#252a36] bg-[#0b0d11] px-6 py-2">
           <button
             type="button"
             role="tab"
             aria-selected={modalTab === 'video'}
             onClick={() => setModalTab('video')}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold ${
               modalTab === 'video'
-                ? 'bg-[#252a36] text-[#fcd34d]'
-                : 'text-[#8891a2] hover:text-white'
+                ? 'bg-[#6366f1] text-white'
+                : 'text-[#94a3b8] hover:bg-[#181c25] hover:text-white'
             }`}
           >
             <Film className="h-3.5 w-3.5" />
@@ -297,10 +293,10 @@ export function ExportVideoModal({
             role="tab"
             aria-selected={modalTab === 'youtube'}
             onClick={() => setModalTab('youtube')}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold ${
               modalTab === 'youtube'
-                ? 'bg-[#252a36] text-[#fcd34d]'
-                : 'text-[#8891a2] hover:text-white'
+                ? 'bg-[#6366f1] text-white'
+                : 'text-[#94a3b8] hover:bg-[#181c25] hover:text-white'
             }`}
           >
             <ImageIcon className="h-3.5 w-3.5" />
@@ -327,7 +323,7 @@ export function ExportVideoModal({
                       link.click();
                       link.remove();
                     }}
-                    className="flex items-center gap-1.5 rounded-md bg-[#f59e0b] px-3 py-1.5 text-[11px] font-bold text-[#0c0d10] hover:bg-[#fbbf24]"
+                    className="studio-btn flex items-center gap-1.5 rounded-md bg-[#6366f1] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#818cf8]"
                   >
                     <Download className="h-3 w-3" />
                     Download PNG
@@ -372,7 +368,7 @@ export function ExportVideoModal({
                       setThumbLoading(false);
                     }
                   }}
-                  className="flex h-9 items-center gap-1.5 rounded-md border border-[#3a4254] bg-[#181c26] px-3 text-xs font-semibold text-[#f1f3f5] hover:border-[#f59e0b]"
+                  className="studio-btn flex h-9 items-center gap-1.5 rounded-md border border-[#3a4254] bg-[#181c26] px-3 text-xs font-semibold text-[#f1f5f9] hover:border-indigo-400"
                 >
                   {thumbLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
                   Refresh
@@ -386,7 +382,7 @@ export function ExportVideoModal({
                 <button
                   type="button"
                   onClick={() => void copyText('desc', uploadKit.description)}
-                  className="flex items-center gap-1 text-[11px] font-medium text-[#fcd34d] hover:underline"
+                  className="flex items-center gap-1 text-[11px] font-medium text-indigo-300 hover:underline"
                 >
                   {copiedKey === 'desc' ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
                   {copiedKey === 'desc' ? 'Copied' : 'Copy'}
@@ -406,7 +402,7 @@ export function ExportVideoModal({
                 <button
                   type="button"
                   onClick={() => void copyText('tags', uploadKit.tags)}
-                  className="flex items-center gap-1 text-[11px] font-medium text-[#fcd34d] hover:underline"
+                  className="flex items-center gap-1 text-[11px] font-medium text-indigo-300 hover:underline"
                 >
                   {copiedKey === 'tags' ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
                   {copiedKey === 'tags' ? 'Copied' : 'Copy'}
@@ -441,8 +437,8 @@ export function ExportVideoModal({
                     onClick={() => setResolutionPreset(preset.id)}
                     className={`studio-btn rounded-lg border px-3 py-2 text-left ${
                       active
-                        ? 'border-[#f59e0b] bg-[#f59e0b]/15 text-[#fde68a]'
-                        : 'border-[#252935] bg-[#0c0e13] text-[#c5cbd6] hover:border-[#3e4556]'
+                        ? 'border-indigo-400 bg-indigo-500/15 text-indigo-200'
+                        : 'border-[#252a36] bg-[#0b0d11] text-[#cbd5e1] hover:border-[#3a4254]'
                     }`}
                   >
                     <p className="text-xs font-semibold">{preset.title}</p>
@@ -477,7 +473,7 @@ export function ExportVideoModal({
                   checked={includeSubtitles}
                   disabled={rendering}
                   onChange={(e) => setIncludeSubtitles(e.target.checked)}
-                  className="accent-[#f59e0b]"
+                  className="accent-[#6366f1]"
                 />
                 Burn in YouTube subtitles
               </label>
@@ -487,7 +483,7 @@ export function ExportVideoModal({
                   checked={includeAmbientPad}
                   disabled={rendering}
                   onChange={(e) => setIncludeAmbientPad(e.target.checked)}
-                  className="accent-[#f59e0b]"
+                  className="accent-[#6366f1]"
                 />
                 Include SFX, risers, booms &amp; rain
               </label>
@@ -497,7 +493,7 @@ export function ExportVideoModal({
                   checked={enableBgm}
                   disabled={rendering || !includeAmbientPad}
                   onChange={(e) => setEnableBgm(e.target.checked)}
-                  className="accent-[#f59e0b]"
+                  className="accent-[#6366f1]"
                 />
                 Include auto-ducked storytelling BGM
               </label>
@@ -506,18 +502,18 @@ export function ExportVideoModal({
 
           {/* Audio Status Note */}
           <div className="flex items-start gap-2.5 rounded-lg border border-[#252935] bg-[#14171e] p-3.5 text-xs text-[#a5aebf]">
-            <Volume2 className="mt-0.5 h-4 w-4 shrink-0 text-[#f59e0b]" />
+            <Volume2 className="mt-0.5 h-4 w-4 shrink-0 text-indigo-400" />
             <p className="leading-relaxed">
               {voiceScenesCount > 0 ? (
                 <>
-                  <strong className="text-[#f1f3f5]">
+                  <strong className="text-[#f1f5f9]">
                     {voiceScenesCount} of {project.scenes.length} scenes
                   </strong>{' '}
                   have studio MP3 voiceover audio attached and will be muxed straight into the downloaded video.
                 </>
               ) : (
                 <>
-                  In zero-key browser mode, your device&apos;s neural voice plays live during Timeline preview. To bake spoken voice directly into the exported video file, add an OpenAI key in <strong className="text-[#f1f3f5]">API Keys &amp; Models</strong> or upload an MP3 inside the Script tab.
+                  In zero-key browser mode, your device&apos;s neural voice plays live during Timeline preview. To bake spoken voice directly into the exported video file, add an OpenAI key in <strong className="text-[#f1f5f9]">API Keys &amp; Models</strong> or upload an MP3 inside the Script tab.
                 </>
               )}
             </p>
@@ -525,19 +521,19 @@ export function ExportVideoModal({
 
           {/* Live Rendering Progress */}
           {rendering && (
-            <div className="space-y-2.5 rounded-lg border border-[#f59e0b]/40 bg-[#f59e0b]/10 p-4">
+            <div className="space-y-2.5 rounded-lg border border-indigo-500/40 bg-indigo-500/10 p-4">
               <div className="flex items-center justify-between text-xs">
-                <span className="flex items-center gap-2 font-medium text-[#fcd34d]">
+                <span className="flex items-center gap-2 font-medium text-indigo-200">
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   {sceneLabel || 'Preparing canvas frames...'}
                 </span>
-                <span className="font-mono font-semibold text-[#fcd34d] tabular-nums">
+                <span className="font-mono font-semibold text-indigo-200 tabular-nums">
                   {progress}%
                 </span>
               </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-[#0c0e13]">
+              <div className="h-2 w-full overflow-hidden rounded-full bg-[#0b0d11]">
                 <div
-                  className="studio-shimmer h-full bg-[#f59e0b] transition-all duration-150"
+                  className="studio-shimmer h-full bg-[#6366f1] transition-all duration-150"
                   style={{ width: `${progress}%` }}
                 />
               </div>
@@ -576,7 +572,7 @@ export function ExportVideoModal({
               <button
                 type="button"
                 onClick={handleDownloadVideo}
-                className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#f59e0b] px-4 py-2.5 text-xs font-semibold text-[#0c0d10] hover:bg-[#fbbf24]"
+                className="studio-btn flex w-full items-center justify-center gap-2 rounded-lg bg-[#6366f1] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#818cf8]"
               >
                 <Download className="h-4 w-4" />
                 Download .{resultExt.toUpperCase()} Video
@@ -587,12 +583,12 @@ export function ExportVideoModal({
         )}
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#222630] px-6 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#252a36] px-6 py-3.5">
           <button
             type="button"
             disabled={rendering || zipping}
             onClick={() => void handleExportZip()}
-            className="flex items-center gap-2 rounded-lg border border-[#2c313d] bg-[#171a21] px-3.5 py-2 text-xs font-medium text-[#d4dae4] hover:border-[#495164] disabled:opacity-50"
+            className="studio-btn flex items-center gap-2 rounded-lg border border-[#2c313d] bg-[#181c25] px-3.5 py-2 text-xs font-medium text-[#e2e8f0] hover:border-[#3a4254] disabled:opacity-50"
           >
             {zipping ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Archive className="h-3.5 w-3.5" />}
             Download Asset Pack (.zip)
@@ -602,7 +598,7 @@ export function ExportVideoModal({
             type="button"
             disabled={rendering}
             onClick={() => void handleRender()}
-            className="flex items-center gap-2 rounded-lg bg-[#f59e0b] px-5 py-2 text-xs font-semibold text-[#0c0d10] hover:bg-[#fbbf24] disabled:opacity-60"
+            className="studio-btn flex items-center gap-2 rounded-lg bg-[#6366f1] px-5 py-2 text-xs font-semibold text-white hover:bg-[#818cf8] disabled:opacity-60"
           >
             {rendering ? (
               <Loader2 className="h-4 w-4 animate-spin" />

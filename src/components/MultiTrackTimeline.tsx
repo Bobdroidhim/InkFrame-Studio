@@ -164,7 +164,7 @@ export function MultiTrackTimeline({
         <div className="flex items-center gap-3">
           {onSfxVolumeChange && (
             <label className="hidden items-center gap-2 text-[11px] text-[#9098a9] sm:flex">
-              <Volume2 className="h-3.5 w-3.5 text-[#f59e0b]" />
+              <Volume2 className="h-3.5 w-3.5 text-indigo-400" />
               <span>SFX</span>
               <input
                 type="range"
@@ -174,7 +174,7 @@ export function MultiTrackTimeline({
                 value={sfxVolume}
                 onChange={(e) => onSfxVolumeChange(Number(e.target.value))}
                 aria-label="Ambient SFX and rain volume"
-                className="w-20 accent-[#f59e0b]"
+                className="w-20 accent-[#6366f1]"
               />
               <span className="w-7 font-mono text-[10px] tabular-nums">
                 {Math.round(sfxVolume * 100)}%
@@ -185,7 +185,7 @@ export function MultiTrackTimeline({
           <button
             type="button"
             onClick={onAddScene}
-            className="studio-btn flex h-7 items-center gap-1 rounded-md border border-[#2c3240] bg-[#1a1e27] px-2.5 text-[11px] font-medium text-[#e2e6ed] hover:border-[#f59e0b]"
+            className="studio-btn flex h-7 items-center gap-1 rounded-md border border-[#2c3240] bg-[#1a1e27] px-2.5 text-[11px] font-medium text-[#e2e6ed] hover:border-indigo-400"
           >
             <Plus className="h-3 w-3" />
             Add Scene
@@ -199,7 +199,7 @@ export function MultiTrackTimeline({
                     disabled={scenes.findIndex((s) => s.id === activeSceneId) <= 0}
                     onClick={() => onMoveScene(activeSceneId, -1)}
                     title="Move scene earlier"
-                    className="studio-btn flex h-7 w-7 items-center justify-center rounded-md border border-[#2c3240] bg-[#1a1e27] text-[#b0b7c4] hover:border-[#f59e0b] hover:text-white disabled:opacity-35"
+                    className="studio-btn flex h-7 w-7 items-center justify-center rounded-md border border-[#2c3240] bg-[#1a1e27] text-[#b0b7c4] hover:border-indigo-400 hover:text-white disabled:opacity-35"
                   >
                     <ArrowLeft className="h-3 w-3" />
                   </button>
@@ -208,7 +208,7 @@ export function MultiTrackTimeline({
                     disabled={scenes.findIndex((s) => s.id === activeSceneId) >= scenes.length - 1}
                     onClick={() => onMoveScene(activeSceneId, 1)}
                     title="Move scene later"
-                    className="studio-btn flex h-7 w-7 items-center justify-center rounded-md border border-[#2c3240] bg-[#1a1e27] text-[#b0b7c4] hover:border-[#f59e0b] hover:text-white disabled:opacity-35"
+                    className="studio-btn flex h-7 w-7 items-center justify-center rounded-md border border-[#2c3240] bg-[#1a1e27] text-[#b0b7c4] hover:border-indigo-400 hover:text-white disabled:opacity-35"
                   >
                     <ArrowRight className="h-3 w-3" />
                   </button>
@@ -247,7 +247,7 @@ export function MultiTrackTimeline({
             <span className="truncate">Background</span>
           </div>
           <div className="flex h-12 items-center gap-2 border-b border-[#1a1e27] px-3">
-            <User className="h-3.5 w-3.5 shrink-0 text-[#f59e0b]" />
+            <User className="h-3.5 w-3.5 shrink-0 text-indigo-400" />
             <span className="truncate">Character</span>
           </div>
           <div className="flex h-10 items-center gap-2 border-b border-[#1a1e27] px-3">
@@ -265,10 +265,10 @@ export function MultiTrackTimeline({
           <div className="relative flex h-full flex-col" style={{ width: `${totalWidthPx + 32}px` }}>
             {/* Playhead Indicator Line */}
             <div
-              className="pointer-events-none absolute bottom-0 top-0 z-20 w-[2px] bg-[#f59e0b]"
+              className="pointer-events-none absolute bottom-0 top-0 z-20 w-[2px] bg-[#6366f1]"
               style={{ left: `${playheadLeftPx + 8}px` }}
             >
-              <div className="absolute -left-[5px] top-0 h-3 w-3 rounded-b-sm bg-[#f59e0b]" />
+              <div className="absolute -left-[5px] top-0 h-3 w-3 rounded-b-sm bg-[#6366f1]" />
             </div>
 
             {/* Time Ruler (Click or Drag to Scrub) */}
@@ -306,7 +306,7 @@ export function MultiTrackTimeline({
                     style={{ width: `${widthPx}px` }}
                     className={`relative h-9 shrink-0 cursor-pointer overflow-hidden rounded-md border transition-colors ${
                       selected
-                        ? 'border-[#f59e0b] ring-1 ring-[#f59e0b]/40'
+                        ? 'border-indigo-400 ring-1 ring-indigo-500/40'
                         : 'border-[#2b3140] hover:border-[#4b556a]'
                     }`}
                   >
@@ -318,7 +318,7 @@ export function MultiTrackTimeline({
                     />
                     <div className="absolute inset-0 flex items-center justify-between bg-gradient-to-r from-black/75 via-black/35 to-black/65 px-2 text-[10px]">
                       <span className="flex min-w-0 items-center gap-1 truncate font-semibold text-white">
-                        {scene.videoUrl && <Video className="h-3 w-3 shrink-0 text-[#fcd34d]" />}
+                        {scene.videoUrl && <Video className="h-3 w-3 shrink-0 text-indigo-300" />}
                         <span className="truncate">{scene.chapterTitle}</span>
                       </span>
                       <button
@@ -328,7 +328,7 @@ export function MultiTrackTimeline({
                           onQuickSwapCamera(scene.id);
                         }}
                         title="Click to cycle camera motion"
-                        className="ml-1 shrink-0 rounded bg-black/70 px-1.5 py-0.5 font-mono text-[9px] text-[#fcd34d] hover:bg-[#f59e0b] hover:text-black"
+                        className="ml-1 shrink-0 rounded bg-black/70 px-1.5 py-0.5 font-mono text-[9px] text-indigo-300 hover:bg-[#6366f1] hover:text-white"
                       >
                         {cam}
                       </button>
@@ -354,7 +354,7 @@ export function MultiTrackTimeline({
                     style={{ width: `${widthPx}px` }}
                     className={`flex h-9 shrink-0 cursor-pointer items-center gap-2 overflow-hidden rounded-md border px-1.5 transition-colors ${
                       selected
-                        ? 'border-[#f59e0b] bg-[#f59e0b]/20'
+                        ? 'border-indigo-400 bg-indigo-500/20'
                         : 'border-[#332c20] bg-[#1e1a14] hover:border-[#6e5628]'
                     }`}
                   >
@@ -366,7 +366,7 @@ export function MultiTrackTimeline({
                       className="h-full w-full object-contain"
                     />
                     <div className="min-w-0">
-                      <p className="truncate text-[10px] font-semibold text-[#fde68a]">
+                      <p className="truncate text-[10px] font-semibold text-indigo-200">
                         {exprLabel}
                       </p>
                       <p className="truncate font-mono text-[9px] text-[#b09f7a]">
@@ -427,7 +427,7 @@ export function MultiTrackTimeline({
                             scene.audioUrl
                               ? 'bg-violet-400/90'
                               : selected
-                              ? 'bg-[#f59e0b]/75'
+                              ? 'bg-indigo-500/75'
                               : 'bg-[#4f586e]'
                           } ${animateWave ? 'studio-wave-active' : ''}`}
                           style={{

@@ -62,8 +62,8 @@ export function SettingsModal({
 
         <div className="space-y-5 p-5">
           {/* Prominent Replay Tutorial Action */}
-          <div className="space-y-2.5 rounded-xl border border-[#f59e0b]/40 bg-[#f59e0b]/10 p-4">
-            <p className="text-xs font-semibold text-[#fcd34d]">Need a refresher?</p>
+          <div className="space-y-2.5 rounded-xl border border-indigo-400/40 bg-indigo-500/10 p-4">
+            <p className="text-xs font-semibold text-indigo-300">Need a refresher?</p>
             <p className="text-xs leading-relaxed text-[#d4dae4]">
               Replay the animated 5-step walkthrough covering free API keys, 1-Click Beginner Mode, poses, lip-sync, and video export.
             </p>
@@ -73,7 +73,7 @@ export function SettingsModal({
                 onClose();
                 onLaunchTutorial();
               }}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#f59e0b] px-4 py-2.5 text-xs font-bold text-[#0c0d10] hover:bg-[#fbbf24]"
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#6366f1] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#818cf8]"
             >
               <Sparkles className="h-4 w-4" />
               View Animated Tutorial / Quick-Start Guide
@@ -90,7 +90,7 @@ export function SettingsModal({
               type="checkbox"
               checked={showTutorialOnStartup}
               onChange={(e) => onToggleTutorialOnStartup(e.target.checked)}
-              className="h-4 w-4 accent-[#f59e0b]"
+              className="h-4 w-4 accent-[#6366f1]"
             />
           </label>
 
@@ -106,7 +106,7 @@ export function SettingsModal({
                   onClick={() => onSubtitleStyleChange(st.id)}
                   className={`rounded-md py-1.5 text-xs font-medium transition-colors ${
                     subtitleStyle === st.id
-                      ? 'bg-[#252a36] text-[#fcd34d]'
+                      ? 'bg-[#252a36] text-indigo-300'
                       : 'text-[#8891a2] hover:text-white'
                   }`}
                 >
@@ -124,7 +124,7 @@ export function SettingsModal({
                 onClose();
                 onOpenApiKeys();
               }}
-              className="rounded-lg border border-[#2c313d] bg-[#171a21] px-3.5 py-2 text-xs font-medium text-[#e2e6ed] hover:border-[#f59e0b]"
+              className="rounded-lg border border-[#2c313d] bg-[#171a21] px-3.5 py-2 text-xs font-medium text-[#e2e6ed] hover:border-indigo-400"
             >
               Manage API Keys
             </button>

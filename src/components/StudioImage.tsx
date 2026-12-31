@@ -103,7 +103,7 @@ export function StudioImage({
       {!loaded && (
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-br from-[#191c25] via-[#13161e] to-[#0f1117]"
+          className="studio-shimmer absolute inset-0 bg-gradient-to-br from-[#181c25] via-[#12151c] to-[#0b0d11]"
         />
       )}
       {src && (

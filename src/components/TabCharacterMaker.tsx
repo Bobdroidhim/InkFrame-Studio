@@ -289,9 +289,9 @@ export function TabCharacterMaker({
           <button
             type="button"
             onClick={handleRandomize}
-            className="studio-btn flex items-center gap-2 rounded-lg border border-[#2c313d] bg-[#181b22] px-3.5 py-2 text-xs font-medium text-[#e2e6ed] whitespace-nowrap hover:border-[#f59e0b]"
+            className="studio-btn flex items-center gap-2 rounded-lg border border-[#2c313d] bg-[#181b22] px-3.5 py-2 text-xs font-medium text-[#e2e6ed] whitespace-nowrap hover:border-indigo-400"
           >
-            <Dices className="h-3.5 w-3.5 text-[#f59e0b]" />
+            <Dices className="h-3.5 w-3.5 text-indigo-400" />
             Randomize
           </button>
           <button
@@ -305,7 +305,7 @@ export function TabCharacterMaker({
           <button
             type="button"
             onClick={() => void handleSaveCurrentSprite()}
-            className="studio-btn flex items-center gap-2 rounded-lg bg-[#f59e0b] px-4 py-2 text-xs font-semibold text-[#0c0d10] whitespace-nowrap hover:bg-[#fbbf24]"
+            className="studio-btn flex items-center gap-2 rounded-lg bg-[#6366f1] px-4 py-2 text-xs font-semibold text-white whitespace-nowrap hover:bg-[#818cf8]"
           >
             <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
             Send to Stage
@@ -314,8 +314,8 @@ export function TabCharacterMaker({
       </div>
 
       {queueStatus.busy && queueStatus.message && (
-        <div className="flex items-center gap-2.5 rounded-xl border border-[#f59e0b]/40 bg-[#f59e0b]/10 px-4 py-2.5 text-xs text-[#fde68a]">
-          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#f59e0b]" />
+        <div className="flex items-center gap-2.5 rounded-xl border border-indigo-400/40 bg-indigo-500/10 px-4 py-2.5 text-xs text-indigo-200">
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-indigo-400" />
           <span className="font-medium tabular-nums">{queueStatus.message}</span>
         </div>
       )}
@@ -374,7 +374,7 @@ export function TabCharacterMaker({
                     aria-pressed={previewLayer === 'sprite'}
                     onClick={() => setPreviewLayer('sprite')}
                     className={`rounded px-2 py-0.5 text-[10px] font-semibold ${
-                      previewLayer === 'sprite' ? 'bg-[#f59e0b] text-[#0c0d10]' : 'text-[#cbd5e1]'
+                      previewLayer === 'sprite' ? 'bg-[#6366f1] text-white' : 'text-[#cbd5e1]'
                     }`}
                   >
                     2D Sprite
@@ -384,7 +384,7 @@ export function TabCharacterMaker({
                     aria-pressed={previewLayer === 'ai'}
                     onClick={() => setPreviewLayer('ai')}
                     className={`rounded px-2 py-0.5 text-[10px] font-semibold ${
-                      previewLayer === 'ai' ? 'bg-[#f59e0b] text-[#0c0d10]' : 'text-[#cbd5e1]'
+                      previewLayer === 'ai' ? 'bg-[#6366f1] text-white' : 'text-[#cbd5e1]'
                     }`}
                   >
                     AI Portrait
@@ -394,7 +394,7 @@ export function TabCharacterMaker({
 
               {generating && (
                 <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-[#0c0d10]/85 px-6 text-center backdrop-blur-xs">
-                  <Loader2 className="h-8 w-8 animate-spin text-[#f59e0b]" />
+                  <Loader2 className="h-8 w-8 animate-spin text-indigo-400" />
                   <p className="text-sm font-medium text-[#f1f3f5]">
                     {queueStatus.message || `Illustrating ${activeExpression.shortLabel} anime portrait...`}
                   </p>
@@ -402,7 +402,7 @@ export function TabCharacterMaker({
               )}
 
               {savedToast && (
-                <div className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 rounded-md border border-[#f59e0b]/40 bg-[#0c0d10]/90 px-3 py-1.5 text-xs font-medium text-[#fcd34d]">
+                <div className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 rounded-md border border-indigo-400/40 bg-[#0c0d10]/90 px-3 py-1.5 text-xs font-medium text-indigo-300">
                   {savedToast}
                 </div>
               )}
@@ -445,7 +445,7 @@ export function TabCharacterMaker({
                 onClick={() => updateAvatar({ flipHorizontal: !avatarConfig.flipHorizontal })}
                 className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
                   avatarConfig.flipHorizontal
-                    ? 'border-[#f59e0b] bg-[#f59e0b]/15 text-[#fcd34d]'
+                    ? 'border-indigo-400 bg-indigo-500/15 text-indigo-300'
                     : 'border-[#2c313d] bg-[#181b22] text-[#b0b7c4] hover:text-[#f1f3f5]'
                 }`}
               >
@@ -472,7 +472,7 @@ export function TabCharacterMaker({
                   onReferenceChange(captured);
                   showNotice('Locked current anime portrait as reference');
                 }}
-                className="rounded-md border border-[#2c313d] bg-[#1b1f27] px-2.5 py-1.5 text-[11px] font-medium text-[#d4dae4] whitespace-nowrap transition-colors hover:border-[#f59e0b]/60"
+                className="rounded-md border border-[#2c313d] bg-[#1b1f27] px-2.5 py-1.5 text-[11px] font-medium text-[#d4dae4] whitespace-nowrap transition-colors hover:border-indigo-400/60"
               >
                 Lock Current
               </button>
@@ -516,7 +516,7 @@ export function TabCharacterMaker({
                 }}
                 className={`flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed px-4 py-5 text-center transition-colors ${
                   isDragging
-                    ? 'border-[#f59e0b] bg-[#f59e0b]/10'
+                    ? 'border-indigo-400 bg-indigo-500/10'
                     : 'border-[#333947] bg-[#0e1015] hover:border-[#4c5569]'
                 }`}
               >
@@ -561,7 +561,7 @@ export function TabCharacterMaker({
                     onClick={() => updateAvatar({ expression: expr.id as ExpressionId })}
                     className={`rounded-lg border px-3 py-2.5 text-left text-xs font-medium transition-colors ${
                       active
-                        ? 'border-[#f59e0b] bg-[#f59e0b]/15 text-[#fcd34d]'
+                        ? 'border-indigo-400 bg-indigo-500/15 text-indigo-300'
                         : 'border-[#282d38] bg-[#0e1015] text-[#c5cbd6] hover:border-[#3e4556] hover:text-[#f1f3f5]'
                     }`}
                   >
@@ -589,7 +589,7 @@ export function TabCharacterMaker({
                   min={1}
                   value={seed}
                   onChange={(e) => onSeedChange(Math.max(1, Number(e.target.value) || 100000))}
-                  className="h-10 rounded-lg border border-[#2c313d] bg-[#0e1015] px-3 font-mono text-xs tabular-nums text-[#fcd34d]"
+                  className="h-10 rounded-lg border border-[#2c313d] bg-[#0e1015] px-3 font-mono text-xs tabular-nums text-indigo-300"
                 />
               </label>
             </div>
@@ -598,7 +598,7 @@ export function TabCharacterMaker({
               type="button"
               onClick={() => void handleGenerateAnimePortrait()}
               disabled={generating}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#f59e0b] px-4 py-2.5 text-xs font-semibold text-[#0c0d10] whitespace-nowrap transition-colors hover:bg-[#fbbf24] disabled:opacity-60"
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#6366f1] px-4 py-2.5 text-xs font-semibold text-white whitespace-nowrap transition-colors hover:bg-[#818cf8] disabled:opacity-60"
             >
               {generating ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -611,16 +611,16 @@ export function TabCharacterMaker({
             </button>
 
             {errorMsg && (
-              <div className="flex items-start justify-between gap-2 rounded-lg border border-amber-500/35 bg-amber-950/35 px-3 py-2 text-xs text-amber-200">
+              <div className="flex items-start justify-between gap-2 rounded-lg border border-indigo-500/35 bg-indigo-950/35 px-3 py-2 text-xs text-indigo-200">
                 <span className="flex items-start gap-1.5">
-                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-400" />
                   {errorMsg}
                 </span>
                 <button
                   type="button"
                   disabled={generating}
                   onClick={() => void handleGenerateAnimePortrait()}
-                  className="shrink-0 rounded border border-amber-400/40 px-2 py-0.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/20"
+                  className="shrink-0 rounded border border-indigo-400/40 px-2 py-0.5 text-[11px] font-semibold text-indigo-200 hover:bg-indigo-500/20"
                 >
                   Retry
                 </button>
@@ -746,7 +746,7 @@ export function TabCharacterMaker({
                           onClick={() => row.onPick(s.hex)}
                           className={`h-6 w-6 rounded-md border transition-transform hover:scale-110 ${
                             active
-                              ? 'border-white ring-2 ring-[#f59e0b]'
+                              ? 'border-white ring-2 ring-indigo-500'
                               : 'border-[#333947]'
                           }`}
                           style={{ backgroundColor: s.hex }}
@@ -771,7 +771,7 @@ export function TabCharacterMaker({
 
           {/* Locked Dark Anime Style Suffix */}
           <div className="rounded-xl border border-[#272b35] bg-[#12141a] p-4">
-            <div className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-[#fcd34d]">
+            <div className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-indigo-300">
               <Lock className="h-3.5 w-3.5" />
               Locked Dark Anime / Webtoon Style Suffix
             </div>

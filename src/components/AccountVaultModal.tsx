@@ -89,7 +89,7 @@ const PROVIDER_META: Record<
   openrouter: {
     name: 'OpenRouter',
     placeholder: 'sk-or-v1-...',
-    defaultText: 'meta-llama/llama-3.3-70b-instruct:free',
+    defaultText: 'z-ai/glm-5.3:free',
   },
   openai: {
     name: 'OpenAI (GPT + 4K Image + TTS)',
@@ -483,7 +483,7 @@ export function AccountVaultModal({
                 {authUser?.displayName || activeProfile.username} — Account &amp; API Vault
               </h2>
               <p className="flex items-center gap-1.5 text-xs text-[#8d95a6]">
-                <ShieldCheck className="h-3.5 w-3.5 text-[#f59e0b]" />
+                <ShieldCheck className="h-3.5 w-3.5 text-indigo-400" />
                 {authUser
                   ? `Signed in (${authUser.email}) · API keys stay local`
                   : 'Sign in for cloud project sync or use local IndexedDB'}
@@ -498,7 +498,7 @@ export function AccountVaultModal({
                 onClose();
                 onOpenProjects();
               }}
-              className="flex h-8 items-center gap-1.5 rounded-lg border border-[#2d3240] bg-[#171a22] px-3 text-xs font-medium text-[#dce1ea] hover:border-[#f59e0b]"
+              className="flex h-8 items-center gap-1.5 rounded-lg border border-[#2d3240] bg-[#171a22] px-3 text-xs font-medium text-[#dce1ea] hover:border-indigo-400"
             >
               <FolderOpen className="h-3.5 w-3.5" />
               My Projects
@@ -533,7 +533,7 @@ export function AccountVaultModal({
             Cloud Account
             {authUser && <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />}
             {tab === 'cloud' && (
-              <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#f59e0b]" />
+              <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#6366f1]" />
             )}
           </button>
 
@@ -549,7 +549,7 @@ export function AccountVaultModal({
             <KeyRound className="h-3.5 w-3.5" />
             My API Keys ({activeProfile.apiKeys.length})
             {tab === 'keys' && (
-              <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#f59e0b]" />
+              <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#6366f1]" />
             )}
           </button>
 
@@ -565,7 +565,7 @@ export function AccountVaultModal({
             <UserPlus className="h-3.5 w-3.5" />
             Profiles &amp; Backup ({profiles.length})
             {tab === 'profile' && (
-              <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#f59e0b]" />
+              <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#6366f1]" />
             )}
           </button>
         </div>
@@ -607,7 +607,7 @@ export function AccountVaultModal({
                     onClick={() => handleToggleMode(true)}
                     className={`rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                       activeProfile.freeBrowserMode
-                        ? 'bg-[#f59e0b] text-[#0c0d10]'
+                        ? 'bg-[#6366f1] text-white'
                         : 'text-[#8d95a6] hover:text-white'
                     }`}
                   >
@@ -630,12 +630,12 @@ export function AccountVaultModal({
 
               {/* Zero-Key Notice Banner inside API Keys Tab */}
               {!activeProfile.freeBrowserMode && activeProfile.apiKeys.length === 0 && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/45 bg-amber-950/35 px-4 py-3 text-xs text-amber-100">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-500/45 bg-indigo-950/35 px-4 py-3 text-xs text-indigo-100">
                   <div className="min-w-0">
-                    <p className="font-semibold text-[#fcd34d]">
+                    <p className="font-semibold text-indigo-300">
                       API Key Mode is active with 0 saved keys
                     </p>
-                    <p className="mt-0.5 text-[11px] text-amber-200/85">
+                    <p className="mt-0.5 text-[11px] text-indigo-200/85">
                       Paste a free Gemini or OpenRouter key below, or switch right back to 100% Free Offline Mode.
                     </p>
                   </div>
@@ -643,14 +643,14 @@ export function AccountVaultModal({
                     <button
                       type="button"
                       onClick={() => keyInputRef.current?.focus()}
-                      className="rounded-lg border border-amber-400/50 bg-[#161922] px-3 py-1.5 text-[11px] font-semibold text-[#fcd34d] hover:bg-[#1f2431]"
+                      className="rounded-lg border border-indigo-400/50 bg-[#161922] px-3 py-1.5 text-[11px] font-semibold text-indigo-300 hover:bg-[#1f2431]"
                     >
                       Add Key Below
                     </button>
                     <button
                       type="button"
                       onClick={() => handleToggleMode(true)}
-                      className="rounded-lg bg-[#f59e0b] px-3 py-1.5 text-[11px] font-bold text-[#0c0d10] hover:bg-[#fbbf24]"
+                      className="rounded-lg bg-[#6366f1] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#818cf8]"
                     >
                       Switch to Free Offline Mode
                     </button>
@@ -661,7 +661,7 @@ export function AccountVaultModal({
               {/* Plain-English Guide */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="rounded-lg border border-[#232732] bg-[#13161d] px-3.5 py-2.5 text-[11px] text-[#a5aebf]">
-                  <span className="font-semibold text-[#fcd34d]">Offline Mode (Free):</span> Built-in 2D
+                  <span className="font-semibold text-indigo-300">Offline Mode (Free):</span> Built-in 2D
                   character builder, starter backgrounds, story templates &amp; device voice. No key needed.
                 </div>
                 <div className="rounded-lg border border-[#232732] bg-[#13161d] px-3.5 py-2.5 text-[11px] text-[#a5aebf]">
@@ -675,7 +675,7 @@ export function AccountVaultModal({
                 <label className="flex flex-col gap-1.5">
                   <span className="flex items-center justify-between text-xs font-medium text-[#b5bcc9]">
                     <span>Active Script AI</span>
-                    <span className="rounded bg-[#1a1f29] px-1.5 py-0.5 font-mono text-[10px] text-[#fcd34d]">
+                    <span className="rounded bg-[#1a1f29] px-1.5 py-0.5 font-mono text-[10px] text-indigo-300">
                       {activeProfile.freeBrowserMode || activeProfile.activeTextProvider === 'browser'
                         ? 'Free'
                         : activeProfile.activeTextProvider === 'gemini' ||
@@ -712,7 +712,7 @@ export function AccountVaultModal({
                 <label className="flex flex-col gap-1.5">
                     <span className="flex items-center justify-between text-xs font-medium text-[#b5bcc9]">
                     <span>Active 4K Image AI</span>
-                    <span className="rounded bg-[#1a1f29] px-1.5 py-0.5 font-mono text-[10px] text-[#fcd34d]">
+                    <span className="rounded bg-[#1a1f29] px-1.5 py-0.5 font-mono text-[10px] text-indigo-300">
                       {activeProfile.freeBrowserMode || activeProfile.activeImageProvider === 'browser'
                         ? 'Free'
                         : activeProfile.activeImageProvider === 'gemini' ||
@@ -736,7 +736,7 @@ export function AccountVaultModal({
                     }}
                     className="h-9 rounded-lg border border-[#2b303c] bg-[#0c0e13] px-3 text-xs text-[#f1f3f5]"
                   >
-                    <option value="browser">Cloudflare Flux / Pollinations Fallback [Free]</option>
+                    <option value="browser">Pollinations Fallback [Free]</option>
                     <option value="gemini">Google AI Studio (Nano Banana 3 4K) [Free Tier]</option>
                     <option value="openrouter">OpenRouter Image Model [Free Tier / Paid]</option>
                     <option value="fal">Fal.ai (Flux Pro 1.1 Ultra 4K) [Paid API]</option>
@@ -752,7 +752,7 @@ export function AccountVaultModal({
                         activeProfile.freeBrowserMode ||
                         (activeProfile.activeVideoProvider ?? 'none') === 'none'
                           ? 'bg-emerald-500/15 text-emerald-300'
-                          : 'bg-amber-500/15 text-[#fcd34d]'
+                          : 'bg-indigo-500/15 text-indigo-300'
                       }`}
                     >
                       {activeProfile.freeBrowserMode ||
@@ -798,7 +798,7 @@ export function AccountVaultModal({
                       type="button"
                       onClick={() => void handleFetchOpenRouter()}
                       disabled={orLoading}
-                      className="flex items-center gap-1 rounded-md border border-[#2f3543] bg-[#1b1f29] px-2.5 py-1 text-[11px] font-medium text-[#d4dae4] hover:border-[#f59e0b]"
+                      className="flex items-center gap-1 rounded-md border border-[#2f3543] bg-[#1b1f29] px-2.5 py-1 text-[11px] font-medium text-[#d4dae4] transition-colors hover:border-indigo-400"
                     >
                       {orLoading ? (
                         <Loader2 className="h-3 w-3 animate-spin" />
@@ -850,78 +850,100 @@ export function AccountVaultModal({
                     type="button"
                     disabled={!newKeyValue.trim()}
                     onClick={handleAddKey}
-                    className="flex h-9 items-center justify-center gap-1 rounded-lg bg-[#f59e0b] px-3 text-xs font-bold text-[#0c0d10] hover:bg-[#fbbf24] disabled:opacity-40 sm:col-span-2"
+                    className="flex h-9 items-center justify-center gap-1 rounded-lg bg-[#6366f1] px-3 text-xs font-semibold text-white transition-all hover:bg-[#818cf8] active:scale-[0.97] disabled:opacity-40 sm:col-span-2"
                   >
                     <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
                     Save Key
                   </button>
                 </div>
 
-                {/* Optional OpenRouter searchable picker */}
+                {/* Optional OpenRouter searchable picker + custom model ID */}
                 {newProvider === 'openrouter' && (
-                  <div className="relative">
-                    <button
-                      type="button"
-                      onClick={() => setOrDropdownOpen((v) => !v)}
-                      className="flex h-8 w-full items-center justify-between rounded-md border border-[#2b303c] bg-[#0c0e13] px-2.5 font-mono text-[11px] text-[#dce1ea]"
-                    >
-                      <span className="truncate">Default model: {newTextModel}</span>
-                      <ChevronDown className="h-3.5 w-3.5 text-[#767f91]" />
-                    </button>
-                    {orDropdownOpen && (
-                      <div className="absolute left-0 right-0 top-9 z-40 rounded-lg border border-[#323846] bg-[#14171e] p-2 shadow-2xl">
-                        <div className="mb-1.5 flex items-center gap-1.5 rounded border border-[#2b303c] bg-[#0c0e13] px-2">
-                          <Search className="h-3 w-3 text-[#767f91]" />
-                          <input
-                            type="text"
-                            value={orSearch}
-                            onChange={(e) => setOrSearch(e.target.value)}
-                            placeholder="Search OpenRouter models..."
-                            className="h-7 w-full bg-transparent text-[11px] text-white focus:outline-none"
-                          />
+                  <div className="space-y-2">
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setOrDropdownOpen((v) => !v)}
+                        className="flex h-8 w-full items-center justify-between rounded-md border border-[#2b303c] bg-[#0c0e13] px-2.5 font-mono text-[11px] text-[#dce1ea] transition-colors hover:border-[#3a4254]"
+                      >
+                        <span className="truncate">Default model: {newTextModel}</span>
+                        <ChevronDown className="h-3.5 w-3.5 text-[#767f91]" />
+                      </button>
+                      {orDropdownOpen && (
+                        <div className="absolute left-0 right-0 top-9 z-40 rounded-lg border border-[#323846] bg-[#14171e] p-2 shadow-2xl">
+                          <div className="mb-1.5 flex items-center gap-1.5 rounded border border-[#2b303c] bg-[#0c0e13] px-2">
+                            <Search className="h-3 w-3 text-[#767f91]" />
+                            <input
+                              type="text"
+                              value={orSearch}
+                              onChange={(e) => setOrSearch(e.target.value)}
+                              placeholder="Search OpenRouter models..."
+                              className="h-7 w-full bg-transparent text-[11px] text-white focus:outline-none"
+                            />
+                          </div>
+                          <div className="mb-1.5 flex gap-1 rounded bg-[#0c0e13] p-0.5">
+                            {(['free', 'image', 'all'] as const).map((f) => (
+                              <button
+                                key={f}
+                                type="button"
+                                aria-pressed={orFilter === f}
+                                onClick={() => setOrFilter(f)}
+                                className={`flex-1 rounded py-0.5 text-[10px] font-medium transition-colors ${
+                                  orFilter === f ? 'bg-[#252a36] text-indigo-300' : 'text-[#8891a2]'
+                                }`}
+                              >
+                                {f === 'free' ? 'Free only' : f === 'image' ? 'Image' : 'All'}
+                              </button>
+                            ))}
+                          </div>
+                          <div className="max-h-36 space-y-0.5 overflow-y-auto">
+                            {(orModels.length === 0
+                              ? FEATURED_OPENROUTER_FREE_MODELS.map((id) => ({
+                                  id,
+                                  name: id,
+                                  isFree: true,
+                                  supportsImage: false,
+                                }))
+                              : filteredOrModels
+                            ).map((m) => (
+                              <button
+                                key={m.id}
+                                type="button"
+                                onClick={() => {
+                                  setNewTextModel(m.id);
+                                  onSettingsChange({ ...settings, openrouterTextModel: m.id });
+                                  setOrDropdownOpen(false);
+                                }}
+                                className="flex w-full items-center justify-between rounded px-2 py-1 text-left font-mono text-[10px] text-[#dce1ea] hover:bg-[#202531]"
+                              >
+                                <span className="truncate">{m.id}</span>
+                                {m.isFree && (
+                                  <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-300">
+                                    FREE
+                                  </span>
+                                )}
+                              </button>
+                            ))}
+                          </div>
                         </div>
-                        <div className="mb-1.5 flex gap-1 rounded bg-[#0c0e13] p-0.5">
-                          {(['free', 'image', 'all'] as const).map((f) => (
-                            <button
-                              key={f}
-                              type="button"
-                              aria-pressed={orFilter === f}
-                              onClick={() => setOrFilter(f)}
-                              className={`flex-1 rounded py-0.5 text-[10px] font-medium ${
-                                orFilter === f ? 'bg-[#252a36] text-[#fcd34d]' : 'text-[#8891a2]'
-                              }`}
-                            >
-                              {f === 'free' ? 'Free only' : f === 'image' ? 'Image' : 'All'}
-                            </button>
-                          ))}
-                        </div>
-                        <div className="max-h-36 space-y-0.5 overflow-y-auto">
-                          {(orModels.length === 0
-                            ? FEATURED_OPENROUTER_FREE_MODELS.map((id) => ({
-                                id,
-                                name: id,
-                                isFree: true,
-                                supportsImage: false,
-                              }))
-                            : filteredOrModels
-                          ).map((m) => (
-                            <button
-                              key={m.id}
-                              type="button"
-                              onClick={() => {
-                                setNewTextModel(m.id);
-                                onSettingsChange({ ...settings, openrouterTextModel: m.id });
-                                setOrDropdownOpen(false);
-                              }}
-                              className="flex w-full items-center justify-between rounded px-2 py-1 text-left font-mono text-[10px] text-[#dce1ea] hover:bg-[#202531]"
-                            >
-                              <span className="truncate">{m.id}</span>
-                              {m.isFree && <span className="text-[#fcd34d]">FREE</span>}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
+                      )}
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[10px] font-medium text-[#94a3b8]">
+                        Custom OpenRouter Model ID (optional — paste any new :free model)
+                      </label>
+                      <input
+                        type="text"
+                        value={newTextModel}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setNewTextModel(val);
+                          onSettingsChange({ ...settings, openrouterTextModel: val });
+                        }}
+                        placeholder="e.g. z-ai/glm-5.3:free (falls back to openrouter/free)"
+                        className="h-8 rounded-md border border-[#2b303c] bg-[#0c0e13] px-2.5 font-mono text-[11px] text-[#f1f5f9] placeholder-[#525a6b] focus:border-indigo-500 focus:outline-none"
+                      />
+                    </div>
                   </div>
                 )}
               </div>
@@ -958,7 +980,7 @@ export function AccountVaultModal({
                         key={k.id}
                         className={`space-y-2.5 rounded-xl border p-3.5 ${
                           k.isDefault
-                            ? 'border-[#f59e0b]/60 bg-[#171a22]'
+                            ? 'border-indigo-400/60 bg-[#171a22]'
                             : 'border-[#252a36] bg-[#13161d]'
                         }`}
                       >
@@ -979,7 +1001,7 @@ export function AccountVaultModal({
                             <button
                               type="button"
                               onClick={() => handleSaveEditKey(k.id)}
-                              className="h-8 rounded-md bg-[#f59e0b] px-3 text-xs font-bold text-[#0c0d10]"
+                              className="h-8 rounded-md bg-[#6366f1] px-3 text-xs font-bold text-white"
                             >
                               Save
                             </button>
@@ -1000,7 +1022,7 @@ export function AccountVaultModal({
                                   {PROVIDER_META[k.provider].name}
                                 </span>
                                 {k.isDefault && (
-                                  <span className="text-[11px] font-semibold text-[#fcd34d]">
+                                  <span className="text-[11px] font-semibold text-indigo-300">
                                     · Default
                                   </span>
                                 )}
@@ -1035,12 +1057,12 @@ export function AccountVaultModal({
                                 type="button"
                                 disabled={testingId === k.id}
                                 onClick={() => void handleTestKey(k)}
-                                className="flex h-8 items-center gap-1 rounded-md border border-[#2f3545] bg-[#1b1f29] px-2.5 text-[11px] font-medium text-[#e2e6ed] hover:border-[#f59e0b]"
+                                className="flex h-8 items-center gap-1 rounded-md border border-[#2f3545] bg-[#1b1f29] px-2.5 text-[11px] font-medium text-[#e2e6ed] hover:border-indigo-400"
                               >
                                 {testingId === k.id ? (
                                   <Loader2 className="h-3 w-3 animate-spin" />
                                 ) : (
-                                  <Check className="h-3 w-3 text-[#f59e0b]" />
+                                  <Check className="h-3 w-3 text-indigo-400" />
                                 )}
                                 Test
                               </button>
@@ -1049,7 +1071,7 @@ export function AccountVaultModal({
                                 <button
                                   type="button"
                                   onClick={() => handleSetDefault(k)}
-                                  className="flex h-8 items-center gap-1 rounded-md border border-[#2f3545] bg-[#1b1f29] px-2.5 text-[11px] font-medium text-[#d4dae4] hover:border-[#f59e0b]"
+                                  className="flex h-8 items-center gap-1 rounded-md border border-[#2f3545] bg-[#1b1f29] px-2.5 text-[11px] font-medium text-[#d4dae4] hover:border-indigo-400"
                                 >
                                   <Star className="h-3 w-3" />
                                   Set Default
@@ -1113,7 +1135,7 @@ export function AccountVaultModal({
                   <button
                     type="button"
                     onClick={() => void handleExportBackup()}
-                    className="flex h-9 items-center gap-1.5 rounded-lg bg-[#f59e0b] px-3.5 text-xs font-bold text-[#0c0d10] hover:bg-[#fbbf24]"
+                    className="flex h-9 items-center gap-1.5 rounded-lg bg-[#6366f1] px-3.5 text-xs font-bold text-white hover:bg-[#818cf8]"
                   >
                     <Download className="h-3.5 w-3.5" />
                     Export Backup
@@ -1121,7 +1143,7 @@ export function AccountVaultModal({
                   <button
                     type="button"
                     onClick={() => backupInputRef.current?.click()}
-                    className="flex h-9 items-center gap-1.5 rounded-lg border border-[#323846] bg-[#1b1f29] px-3.5 text-xs font-medium text-[#e2e6ed] hover:border-[#f59e0b]"
+                    className="flex h-9 items-center gap-1.5 rounded-lg border border-[#323846] bg-[#1b1f29] px-3.5 text-xs font-medium text-[#e2e6ed] hover:border-indigo-400"
                   >
                     <Upload className="h-3.5 w-3.5" />
                     Import Backup
@@ -1137,15 +1159,15 @@ export function AccountVaultModal({
               </div>
 
               {backupNotice && (
-                <p className="rounded-lg border border-[#f59e0b]/40 bg-[#f59e0b]/10 px-3.5 py-2 text-xs font-medium text-[#fcd34d]">
+                <p className="rounded-lg border border-indigo-400/40 bg-indigo-500/10 px-3.5 py-2 text-xs font-medium text-indigo-300">
                   {backupNotice}
                 </p>
               )}
 
               {/* PIN Unlock Dialog */}
               {unlockTarget && (
-                <div className="space-y-2.5 rounded-xl border border-[#f59e0b]/60 bg-[#181c26] p-4">
-                  <div className="flex items-center gap-2 text-xs font-bold text-[#fcd34d]">
+                <div className="space-y-2.5 rounded-xl border border-indigo-400/60 bg-[#181c26] p-4">
+                  <div className="flex items-center gap-2 text-xs font-bold text-indigo-300">
                     <Lock className="h-4 w-4" />
                     Enter PIN for {unlockTarget.username}
                   </div>
@@ -1160,7 +1182,7 @@ export function AccountVaultModal({
                     <button
                       type="button"
                       onClick={() => void handleUnlockSubmit()}
-                      className="h-9 rounded-md bg-[#f59e0b] px-4 text-xs font-bold text-[#0c0d10]"
+                      className="h-9 rounded-md bg-[#6366f1] px-4 text-xs font-bold text-white"
                     >
                       Unlock
                     </button>
@@ -1183,7 +1205,7 @@ export function AccountVaultModal({
                   <button
                     type="button"
                     onClick={() => setCreatingProfile((v) => !v)}
-                    className="flex items-center gap-1 rounded-md border border-[#2f3545] bg-[#181c25] px-2.5 py-1.5 text-xs font-medium text-[#fcd34d] hover:border-[#f59e0b]"
+                    className="flex items-center gap-1 rounded-md border border-[#2f3545] bg-[#181c25] px-2.5 py-1.5 text-xs font-medium text-indigo-300 hover:border-indigo-400"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     New Profile
@@ -1224,7 +1246,7 @@ export function AccountVaultModal({
                             onClick={() => setNewAvatarId(opt.id)}
                             className={`rounded-full p-0.5 transition-transform ${
                               newAvatarId === opt.id
-                                ? 'scale-105 ring-2 ring-[#f59e0b]'
+                                ? 'scale-105 ring-2 ring-indigo-500'
                                 : 'opacity-75 hover:opacity-100'
                             }`}
                           >
@@ -1245,7 +1267,7 @@ export function AccountVaultModal({
                         type="button"
                         disabled={!newUsername.trim()}
                         onClick={() => void handleCreateProfileSubmit()}
-                        className="rounded-md bg-[#f59e0b] px-4 py-1.5 text-xs font-bold text-[#0c0d10] disabled:opacity-40"
+                        className="rounded-md bg-[#6366f1] px-4 py-1.5 text-xs font-bold text-white disabled:opacity-40"
                       >
                         Create Profile
                       </button>
@@ -1261,7 +1283,7 @@ export function AccountVaultModal({
                         key={p.id}
                         className={`flex items-center justify-between gap-3 rounded-xl border p-3 ${
                           isActive
-                            ? 'border-[#f59e0b]/70 bg-[#f59e0b]/10'
+                            ? 'border-indigo-400/70 bg-indigo-500/10'
                             : 'border-[#252a36] bg-[#13161d]'
                         }`}
                       >
@@ -1285,7 +1307,7 @@ export function AccountVaultModal({
 
                         <div className="flex shrink-0 items-center gap-1.5">
                           {isActive && (
-                            <span className="text-[10px] font-bold text-[#fcd34d]">ACTIVE</span>
+                            <span className="text-[10px] font-bold text-indigo-300">ACTIVE</span>
                           )}
                           {profiles.length > 1 && !isActive && (
                             confirmDeleteProfileId === p.id ? (

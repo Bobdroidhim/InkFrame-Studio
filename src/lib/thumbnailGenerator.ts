@@ -184,40 +184,62 @@ export async function renderYouTubeThumbnailDataUrl(
   ctx.fillText('ANIMATED STORY', 76, 148);
   ctx.restore();
 
-  // Massive high-CTR stacked title hook
+  // Massive high-CTR stacked title hook (adaptive 2-line wrap)
   const hookText = (hookOverride?.trim() || buildAutoThumbnailHook(project.title)).toUpperCase();
   const words = hookText.split(/\s+/).filter(Boolean);
   const lines: string[] = [];
+
   if (words.length <= 2) {
     lines.push(words.join(' '));
   } else if (words.length === 3) {
     lines.push(words.slice(0, 1).join(' '));
     lines.push(words.slice(1).join(' '));
   } else {
-    const mid = Math.ceil(words.length / 2);
-    lines.push(words.slice(0, mid).join(' '));
-    lines.push(words.slice(mid).join(' '));
+    // Balance characters across max 2 lines
+    const totalChars = words.reduce((sum, w) => sum + w.length, 0);
+    let runningChars = 0;
+    let splitIdx = 1;
+    for (let i = 0; i < words.length - 1; i++) {
+      runningChars += words[i].length;
+      if (runningChars >= totalChars / 2) {
+        splitIdx = i + 1;
+        break;
+      }
+    }
+    lines.push(words.slice(0, splitIdx).join(' '));
+    lines.push(words.slice(splitIdx).join(' '));
   }
 
   ctx.save();
   ctx.textBaseline = 'top';
   ctx.textAlign = 'left';
   ctx.lineJoin = 'round';
-  const fontSize = lines.some((l) => l.length > 12) ? 92 : 114;
+
+  const maxLineWidth = W * 0.58; // 742px safe zone on left half
+  let fontSize = 108;
+  for (let s = 108; s >= 52; s -= 4) {
+    ctx.font = `900 ${s}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    const fits = lines.every((l) => ctx.measureText(l).width <= maxLineWidth);
+    if (fits) {
+      fontSize = s;
+      break;
+    }
+    fontSize = s;
+  }
   ctx.font = `900 ${fontSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
 
-  let y = 196;
+  let y = lines.length === 1 ? 240 : 188;
   lines.forEach((line, idx) => {
     ctx.fillStyle = 'rgba(0,0,0,0.88)';
     ctx.fillText(line, 66, y + 10);
 
-    ctx.lineWidth = 18;
+    ctx.lineWidth = Math.max(10, Math.round(fontSize * 0.16));
     ctx.strokeStyle = '#050609';
     ctx.strokeText(line, 58, y);
 
     ctx.fillStyle = idx === lines.length - 1 ? accentHex : '#FFFFFF';
     ctx.fillText(line, 58, y);
-    y += fontSize + 14;
+    y += fontSize + 12;
   });
   ctx.restore();
 

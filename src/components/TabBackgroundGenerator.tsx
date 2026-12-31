@@ -353,7 +353,7 @@ export function TabBackgroundGenerator({
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold tracking-wide text-[#f59e0b]">
+          <p className="text-xs font-semibold tracking-wide text-indigo-400">
             4K Animation World &amp; Video Library
           </p>
           <h1 className="mt-0.5 font-display text-2xl font-bold tracking-tight text-[#f1f3f5]">
@@ -374,7 +374,7 @@ export function TabBackgroundGenerator({
                 onClick={() => setResolutionTier(tier)}
                 className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold uppercase transition-colors ${
                   resolutionTier === tier
-                    ? 'bg-[#f59e0b] text-[#0c0d10]'
+                    ? 'bg-[#6366f1] text-white'
                     : 'text-[#8d95a6] hover:text-white'
                 }`}
               >
@@ -412,8 +412,8 @@ export function TabBackgroundGenerator({
       </div>
 
       {queueStatus.busy && queueStatus.message && (
-        <div className="flex items-center gap-2.5 rounded-xl border border-[#f59e0b]/40 bg-[#f59e0b]/10 px-4 py-2.5 text-xs text-[#fde68a]">
-          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#f59e0b]" />
+        <div className="flex items-center gap-2.5 rounded-xl border border-indigo-400/40 bg-indigo-500/10 px-4 py-2.5 text-xs text-indigo-200">
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-indigo-400" />
           <span className="font-medium tabular-nums">{queueStatus.message}</span>
         </div>
       )}
@@ -444,7 +444,7 @@ export function TabBackgroundGenerator({
                 {selectedPreset.name} — Ready to Render
               </p>
               <p className="max-w-md text-xs text-[#9098a9]">
-                Click <span className="font-semibold text-[#fcd34d]">Render {resolutionTier.toUpperCase()} Master</span> on the right to generate this backdrop in crisp {dims.exportWidth}×{dims.exportHeight}.
+                Click <span className="font-semibold text-indigo-300">Render {resolutionTier.toUpperCase()} Master</span> on the right to generate this backdrop in crisp {dims.exportWidth}×{dims.exportHeight}.
               </p>
             </div>
           )}
@@ -472,7 +472,7 @@ export function TabBackgroundGenerator({
 
           {(generating || generatingVideo) && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#0c0d10]/85 px-6 text-center backdrop-blur-xs">
-              <Loader2 className="h-8 w-8 animate-spin text-[#f59e0b]" />
+              <Loader2 className="h-8 w-8 animate-spin text-indigo-400" />
               <p className="text-sm font-medium text-[#f1f3f5]">
                 {generatingVideo
                   ? videoStatus || 'Generating AI motion video clip...'
@@ -483,7 +483,7 @@ export function TabBackgroundGenerator({
           )}
 
           {toast && (
-            <div className="studio-pop absolute left-1/2 top-3 -translate-x-1/2 rounded-md border border-[#f59e0b]/40 bg-[#0c0d10]/90 px-3 py-1.5 text-xs font-medium text-[#fcd34d]">
+            <div className="studio-pop absolute left-1/2 top-3 -translate-x-1/2 rounded-md border border-indigo-400/40 bg-[#0c0d10]/90 px-3 py-1.5 text-xs font-medium text-indigo-300">
               {toast}
             </div>
           )}
@@ -509,7 +509,7 @@ export function TabBackgroundGenerator({
                 onClick={() => setCategoryFilter(cat.id)}
                 className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
                   categoryFilter === cat.id
-                    ? 'border-[#f59e0b] bg-[#f59e0b]/15 text-[#fcd34d]'
+                    ? 'border-indigo-400 bg-indigo-500/15 text-indigo-300'
                     : 'border-[#262b36] bg-[#12151c] text-[#9aa3b4] hover:text-white'
                 }`}
               >
@@ -530,7 +530,7 @@ export function TabBackgroundGenerator({
                   onClick={() => handleSelectPreset(preset)}
                   className={`studio-card studio-card-rise group flex flex-col overflow-hidden rounded-lg border text-left ${
                     active
-                      ? 'border-[#f59e0b] bg-[#1a1d24]'
+                      ? 'border-indigo-400 bg-[#1a1d24]'
                       : 'border-[#272b35] bg-[#14161b] hover:border-[#3e4556]'
                   }`}
                   style={{ animationDelay: `${idx * 25}ms` }}
@@ -610,7 +610,7 @@ export function TabBackgroundGenerator({
                 type="button"
                 onClick={() => void handleGenerate()}
                 disabled={generating || generatingVideo || !customPrompt.trim()}
-                className="studio-btn flex w-full items-center justify-center gap-2 rounded-lg bg-[#f59e0b] px-4 py-2.5 text-xs font-bold text-[#0c0d10] hover:bg-[#fbbf24] disabled:opacity-60"
+                className="studio-btn flex w-full items-center justify-center gap-2 rounded-lg bg-[#6366f1] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#818cf8] disabled:opacity-60"
               >
                 {generating ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -628,14 +628,14 @@ export function TabBackgroundGenerator({
                 disabled={generating || generatingVideo || !customPrompt.trim()}
                 className={`studio-btn flex w-full items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-xs font-semibold ${
                   hasPaidVideoGenerator
-                    ? 'border-[#f59e0b]/60 bg-[#1a1d26] text-[#fcd34d] hover:border-[#f59e0b]'
-                    : 'border-[#2c313d] bg-[#101218] text-[#9aa3b4] hover:border-[#f59e0b]/50 hover:text-white'
+                    ? 'border-indigo-400/60 bg-[#1a1d26] text-indigo-300 hover:border-indigo-400'
+                    : 'border-[#2c313d] bg-[#101218] text-[#9aa3b4] hover:border-indigo-400/50 hover:text-white'
                 } disabled:opacity-60`}
               >
                 {generatingVideo ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : hasPaidVideoGenerator ? (
-                  <Video className="h-4 w-4 text-[#f59e0b]" />
+                  <Video className="h-4 w-4 text-indigo-400" />
                 ) : (
                   <KeyRound className="h-3.5 w-3.5" />
                 )}
@@ -646,16 +646,16 @@ export function TabBackgroundGenerator({
             </div>
 
             {errorMsg && (
-              <div className="flex items-start justify-between gap-2 rounded-md border border-amber-500/35 bg-amber-950/35 px-3 py-2 text-xs text-amber-200">
+              <div className="flex items-start justify-between gap-2 rounded-md border border-indigo-500/35 bg-indigo-950/35 px-3 py-2 text-xs text-indigo-200">
                 <span className="flex items-start gap-1.5">
-                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-400" />
                   {errorMsg}
                 </span>
                 <button
                   type="button"
                   disabled={generating}
                   onClick={() => void handleGenerate()}
-                  className="shrink-0 rounded border border-amber-400/40 px-2 py-0.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/20"
+                  className="shrink-0 rounded border border-indigo-400/40 px-2 py-0.5 text-[11px] font-semibold text-indigo-200 hover:bg-indigo-500/20"
                 >
                   Retry
                 </button>
@@ -673,7 +673,7 @@ export function TabBackgroundGenerator({
             onDrop={handleMediaDrop}
             className={`space-y-2.5 rounded-xl border p-4 transition-colors ${
               dragActive
-                ? 'border-[#f59e0b] bg-[#f59e0b]/10'
+                ? 'border-indigo-400 bg-indigo-500/10'
                 : 'border-dashed border-[#343a49] bg-[#13161d]'
             }`}
           >
@@ -688,7 +688,7 @@ export function TabBackgroundGenerator({
                 type="button"
                 disabled={importingMedia}
                 onClick={() => mediaInputRef.current?.click()}
-                className="flex shrink-0 items-center gap-1.5 rounded-lg border border-[#f59e0b]/50 bg-[#f59e0b]/15 px-3 py-1.5 text-xs font-semibold text-[#fcd34d] hover:bg-[#f59e0b]/25 disabled:opacity-60"
+                className="flex shrink-0 items-center gap-1.5 rounded-lg border border-indigo-400/50 bg-indigo-500/15 px-3 py-1.5 text-xs font-semibold text-indigo-300 hover:bg-indigo-500/25 disabled:opacity-60"
               >
                 {importingMedia ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -717,7 +717,7 @@ export function TabBackgroundGenerator({
           </div>
 
           <div className="space-y-2 rounded-xl border border-[#272b35] bg-[#12141a] p-4">
-            <div className="flex items-center justify-between text-xs font-semibold text-[#fcd34d]">
+            <div className="flex items-center justify-between text-xs font-semibold text-indigo-300">
               <span className="flex items-center gap-2">
                 <Lock className="h-3.5 w-3.5" />
                 Locked 4K Art Direction

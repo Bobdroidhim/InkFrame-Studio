@@ -198,7 +198,7 @@ export function FirebaseAuthTab({
   if (!authReady) {
     return (
       <div className="flex items-center justify-center gap-2 py-14 text-xs text-[#9098a9]">
-        <Loader2 className="h-4 w-4 animate-spin text-[#f59e0b]" />
+        <Loader2 className="h-4 w-4 animate-spin text-indigo-400" />
         Checking sign-in status...
       </div>
     );
@@ -207,7 +207,7 @@ export function FirebaseAuthTab({
   return (
     <div className="space-y-4">
       {user ? (
-        <div className="space-y-4 rounded-xl border border-[#f59e0b]/50 bg-[#151822] p-5">
+        <div className="space-y-4 rounded-xl border border-indigo-400/50 bg-[#151822] p-5">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <ProfileAvatarIcon avatarId={activeProfile.avatarId} size={44} />
@@ -220,7 +220,7 @@ export function FirebaseAuthTab({
                   {user.emailVerified ? (
                     <span className="font-semibold text-emerald-300">Signed In</span>
                   ) : (
-                    <span className="font-semibold text-[#fcd34d]">Email not verified</span>
+                    <span className="font-semibold text-indigo-300">Email not verified</span>
                   )}
                 </p>
               </div>
@@ -238,7 +238,7 @@ export function FirebaseAuthTab({
           </div>
 
           {!user.emailVerified && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#f59e0b]/40 bg-[#f59e0b]/10 p-3 text-xs text-[#fcd34d]">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-indigo-400/40 bg-indigo-500/10 p-3 text-xs text-indigo-300">
               <div className="flex items-center gap-2">
                 <MailCheck className="h-4 w-4 shrink-0" />
                 <span>Verify your email link to enable secure cloud syncing.</span>
@@ -248,7 +248,7 @@ export function FirebaseAuthTab({
                   type="button"
                   disabled={busy}
                   onClick={() => void handleResendVerification()}
-                  className="rounded-md border border-[#f59e0b]/50 px-2.5 py-1 text-[11px] font-semibold hover:bg-[#f59e0b]/15"
+                  className="rounded-md border border-indigo-400/50 px-2.5 py-1 text-[11px] font-semibold hover:bg-indigo-500/15"
                 >
                   Resend Email
                 </button>
@@ -256,7 +256,7 @@ export function FirebaseAuthTab({
                   type="button"
                   disabled={busy}
                   onClick={() => void handleRefreshVerified()}
-                  className="rounded-md bg-[#f59e0b] px-2.5 py-1 text-[11px] font-bold text-[#0c0d10]"
+                  className="rounded-md bg-[#6366f1] px-2.5 py-1 text-[11px] font-bold text-white"
                 >
                   Refresh
                 </button>
@@ -279,7 +279,7 @@ export function FirebaseAuthTab({
             </div>
             <div className="rounded-lg border border-[#252a36] bg-[#0e1015] p-3">
               <p className="text-[10px] font-medium text-[#8d95a6]">Local API Keys</p>
-              <p className="mt-1 font-mono text-lg font-bold text-[#fcd34d] tabular-nums">
+              <p className="mt-1 font-mono text-lg font-bold text-indigo-300 tabular-nums">
                 {activeProfile.apiKeys.length}
               </p>
             </div>
@@ -290,7 +290,7 @@ export function FirebaseAuthTab({
               type="button"
               disabled={syncing || !user.emailVerified}
               onClick={() => void onSyncNow()}
-              className="flex h-9 items-center gap-1.5 rounded-lg bg-[#f59e0b] px-4 text-xs font-bold text-[#0c0d10] hover:bg-[#fbbf24] disabled:opacity-40"
+              className="flex h-9 items-center gap-1.5 rounded-lg bg-[#6366f1] px-4 text-xs font-bold text-white hover:bg-[#818cf8] disabled:opacity-40"
             >
               {syncing ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -303,7 +303,7 @@ export function FirebaseAuthTab({
               type="button"
               disabled={syncing || !user.emailVerified}
               onClick={() => void onPullFromCloud()}
-              className="flex h-9 items-center gap-1.5 rounded-lg border border-[#323846] bg-[#1b1f29] px-3.5 text-xs font-semibold text-[#e2e6ed] hover:border-[#f59e0b] disabled:opacity-40"
+              className="flex h-9 items-center gap-1.5 rounded-lg border border-[#323846] bg-[#1b1f29] px-3.5 text-xs font-semibold text-[#e2e6ed] hover:border-indigo-400 disabled:opacity-40"
             >
               <Cloud className="h-3.5 w-3.5" />
               Pull from Cloud
@@ -311,7 +311,7 @@ export function FirebaseAuthTab({
             <button
               type="button"
               onClick={onOpenProjects}
-              className="flex h-9 items-center gap-1.5 rounded-lg border border-[#323846] bg-[#1b1f29] px-3.5 text-xs font-semibold text-[#e2e6ed] hover:border-[#f59e0b]"
+              className="flex h-9 items-center gap-1.5 rounded-lg border border-[#323846] bg-[#1b1f29] px-3.5 text-xs font-semibold text-[#e2e6ed] hover:border-indigo-400"
             >
               <FolderOpen className="h-3.5 w-3.5" />
               My Projects
@@ -319,7 +319,7 @@ export function FirebaseAuthTab({
           </div>
 
           {syncMessage && (
-            <p className="flex items-center gap-1.5 text-xs font-medium text-[#fcd34d]">
+            <p className="flex items-center gap-1.5 text-xs font-medium text-indigo-300">
               <Check className="h-3.5 w-3.5" />
               {syncMessage}
             </p>
@@ -328,7 +328,7 @@ export function FirebaseAuthTab({
           {errorMsg && <p className="text-xs text-red-300">{errorMsg}</p>}
 
           <p className="flex items-start gap-2 rounded-lg border border-[#232732] bg-[#0e1015] px-3 py-2 text-[11px] text-[#9098a9]">
-            <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#f59e0b]" />
+            <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-400" />
             <span>
               Your story scripts, scenes, camera settings, and character designs sync securely to
               your private Firebase account. Your AI API keys stay strictly inside this browser
@@ -358,7 +358,7 @@ export function FirebaseAuthTab({
                 }}
                 className={`rounded-md px-3 py-1 text-xs font-semibold ${
                   authMode === 'login'
-                    ? 'bg-[#f59e0b] text-[#0c0d10]'
+                    ? 'bg-[#6366f1] text-white'
                     : 'text-[#8d95a6] hover:text-white'
                 }`}
               >
@@ -373,7 +373,7 @@ export function FirebaseAuthTab({
                 }}
                 className={`rounded-md px-3 py-1 text-xs font-semibold ${
                   authMode === 'register'
-                    ? 'bg-[#f59e0b] text-[#0c0d10]'
+                    ? 'bg-[#6366f1] text-white'
                     : 'text-[#8d95a6] hover:text-white'
                 }`}
               >
@@ -387,7 +387,7 @@ export function FirebaseAuthTab({
             type="button"
             disabled={busy}
             onClick={() => void handleGoogleSignIn()}
-            className="flex h-10 w-full items-center justify-center gap-2.5 rounded-lg border border-[#343b4c] bg-[#1b1f29] text-xs font-semibold text-[#f1f3f5] transition-colors hover:border-[#f59e0b]"
+            className="flex h-10 w-full items-center justify-center gap-2.5 rounded-lg border border-[#343b4c] bg-[#1b1f29] text-xs font-semibold text-[#f1f3f5] transition-colors hover:border-indigo-400"
           >
             <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
               <path
@@ -475,7 +475,7 @@ export function FirebaseAuthTab({
                   type="button"
                   disabled={busy}
                   onClick={() => void handleResetPassword()}
-                  className="text-[11px] font-medium text-[#a5aebf] hover:text-[#fcd34d]"
+                  className="text-[11px] font-medium text-[#a5aebf] hover:text-indigo-300"
                 >
                   Forgot password?
                 </button>
@@ -487,7 +487,7 @@ export function FirebaseAuthTab({
               <button
                 type="submit"
                 disabled={busy}
-                className="flex h-9 items-center gap-1.5 rounded-lg bg-[#f59e0b] px-4 text-xs font-bold text-[#0c0d10] hover:bg-[#fbbf24] disabled:opacity-50"
+                className="flex h-9 items-center gap-1.5 rounded-lg bg-[#6366f1] px-4 text-xs font-bold text-white hover:bg-[#818cf8] disabled:opacity-50"
               >
                 {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 {authMode === 'login' ? 'Sign In' : 'Create Account'}
@@ -523,15 +523,15 @@ export function FirebaseAuthTab({
         {showHostingGuide && (
           <ol className="list-decimal space-y-1.5 border-t border-[#222630] px-8 py-3.5 text-[11px] text-[#c5cbd6]">
             <li>
-              In Firebase Console (<span className="font-mono text-[#fcd34d]">{firebaseProjectId}</span>
+              In Firebase Console (<span className="font-mono text-indigo-300">{firebaseProjectId}</span>
               ), open <strong>Authentication → Sign-in method</strong> and enable{' '}
               <strong>Email/Password</strong>.
             </li>
             <li>
               Push this app to GitHub, then in Cloudflare open{' '}
               <strong>Workers &amp; Pages → Create → Pages</strong>, pick your repo, set Build
-              command to <span className="font-mono text-[#fcd34d]">npm run build</span> and Output
-              directory to <span className="font-mono text-[#fcd34d]">dist</span>.
+              command to <span className="font-mono text-indigo-300">npm run build</span> and Output
+              directory to <span className="font-mono text-indigo-300">dist</span>.
             </li>
             <li>
               Copy your new <span className="font-mono">your-site.pages.dev</span> domain and add it

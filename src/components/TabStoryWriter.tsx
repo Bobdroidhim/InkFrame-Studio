@@ -2,12 +2,16 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
+  ChevronDown,
+  ChevronUp,
   Copy,
+  CopyPlus,
   Loader2,
   Mic,
   Play,
   Plus,
   RefreshCw,
+  Scissors,
   Sparkles,
   Square,
   Trash2,
@@ -389,6 +393,76 @@ export function TabStoryWriter({
     });
   };
 
+  const duplicateScene = (id: string) => {
+    const idx = story.scenes.findIndex((s) => s.id === id);
+    if (idx === -1) return;
+    const orig = story.scenes[idx];
+    const copy: TimelineScene = {
+      ...orig,
+      id: `scene-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      chapterTitle: `${orig.chapterTitle} (Copy)`,
+    };
+    const nextScenes = [
+      ...story.scenes.slice(0, idx + 1),
+      copy,
+      ...story.scenes.slice(idx + 1),
+    ].map((s, i) => ({ ...s, chapterNumber: i + 1 }));
+    onStoryChange({ ...story, scenes: nextScenes, updatedAt: Date.now() });
+    onToast?.({ title: `Duplicated Scene ${orig.chapterNumber}`, variant: 'info' });
+  };
+
+  const splitScene = (id: string) => {
+    const idx = story.scenes.findIndex((s) => s.id === id);
+    if (idx === -1) return;
+    const orig = story.scenes[idx];
+    const text = orig.narration.trim();
+    const sentences = text.match(/[^.!?]+[.!?]+|[^.!?]+$/g)?.map((s) => s.trim()).filter(Boolean) ?? [];
+    let partA = text;
+    let partB = text;
+    if (sentences.length >= 2) {
+      const mid = Math.ceil(sentences.length / 2);
+      partA = sentences.slice(0, mid).join(' ');
+      partB = sentences.slice(mid).join(' ');
+    } else {
+      const words = text.split(/\s+/).filter(Boolean);
+      const mid = Math.max(1, Math.ceil(words.length / 2));
+      partA = words.slice(0, mid).join(' ');
+      partB = words.slice(mid).join(' ') || partA;
+    }
+    const first: TimelineScene = {
+      ...orig,
+      narration: partA,
+      durationSec: Math.max(3, estimateSceneDuration(partA)),
+    };
+    const second: TimelineScene = {
+      ...orig,
+      id: `scene-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      chapterTitle: `${orig.chapterTitle} (Pt 2)`,
+      narration: partB,
+      durationSec: Math.max(3, estimateSceneDuration(partB)),
+      audioUrl: undefined,
+    };
+    const nextScenes = [
+      ...story.scenes.slice(0, idx),
+      first,
+      second,
+      ...story.scenes.slice(idx + 1),
+    ].map((s, i) => ({ ...s, chapterNumber: i + 1 }));
+    onStoryChange({ ...story, scenes: nextScenes, updatedAt: Date.now() });
+    onToast?.({ title: `Split Scene ${orig.chapterNumber} into 2 beats`, variant: 'info' });
+  };
+
+  const moveScene = (id: string, dir: -1 | 1) => {
+    const idx = story.scenes.findIndex((s) => s.id === id);
+    const targetIdx = idx + dir;
+    if (idx === -1 || targetIdx < 0 || targetIdx >= story.scenes.length) return;
+    const next = [...story.scenes];
+    const [moved] = next.splice(idx, 1);
+    next.splice(targetIdx, 0, moved);
+    const renumbered = next.map((s, i) => ({ ...s, chapterNumber: i + 1 }));
+    onStoryChange({ ...story, scenes: renumbered, updatedAt: Date.now() });
+  };
+
   const handleCopyScript = async () => {
     const text = story.scenes
       .map(
@@ -426,15 +500,15 @@ export function TabStoryWriter({
             onClick={() => void handleCopyScript()}
             className="flex items-center gap-1.5 rounded-lg border border-[#2c313d] bg-[#161922] px-3 py-2 text-xs font-medium text-[#e2e6ed] hover:border-[#495164]"
           >
-            {copied ? <Check className="h-3.5 w-3.5 text-[#f59e0b]" /> : <Copy className="h-3.5 w-3.5" />}
+            {copied ? <Check className="h-3.5 w-3.5 text-indigo-400" /> : <Copy className="h-3.5 w-3.5" />}
             {copied ? 'Copied' : 'Copy Script'}
           </button>
         </div>
       </div>
 
       {queueStatus.busy && queueStatus.message && (
-        <div className="flex items-center gap-2.5 rounded-xl border border-[#f59e0b]/40 bg-[#f59e0b]/10 px-4 py-2.5 text-xs text-[#fde68a]">
-          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#f59e0b]" />
+        <div className="flex items-center gap-2.5 rounded-xl border border-indigo-400/40 bg-indigo-500/10 px-4 py-2.5 text-xs text-indigo-200">
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-indigo-400" />
           <span className="font-medium tabular-nums">{queueStatus.message}</span>
         </div>
       )}
@@ -480,10 +554,10 @@ export function TabStoryWriter({
                   })
                 }
                 aria-label="Target length minutes"
-                className="h-6 w-14 rounded border border-[#2c313d] bg-[#0b0d11] px-1.5 font-mono text-[11px] text-[#fcd34d] tabular-nums"
+                className="h-6 w-14 rounded border border-[#2c313d] bg-[#0b0d11] px-1.5 font-mono text-[11px] text-indigo-300 tabular-nums"
               />
             </div>
-            <div className="grid h-10 grid-cols-7 gap-1 rounded-lg bg-[#0b0d11] p-1">
+            <div className="grid grid-cols-4 gap-1 rounded-lg bg-[#0b0d11] p-1 sm:grid-cols-7">
               {DURATION_PRESETS.map((preset) => (
                 <button
                   key={preset.minutes}
@@ -492,10 +566,10 @@ export function TabStoryWriter({
                   onClick={() =>
                     onStoryChange({ ...story, lengthMinutes: preset.minutes, updatedAt: Date.now() })
                   }
-                  className={`rounded-md text-[11px] font-medium tabular-nums ${
+                  className={`whitespace-nowrap rounded-md px-1 py-1.5 text-[11px] font-medium tabular-nums transition-colors ${
                     story.lengthMinutes === preset.minutes
-                      ? 'bg-[#252a36] text-[#fcd34d]'
-                      : 'text-[#8891a2] hover:text-white'
+                      ? 'bg-[#6366f1] text-white'
+                      : 'text-[#94a3b8] hover:bg-[#181c25] hover:text-white'
                   }`}
                 >
                   {preset.label}
@@ -511,7 +585,7 @@ export function TabStoryWriter({
               key={idea}
               type="button"
               onClick={() => onStoryChange({ ...story, title: idea, updatedAt: Date.now() })}
-              className="rounded-md border border-[#262b36] bg-[#0c0e13] px-2.5 py-1 text-[11px] text-[#b0b7c4] hover:border-[#f59e0b]/60 hover:text-white"
+              className="rounded-md border border-[#262b36] bg-[#0c0e13] px-2.5 py-1 text-[11px] text-[#b0b7c4] hover:border-indigo-400/60 hover:text-white"
             >
               {idea}
             </button>
@@ -523,7 +597,7 @@ export function TabStoryWriter({
             type="button"
             disabled={generating || !story.title.trim()}
             onClick={() => void handleGenerateStory()}
-            className="flex items-center gap-2 rounded-lg bg-[#f59e0b] px-4 py-2.5 text-xs font-semibold text-[#0c0d10] hover:bg-[#fbbf24] disabled:opacity-60"
+            className="flex items-center gap-2 rounded-lg bg-[#6366f1] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#818cf8] disabled:opacity-60"
           >
             {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
             {isAiTextActive
@@ -547,7 +621,7 @@ export function TabStoryWriter({
           )}
 
           {errorMsg && (
-            <span className="flex items-center gap-1.5 text-xs text-amber-300">
+            <span className="flex items-center gap-1.5 text-xs text-indigo-300">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
               {errorMsg}
             </span>
@@ -557,11 +631,11 @@ export function TabStoryWriter({
 
       {/* Scene List */}
       <div className="divide-y divide-[#20242e] rounded-xl border border-[#242833] bg-[#12141a]">
-        {story.scenes.map((scene) => (
+        {story.scenes.map((scene, sceneIdx) => (
           <div key={scene.id} className="space-y-3 p-5">
             <div className="space-y-2.5">
-              <div className="flex min-w-0 items-center gap-2.5">
-                <span className="shrink-0 font-mono text-xs font-semibold text-[#f59e0b] tabular-nums">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="shrink-0 font-mono text-xs font-semibold text-[#818cf8] tabular-nums">
                   {String(scene.chapterNumber).padStart(2, '0')}
                 </span>
                 <input
@@ -571,6 +645,48 @@ export function TabStoryWriter({
                   onChange={(e) => updateScene(scene.id, { chapterTitle: e.target.value })}
                   className="min-w-0 flex-1 rounded px-1.5 py-0.5 font-display text-sm font-semibold text-[#f1f3f5] focus:bg-[#0b0d11]"
                 />
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={sceneIdx === 0}
+                    onClick={() => moveScene(scene.id, -1)}
+                    aria-label={`Move scene ${scene.chapterNumber} up`}
+                    title="Move Up"
+                    className="studio-btn flex h-7 w-7 items-center justify-center rounded-md border border-[#252a36] bg-[#161922] text-[#94a3b8] hover:border-[#3a4254] hover:text-white disabled:opacity-30"
+                  >
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={sceneIdx === story.scenes.length - 1}
+                    onClick={() => moveScene(scene.id, 1)}
+                    aria-label={`Move scene ${scene.chapterNumber} down`}
+                    title="Move Down"
+                    className="studio-btn flex h-7 w-7 items-center justify-center rounded-md border border-[#252a36] bg-[#161922] text-[#94a3b8] hover:border-[#3a4254] hover:text-white disabled:opacity-30"
+                  >
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => duplicateScene(scene.id)}
+                    aria-label={`Duplicate scene ${scene.chapterNumber}`}
+                    title="Duplicate Beat"
+                    className="studio-btn flex h-7 items-center gap-1 rounded-md border border-[#252a36] bg-[#161922] px-2 text-[11px] font-medium text-[#cbd5e1] hover:border-[#6366f1] hover:text-white"
+                  >
+                    <CopyPlus className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Duplicate</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => splitScene(scene.id)}
+                    aria-label={`Split scene ${scene.chapterNumber}`}
+                    title="Split Beat into 2"
+                    className="studio-btn flex h-7 items-center gap-1 rounded-md border border-[#252a36] bg-[#161922] px-2 text-[11px] font-medium text-[#cbd5e1] hover:border-[#6366f1] hover:text-white"
+                  >
+                    <Scissors className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Split</span>
+                  </button>
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5 sm:flex-nowrap">
@@ -624,7 +740,7 @@ export function TabStoryWriter({
                   disabled={regenSceneId === scene.id}
                   onClick={() => void handleRegenSceneArt(scene)}
                   title="Roll a fresh anime composition for this scene (45s safe queue)"
-                  className="studio-btn flex h-8 shrink-0 items-center gap-1 rounded-md border border-[#2a2f3c] bg-[#181c25] px-2 text-xs font-medium whitespace-nowrap text-[#c5cbd6] hover:border-[#f59e0b] hover:text-white disabled:opacity-50"
+                  className="studio-btn flex h-8 shrink-0 items-center gap-1 rounded-md border border-[#2a2f3c] bg-[#181c25] px-2 text-xs font-medium whitespace-nowrap text-[#c5cbd6] hover:border-indigo-400 hover:text-white disabled:opacity-50"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${regenSceneId === scene.id ? 'animate-spin' : ''}`} />
                   {regenSceneId === scene.id ? 'Drawing...' : 'New Art'}
@@ -637,13 +753,13 @@ export function TabStoryWriter({
                   className={`studio-btn flex h-8 shrink-0 items-center gap-1 rounded-md border px-2 text-xs font-medium whitespace-nowrap ${
                     recordingSceneId === scene.id
                       ? 'border-red-500/70 bg-red-500/20 text-red-200'
-                      : 'border-[#2a2f3c] bg-[#181c25] text-[#c5cbd6] hover:border-[#f59e0b]'
+                      : 'border-[#2a2f3c] bg-[#181c25] text-[#c5cbd6] hover:border-indigo-400'
                   }`}
                 >
                   {recordingSceneId === scene.id ? (
                     <Square className="h-3 w-3 fill-current" />
                   ) : (
-                    <Mic className="h-3.5 w-3.5 text-[#f59e0b]" />
+                    <Mic className="h-3.5 w-3.5 text-indigo-400" />
                   )}
                   {recordingSceneId === scene.id ? 'Stop Rec' : 'Record'}
                 </button>
@@ -652,12 +768,12 @@ export function TabStoryWriter({
                   type="button"
                   disabled={ttsSceneId === scene.id}
                   onClick={() => void handleSceneTts(scene)}
-                  className="studio-btn flex h-8 shrink-0 items-center gap-1 rounded-md border border-[#2a2f3c] bg-[#181c25] px-2 text-xs font-medium whitespace-nowrap text-[#e2e6ed] hover:border-[#f59e0b]"
+                  className="studio-btn flex h-8 shrink-0 items-center gap-1 rounded-md border border-[#2a2f3c] bg-[#181c25] px-2 text-xs font-medium whitespace-nowrap text-[#e2e6ed] hover:border-indigo-400"
                 >
                   {ttsSceneId === scene.id ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
-                    <Volume2 className="h-3.5 w-3.5 text-[#f59e0b]" />
+                    <Volume2 className="h-3.5 w-3.5 text-indigo-400" />
                   )}
                   {settings.openaiKey.trim() ? 'Gen MP3' : 'Speak'}
                 </button>
@@ -684,7 +800,7 @@ export function TabStoryWriter({
                 <button
                   type="button"
                   onClick={() => onPreviewScene(scene)}
-                  className="studio-btn flex h-8 shrink-0 items-center gap-1 rounded-md bg-[#f59e0b] px-2.5 text-xs font-semibold whitespace-nowrap text-[#0c0d10] hover:bg-[#fbbf24]"
+                  className="studio-btn flex h-8 shrink-0 items-center gap-1 rounded-md bg-[#6366f1] px-2.5 text-xs font-semibold whitespace-nowrap text-white hover:bg-[#818cf8]"
                 >
                   <Play className="h-3 w-3 fill-current" />
                   Timeline

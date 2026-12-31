@@ -3,6 +3,7 @@ import {
   AssetResolutionTier,
   AvatarConfig,
   CameraMotionId,
+  CharacterMotionId,
   ExpressionId,
   MusicTrackMoodId,
   NarratorPresetId,
@@ -179,30 +180,40 @@ export async function generateTextWithProvider(
     if (!settings.openrouterKey.trim()) {
       throw new Error('Add your OpenRouter API key in API Keys & Models.');
     }
-    const model = settings.openrouterTextModel.trim() || 'meta-llama/llama-3.3-70b-instruct:free';
-    const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${settings.openrouterKey.trim()}`,
-        'HTTP-Referer': window.location.origin,
-        'X-Title': 'InkFrame Studio',
-      },
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPrompt },
-        ],
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data?.error?.message || `OpenRouter API error (${res.status})`);
+    const primaryModel = settings.openrouterTextModel.trim() || 'z-ai/glm-5.3:free';
+    const candidateModels =
+      primaryModel === 'openrouter/free' ? [primaryModel] : [primaryModel, 'openrouter/free'];
+    let lastError: Error | null = null;
+    for (const model of candidateModels) {
+      try {
+        const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${settings.openrouterKey.trim()}`,
+            'HTTP-Referer': window.location.origin,
+            'X-Title': 'InkFrame Studio',
+          },
+          body: JSON.stringify({
+            model,
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: userPrompt },
+            ],
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data?.error?.message || `OpenRouter API error (${res.status})`);
+        }
+        const text = data?.choices?.[0]?.message?.content;
+        if (!text) throw new Error('OpenRouter returned an empty response.');
+        return text;
+      } catch (err) {
+        lastError = err instanceof Error ? err : new Error(String(err));
+      }
     }
-    const text = data?.choices?.[0]?.message?.content;
-    if (!text) throw new Error('OpenRouter returned an empty response.');
-    return text;
+    throw lastError ?? new Error('OpenRouter request failed.');
   }
 
   if (provider === 'openai') {
@@ -919,14 +930,66 @@ export function buildLocalStoryBlueprint(
   const seed = seedOverride ?? computeStorySeed(`${cleanTitle}-${name}`);
   const clampedMin = Math.max(1, Math.min(180, lengthMinutes || 5));
 
-  // Scale scene count & beat pacing cleanly from 1 min up to 80+ mins
+  const promptLower = `${cleanTitle} ${customPrompt || ''}`.toLowerCase();
+  const isMoneyDrama =
+    promptLower.includes('money') ||
+    promptLower.includes('rich') ||
+    promptLower.includes('poor') ||
+    promptLower.includes('billion') ||
+    promptLower.includes('million') ||
+    promptLower.includes('dollar') ||
+    promptLower.includes('school') ||
+    promptLower.includes('everyday') ||
+    promptLower.includes('exam') ||
+    promptLower.includes('student') ||
+    promptLower.includes('rent') ||
+    promptLower.includes('job') ||
+    promptLower.includes('debt') ||
+    promptLower.includes('bank') ||
+    promptLower.includes('lottery') ||
+    promptLower.includes('cash') ||
+    promptLower.includes('office') ||
+    promptLower.includes('boss') ||
+    promptLower.includes('fired') ||
+    promptLower.includes('cheat') ||
+    promptLower.includes('class') ||
+    promptLower.includes('teacher') ||
+    promptLower.includes('bully') ||
+    promptLower.includes('college') ||
+    promptLower.includes('teen');
+
+  const isHorrorMystery =
+    !isMoneyDrama &&
+    (promptLower.includes('horror') ||
+      promptLower.includes('creepy') ||
+      promptLower.includes('ghost') ||
+      promptLower.includes('shadow') ||
+      promptLower.includes('monster') ||
+      promptLower.includes('nightmare') ||
+      promptLower.includes('curse') ||
+      promptLower.includes('death') ||
+      promptLower.includes('haunt') ||
+      promptLower.includes('killer') ||
+      promptLower.includes('detective') ||
+      promptLower.includes('mystery') ||
+      promptLower.includes('hospital') ||
+      promptLower.includes('flicker') ||
+      promptLower.includes('darkness') ||
+      promptLower.includes('whisper') ||
+      promptLower.includes('corpse') ||
+      promptLower.includes('demon') ||
+      promptLower.includes('asylum') ||
+      promptLower.includes('locked') ||
+      promptLower.includes('investigat'));
+
+  // Scale scene count & beat pacing cleanly from 1 min up to 80+ mins (12+ unique beats for 1m)
   const targetScenes =
     clampedMin <= 1
-      ? 8
-      : clampedMin <= 5
       ? 12
+      : clampedMin <= 5
+      ? 16
       : clampedMin <= 10
-      ? 20
+      ? 24
       : clampedMin <= 20
       ? 32
       : clampedMin <= 30
@@ -935,26 +998,32 @@ export function buildLocalStoryBlueprint(
       ? 64
       : 78;
   const targetTotalSec = clampedMin * 60;
-  const avgSecPerScene = Math.max(5.5, targetTotalSec / targetScenes);
+  const avgSecPerScene = Math.max(4.8, targetTotalSec / targetScenes);
   const promptFlavor = (customPrompt || '').trim();
 
-  const beats: Array<{
+  interface BlueprintBeat {
     chapterTitle: string;
     expression: ExpressionId;
     bg: string;
     camera: CameraMotionId;
+    characterMotion?: CharacterMotionId;
     mood: SceneMoodId;
     transition: SceneTransitionId;
     cameraNote: string;
     visualPrompt: string;
+    propOrCallout?: string;
+    sfxCue?: 'whoosh' | 'boom' | 'rain' | 'spark' | 'none';
     powerAura?: boolean;
     text: string;
-  }> = [
+  }
+
+  const scifiBeats: BlueprintBeat[] = [
     {
       chapterTitle: 'The Ordinary Lie',
       expression: avatarConfig.expression || 'neutral',
       bg: 'suburban-street',
       camera: 'zoom-in',
+      characterMotion: 'walk-left-right',
       mood: 'calm',
       transition: 'crossfade',
       cameraNote: 'Slow Push-In establishing dusk atmosphere',
@@ -966,6 +1035,7 @@ export function buildLocalStoryBlueprint(
       expression: 'sad',
       bg: 'highschool-hallway',
       camera: 'pan-right',
+      characterMotion: 'stand-idle',
       mood: 'dramatic',
       transition: 'crossfade',
       cameraNote: 'Cinematic pan through empty golden hallway',
@@ -977,10 +1047,13 @@ export function buildLocalStoryBlueprint(
       expression: 'shocked',
       bg: 'highschool-hallway',
       camera: 'crash-zoom',
+      characterMotion: 'step-back',
       mood: 'dramatic',
       transition: 'flash-white',
       cameraNote: 'Viral Crash-Zoom + white impact flash as time freezes',
       visualPrompt: `extreme close-up eyes wide in shock as floating dust particles and shattered locker papers freeze motionless in mid-air around him, dramatic speed lines`,
+      propOrCallout: 'WAIT WHAT?!',
+      sfxCue: 'boom',
       text: `It happens on a Tuesday between third and fourth period. Someone slams your shoulder into locker 104—and for half a second, you forget to hold back. You blink, and the entire hallway freezes dead silent.`,
     },
     {
@@ -988,6 +1061,7 @@ export function buildLocalStoryBlueprint(
       expression: 'neutral',
       bg: 'abandoned-classroom',
       camera: 'pull-out',
+      characterMotion: 'enter-left',
       mood: 'calm',
       transition: 'panel-wipe',
       cameraNote: 'Comic Panel Wipe + Dramatic Pull-Out revealing frozen dust',
@@ -999,10 +1073,12 @@ export function buildLocalStoryBlueprint(
       expression: 'talking',
       bg: 'night-rooftop',
       camera: 'pan-left',
+      characterMotion: 'stand-idle',
       mood: 'rain',
       transition: 'crossfade',
       cameraNote: 'Cinematic Pan across rain-soaked skyline',
       visualPrompt: `leaning against a wet chain-link fence on a dark school rooftop at night overlooking dazzling neon city lights, rain falling, scarf whipping in wind`,
+      sfxCue: 'rain',
       text: `That night you climb to the rooftop just to breathe. Cold rain stings your face as you whisper the question into the dark: "${promptFlavor || cleanTitle}" Below you, a million windows blink back like eyes.`,
     },
     {
@@ -1010,6 +1086,7 @@ export function buildLocalStoryBlueprint(
       expression: 'talking',
       bg: 'cyber-alley',
       camera: 'pan-right',
+      characterMotion: 'walk-left-right',
       mood: 'rain',
       transition: 'panel-wipe',
       cameraNote: 'Tracking pan through rain-soaked neon backstreet',
@@ -1021,10 +1098,13 @@ export function buildLocalStoryBlueprint(
       expression: 'shocked',
       bg: 'train-station',
       camera: 'crash-zoom',
+      characterMotion: 'step-back',
       mood: 'rain',
       transition: 'panel-wipe',
       cameraNote: 'Panel Wipe + Crash-Zoom punch-in on midnight platform',
       visualPrompt: `standing on a gleaming rain-slicked late-night train station platform, distant red warning lights reflecting in puddles, ominous shadow behind pillars`,
+      propOrCallout: 'ALERT!',
+      sfxCue: 'boom',
       text: `Then every phone in the city lights up at once with an emergency tone. On the wet platform, reflections ripple backward—and the sky above the downtown towers splits purple.`,
     },
     {
@@ -1032,6 +1112,7 @@ export function buildLocalStoryBlueprint(
       expression: 'sad',
       bg: 'penthouse-glass',
       camera: 'pull-out',
+      characterMotion: 'close-up-step-in',
       mood: 'dramatic',
       transition: 'crossfade',
       cameraNote: 'Pull-Out above glittering city nightscape',
@@ -1043,6 +1124,7 @@ export function buildLocalStoryBlueprint(
       expression: 'sad',
       bg: 'suburban-street',
       camera: 'pull-out',
+      characterMotion: 'stand-idle',
       mood: 'rain',
       transition: 'crossfade',
       cameraNote: 'Pull-Out showing isolation in pouring rain',
@@ -1054,10 +1136,12 @@ export function buildLocalStoryBlueprint(
       expression: 'neutral',
       bg: 'ancient-shrine',
       camera: 'zoom-in',
+      characterMotion: 'enter-right',
       mood: 'calm',
       transition: 'crossfade',
       cameraNote: 'Slow Push-In beneath crimson torii gates',
       visualPrompt: `kneeling beside mist-wrapped ancient stone lanterns under towering red torii gates, golden rune dust drifting softly through bamboo`,
+      sfxCue: 'spark',
       text: `Beneath the oldest bamboo grove in the valley, etched stone seals ignite the instant your shadow crosses them. Whatever sleeps inside your blood remembers names humanity forgot.`,
     },
     {
@@ -1065,10 +1149,12 @@ export function buildLocalStoryBlueprint(
       expression: 'talking',
       bg: 'holo-command',
       camera: 'pan-left',
+      characterMotion: 'walk-right-left',
       mood: 'dramatic',
       transition: 'panel-wipe',
       cameraNote: 'Holographic sweep across crimson alert screens',
       visualPrompt: `surrounded by glowing crimson tactical holographic threat monitors in a subterranean bunker, calm piercing eyes analyzing trajectory projections`,
+      propOrCallout: 'TARGET LOCKED',
       text: `Three miles underground, alarms scream your biometrics across glass war-tables. Generals call it an extinction signature. You call it Tuesday catching up to you.`,
     },
     {
@@ -1076,10 +1162,13 @@ export function buildLocalStoryBlueprint(
       expression: 'angry',
       bg: 'stormy-sky',
       camera: 'shake',
+      characterMotion: 'dash-run',
       mood: 'storm',
       transition: 'flash-red',
       cameraNote: 'Impact Shake + crimson flash on thunder crack',
       visualPrompt: `fierce furious glare in the middle of a violent lightning storm, dark shadow over brow, crackling red-gold energy flickering off clenched fists`,
+      propOrCallout: 'NO MORE RUNNING',
+      sfxCue: 'boom',
       text: `When the sirens wail and your family's voice breaks over static, hesitation dies instantly. Something ancient snaps awake behind your eyes—and you finally stop holding back.`,
     },
     {
@@ -1087,10 +1176,13 @@ export function buildLocalStoryBlueprint(
       expression: 'angry',
       bg: 'shattered-arena',
       camera: 'crash-zoom',
+      characterMotion: 'close-up-step-in',
       mood: 'embers',
       transition: 'flash-white',
       cameraNote: 'Explosion shockwave zoom across smoking crater',
       visualPrompt: `standing inside a cracked blazing crater rim surrounded by hovering boulders and swirling cinder trails, torn sleeve, blazing battle stance`,
+      propOrCallout: 'IMPACT!',
+      sfxCue: 'boom',
       text: `The asphalt splits beneath your boots into jagged glowing trenches. Dust and pebbles float weightless around your shoulders before snapping outward faster than sound.`,
     },
     {
@@ -1098,11 +1190,14 @@ export function buildLocalStoryBlueprint(
       expression: 'god-mode',
       bg: 'celestial-realm',
       camera: 'pull-out',
+      characterMotion: 'stand-idle',
       mood: 'power',
       transition: 'zoom-through',
       cameraNote: 'Zoom-Through plunge + dramatic pull-out reveal',
       visualPrompt: `levitating mid-air above shattered storm clouds as golden celestial rings ignite behind him, blinding golden eyes, explosive golden lightning aura tearing open the night sky`,
       powerAura: true,
+      propOrCallout: 'AWAKENED',
+      sfxCue: 'spark',
       text: `Rain freezes three inches above your hair. Your eyes ignite solid gold, and one silent shockwave turns midnight into blinding daylight. When you step off the rooftop edge, the sky itself locks solid beneath your boots.`,
     },
     {
@@ -1110,6 +1205,7 @@ export function buildLocalStoryBlueprint(
       expression: 'god-mode',
       bg: 'throne-cathedral',
       camera: 'zoom-in',
+      characterMotion: 'enter-left',
       mood: 'power',
       transition: 'panel-wipe',
       cameraNote: 'Rising push-in through shattered stained glass rays',
@@ -1122,6 +1218,7 @@ export function buildLocalStoryBlueprint(
       expression: 'god-mode',
       bg: 'orbital-station',
       camera: 'crash-zoom',
+      characterMotion: 'close-up-step-in',
       mood: 'embers',
       transition: 'flash-white',
       cameraNote: 'Punchy Crash-Zoom on glowing eyes above Earth',
@@ -1134,10 +1231,13 @@ export function buildLocalStoryBlueprint(
       expression: 'pointing',
       bg: 'cliff-overlook',
       camera: 'pan-right',
+      characterMotion: 'close-up-step-in',
       mood: 'embers',
       transition: 'panel-wipe',
       cameraNote: 'Diagonal panel wipe + epic sunset pan across horizon',
       visualPrompt: `standing tall on a dramatic rocky cliff overlook at blazing crimson sunset, cloak and scarf billowing, pointing decisively across a glowing distant valley`,
+      propOrCallout: 'REMEMBER THIS',
+      sfxCue: 'spark',
       text: `By sunrise, humanity learns a new law—written not in thunder, but in mercy. Whoever breaks the peace of the people you love answers directly to the sky.`,
     },
     {
@@ -1145,6 +1245,7 @@ export function buildLocalStoryBlueprint(
       expression: 'neutral',
       bg: 'bridge-highway',
       camera: 'pull-out',
+      characterMotion: 'walk-left-right',
       mood: 'calm',
       transition: 'crossfade',
       cameraNote: 'Gentle Pull-Out sunrise finale frame',
@@ -1152,6 +1253,474 @@ export function buildLocalStoryBlueprint(
       text: `Because the hardest part of being unbreakable isn't commanding the lightning. It's walking back downstairs, wiping your shoes on the mat, and sitting at breakfast like tomorrow still matters.`,
     },
   ];
+
+  const dramaMoneyBeats: BlueprintBeat[] = [
+    {
+      chapterTitle: 'The Daily Balance',
+      expression: 'neutral',
+      bg: 'suburban-street',
+      camera: 'zoom-in',
+      characterMotion: 'walk-left-right',
+      mood: 'calm',
+      transition: 'crossfade',
+      cameraNote: 'Morning push-in down a quiet residential sidewalk',
+      visualPrompt: `walking down a quiet morning suburban street checking mobile banking screen with furrowed brow, pale sunrise rim light`,
+      text: `Every morning starts with the exact same arithmetic. You check your phone, check your account balance, and wonder how everyone around you makes survival look so effortless. They call you ${name}, and nobody knows you're down to your last forty dollars.`,
+    },
+    {
+      chapterTitle: 'The Tilted Hallway',
+      expression: 'sad',
+      bg: 'highschool-hallway',
+      camera: 'pan-right',
+      characterMotion: 'stand-idle',
+      mood: 'dramatic',
+      transition: 'crossfade',
+      cameraNote: 'Tracking pan past students who never worry about rent',
+      visualPrompt: `leaning against green school lockers in solitary thought, students chatting casually in background, late afternoon sunlight`,
+      text: `In the hallways, people talk about weekend vacations and imported clothes like they're guaranteed rights. You tell yourself working three evening shifts will level the playing field—even as exhaustion digs deep circles under your eyes.`,
+    },
+    {
+      chapterTitle: 'The Eviction Notice',
+      expression: 'shocked',
+      bg: 'suburban-street',
+      camera: 'crash-zoom',
+      characterMotion: 'step-back',
+      mood: 'dramatic',
+      transition: 'flash-white',
+      cameraNote: 'Crash-Zoom on yellow final warning envelope',
+      visualPrompt: `extreme close-up staring in disbelief at a red stamped final notice envelope on the porch door, dusk wind whipping coat`,
+      propOrCallout: 'FINAL NOTICE!',
+      sfxCue: 'boom',
+      text: `Then comes the letter wedged in your doorframe. Rent increase: doubled. Effective Friday at 5 PM. If the balance isn't wired, the locks get changed. Your stomach turns completely inside out.`,
+    },
+    {
+      chapterTitle: 'Empty Classroom Strategy',
+      expression: 'neutral',
+      bg: 'abandoned-classroom',
+      camera: 'pull-out',
+      characterMotion: 'enter-left',
+      mood: 'calm',
+      transition: 'panel-wipe',
+      cameraNote: 'Pull-Out across chalkboard covered in loan math',
+      visualPrompt: `sitting alone in an empty golden hour study classroom with notebook open to calculated budgets, intense focused gaze`,
+      text: `You stay after hours in the quiet study room, filling three spiral notebook pages with budget projections. Every loan carries predatory interest. Every legal path requires months you simply don't have.`,
+    },
+    {
+      chapterTitle: 'The Midnight Offer',
+      expression: 'talking',
+      bg: 'cyber-alley',
+      camera: 'pan-left',
+      characterMotion: 'stand-idle',
+      mood: 'rain',
+      transition: 'crossfade',
+      cameraNote: 'Low-angle neon pan across rainy asphalt meeting',
+      visualPrompt: `talking to an expensive shadowy business figure beneath glowing magenta and cyan backstreet signs, steam rising from grates`,
+      text: `At 11:30 PM, an old contact texts you an address in the lower district. In the rain between two dumpsters, an immaculate black sedan idles. A driver rolls down the glass and slides an envelope across the wet leather.`,
+    },
+    {
+      chapterTitle: 'The 48th Floor',
+      expression: 'neutral',
+      bg: 'penthouse-glass',
+      camera: 'zoom-in',
+      characterMotion: 'enter-right',
+      mood: 'dramatic',
+      transition: 'panel-wipe',
+      cameraNote: 'Sweeping push-in overlooking glittering penthouse skyline',
+      visualPrompt: `standing on polished marble floor inside a floor-to-ceiling glass penthouse suite overlooking dazzling city lights at midnight`,
+      text: `Next afternoon, an elevator whisks you straight to the 48th floor. Floor-to-ceiling glass, marble desks, and a private equity contract worth more money than your entire extended family has ever seen in one room.`,
+    },
+    {
+      chapterTitle: 'Paragraph Four',
+      expression: 'shocked',
+      bg: 'penthouse-glass',
+      camera: 'crash-zoom',
+      characterMotion: 'close-up-step-in',
+      mood: 'dramatic',
+      transition: 'flash-white',
+      cameraNote: 'Punch-in on clause demanding surrender of rights',
+      visualPrompt: `tight close-up pointing finger at fine print contract clause, jaw clenched, cold amber ambient lighting reflecting off glass`,
+      propOrCallout: 'WAIT WHAT?!',
+      sfxCue: 'boom',
+      text: `Then you flip to page seven and read paragraph four. The payout clears your debts forever—but in exchange, you sign away ownership of the community clinic where your grandmother gets treatment.`,
+    },
+    {
+      chapterTitle: 'Terminal Ultimatum',
+      expression: 'talking',
+      bg: 'train-station',
+      camera: 'pan-left',
+      characterMotion: 'walk-right-left',
+      mood: 'rain',
+      transition: 'panel-wipe',
+      cameraNote: 'Tracking pan along midnight train platform',
+      visualPrompt: `pacing the empty yellow-lined train station platform under humming mercury lights, train headlights approaching through fog`,
+      sfxCue: 'rain',
+      text: `Midnight at the central line. Their fixer stands beside the track pillar, holding a pen. "Sign before the 12:15 arrives, or the eviction goes through first thing in the morning." The rumble of the tracks shakes your ribs.`,
+    },
+    {
+      chapterTitle: 'The Hidden Audit',
+      expression: 'angry',
+      bg: 'holo-command',
+      camera: 'shake',
+      characterMotion: 'dash-run',
+      mood: 'dramatic',
+      transition: 'flash-red',
+      cameraNote: 'Furious typing on glowing audit monitor screens',
+      visualPrompt: `hunched over glowing cyan ledger screens inside a server basement, determined fierce expression, fingers flying across keys`,
+      propOrCallout: 'CAUGHT THEM!',
+      sfxCue: 'spark',
+      text: `Instead of taking the bribe, you spend all night combing public land registries. At 3:42 AM, you find it: their entire redevelopment permit was forged using fraudulent offshore shell filings.`,
+    },
+    {
+      chapterTitle: 'Boardroom Checkmate',
+      expression: 'pointing',
+      bg: 'penthouse-glass',
+      camera: 'crash-zoom',
+      characterMotion: 'close-up-step-in',
+      mood: 'dramatic',
+      transition: 'flash-white',
+      cameraNote: 'Crash-Zoom slamming proof down on marble table',
+      visualPrompt: `slamming a thick printed manila dossier onto the high-rise conference table, pointing firmly at nervous executives in tailored suits`,
+      propOrCallout: 'READ THIS',
+      sfxCue: 'boom',
+      text: `At 9 AM sharp, you walk straight past security and drop seventy pages of state auditor stamps onto their mahogany desk. The CEO's confident smile melts into sheer panic in less than one second.`,
+    },
+    {
+      chapterTitle: 'The Public Expose',
+      expression: 'laughing',
+      bg: 'bridge-highway',
+      camera: 'pan-right',
+      characterMotion: 'enter-left',
+      mood: 'calm',
+      transition: 'crossfade',
+      cameraNote: 'Sunrise pan across bridge as news alerts trend',
+      visualPrompt: `walking across the suspension bridge in crisp morning sunlight, phone glowing with viral investigative news notifications`,
+      sfxCue: 'spark',
+      text: `By noon, every major financial outlet picks up the story. The predatory acquisitions freeze instantly, the city launches a formal inquiry, and the eviction notices are declared legally void.`,
+    },
+    {
+      chapterTitle: 'True Capital',
+      expression: 'talking',
+      bg: 'suburban-street',
+      camera: 'pull-out',
+      characterMotion: 'walk-left-right',
+      mood: 'calm',
+      transition: 'crossfade',
+      cameraNote: 'Gentle pull-out returning to family porch in golden dusk',
+      visualPrompt: `walking back up the family porch steps at sunset, head held high, keys in hand, peaceful triumphant half-smile`,
+      text: `Because you finally figured out what wealthy predators never understand. Money can buy contracts and luxury glass, but it can never purchase someone who knows what their dignity is worth.`,
+    },
+    {
+      chapterTitle: 'The Community Shield',
+      expression: 'neutral',
+      bg: 'highschool-hallway',
+      camera: 'pan-left',
+      characterMotion: 'stand-idle',
+      mood: 'calm',
+      transition: 'crossfade',
+      cameraNote: 'Neighbors and classmates greeting hero warmly',
+      visualPrompt: `standing with friends in the sunny hallway, bright warm lighting, smiles and high-fives all around`,
+      text: `Word travels fast in a neighborhood that looks out for its own. People who used to keep their heads down now look you straight in the eye with quiet gratitude.`,
+    },
+    {
+      chapterTitle: 'A Counter Offer',
+      expression: 'talking',
+      bg: 'penthouse-glass',
+      camera: 'zoom-in',
+      characterMotion: 'close-up-step-in',
+      mood: 'dramatic',
+      transition: 'panel-wipe',
+      cameraNote: 'Meeting legitimate cooperative investors',
+      visualPrompt: `sitting opposite ethical community trust directors reviewing mutual fund charter documents`,
+      text: `Three weeks later, an ethical development trust offers to purchase the land and deed it permanently to the neighborhood council. You negotiate the entire agreement yourself.`,
+    },
+    {
+      chapterTitle: 'The Pressure Test',
+      expression: 'angry',
+      bg: 'stormy-sky',
+      camera: 'shake',
+      characterMotion: 'step-back',
+      mood: 'storm',
+      transition: 'flash-red',
+      cameraNote: 'Thunder storm as old investors try intimidation',
+      visualPrompt: `standing firm on wet street corner beneath torrential storm rain, unyielding posture against headlights`,
+      propOrCallout: 'NOT BACKING DOWN',
+      sfxCue: 'boom',
+      text: `The old cartel tries private threats one final time before the trial. They corner you outside your building in the pouring rain. You look their security chief dead in the eye and don't flinch once.`,
+    },
+    {
+      chapterTitle: 'The Final Hearing',
+      expression: 'pointing',
+      bg: 'throne-cathedral',
+      camera: 'zoom-in',
+      characterMotion: 'close-up-step-in',
+      mood: 'dramatic',
+      transition: 'crossfade',
+      cameraNote: 'Gavel strikes in historic municipal council hall',
+      visualPrompt: `testifying before the city board under towering stained glass arched hall, calm measured confidence`,
+      propOrCallout: 'ORDER IN COURT',
+      text: `In the historic municipal chamber, the committee votes unanimously to revoke their corporate operating charter. The room erupts in applause from two hundred local residents.`,
+    },
+    {
+      chapterTitle: 'Sunrise Over the Valley',
+      expression: 'laughing',
+      bg: 'cliff-overlook',
+      camera: 'pan-right',
+      characterMotion: 'enter-right',
+      mood: 'calm',
+      transition: 'panel-wipe',
+      cameraNote: 'Epic golden morning panorama above the valley',
+      visualPrompt: `standing at scenic cliff overlook looking out over the waking city below, crisp golden morning mist`,
+      text: `Standing on the ridge at dawn, looking over the roofs of three thousand homes that get to keep their lights on, you take the first deep breath you've had in six months.`,
+    },
+    {
+      chapterTitle: 'The Next Generation',
+      expression: 'talking',
+      bg: 'bridge-highway',
+      camera: 'pull-out',
+      characterMotion: 'walk-left-right',
+      mood: 'calm',
+      transition: 'crossfade',
+      cameraNote: 'Warm golden sunset finale across the harbor',
+      visualPrompt: `walking beside friends across the suspension bridge at sunset, laughing together, warm cinematic anime outro`,
+      text: `Because changing your destiny doesn't take a winning lottery ticket. It takes the courage to stand your ground when everyone else is telling you to fold.`,
+    },
+  ];
+
+  const horrorMysteryBeats: BlueprintBeat[] = [
+    {
+      chapterTitle: 'The Wrong Shadow',
+      expression: 'neutral',
+      bg: 'suburban-street',
+      camera: 'zoom-in',
+      characterMotion: 'walk-left-right',
+      mood: 'calm',
+      transition: 'crossfade',
+      cameraNote: 'Creeping push-in down a foggy midnight avenue',
+      visualPrompt: `walking down a desolate foggy street under flickering amber streetlamps, shadow on the pavement stretching toward the wrong angle`,
+      text: `It starts with a shadow that moves three seconds after you do. You walk down your street at midnight, stop under the buzzing streetlight, and watch your silhouette on the asphalt take one more slow step forward.`,
+    },
+    {
+      chapterTitle: 'The Cold Archive',
+      expression: 'sad',
+      bg: 'abandoned-classroom',
+      camera: 'pan-right',
+      characterMotion: 'stand-idle',
+      mood: 'dramatic',
+      transition: 'crossfade',
+      cameraNote: 'Slow pan across empty desks with cold breath',
+      visualPrompt: `standing in an abandoned dusk classroom, breath visible in freezing air, chalkboard covered in faded clawed tally marks`,
+      text: `You find a room on the third floor of the east wing that wasn't on the architect's blueprints. The air inside smells like ozone and stagnant iron, and every desk is turned toward the chalkboard like students who never left.`,
+    },
+    {
+      chapterTitle: 'The Echoing Footsteps',
+      expression: 'shocked',
+      bg: 'hospital-corridor',
+      camera: 'crash-zoom',
+      characterMotion: 'step-back',
+      mood: 'dramatic',
+      transition: 'flash-white',
+      cameraNote: 'Crash-Zoom down pale cyan flickering ward corridor',
+      visualPrompt: `extreme close-up eyes wide in terror looking down a dim flickering cyan hospital corridor, distant tall dark silhouette at far end`,
+      propOrCallout: 'BEHIND YOU!',
+      sfxCue: 'boom',
+      text: `At 1:14 AM in the clinic basement, you hear wet shoes slapping against linoleum twenty paces behind you. You freeze dead in your tracks. The footsteps behind you don't stop.`,
+    },
+    {
+      chapterTitle: 'The Polarized Warning',
+      expression: 'talking',
+      bg: 'cyber-alley',
+      camera: 'pull-out',
+      characterMotion: 'enter-left',
+      mood: 'rain',
+      transition: 'panel-wipe',
+      cameraNote: 'Pull-Out revealing taped photograph on rain-slicked wall',
+      visualPrompt: `peeling a wet polaroid photo off a brick wall in a rainy neon alley, photo shows the back of his own head sleeping`,
+      sfxCue: 'rain',
+      text: `Taped to the telephone pole in the wet alley is a fresh Polaroid photo. It shows you sleeping in your own bed, taken from the ceiling angle—stamped with tomorrow's date.`,
+    },
+    {
+      chapterTitle: 'The Security Loop',
+      expression: 'shocked',
+      bg: 'holo-command',
+      camera: 'zoom-in',
+      characterMotion: 'close-up-step-in',
+      mood: 'dramatic',
+      transition: 'crossfade',
+      cameraNote: 'Push-in on security terminal showing empty chair',
+      visualPrompt: `staring at multi-screen surveillance wall where camera monitor 04 shows him standing, but the chair in room 04 is currently empty`,
+      propOrCallout: 'LOOK AT SCREEN 4',
+      sfxCue: 'spark',
+      text: `You force open the security archive and replay the footage from midnight. Every camera confirms the corridor was empty—except every motion sensor logged ninety kilograms of weight tracking your exact movements.`,
+    },
+    {
+      chapterTitle: 'The Fog Platform',
+      expression: 'shocked',
+      bg: 'train-station',
+      camera: 'crash-zoom',
+      characterMotion: 'step-back',
+      mood: 'rain',
+      transition: 'panel-wipe',
+      cameraNote: 'Crash-Zoom on figure standing across train tracks',
+      visualPrompt: `standing on rain-soaked train platform looking across the tracks where a tall figure with unnaturally tilted neck stares through thick fog`,
+      propOrCallout: 'DON\'T LOOK AWAY',
+      sfxCue: 'boom',
+      text: `A midnight train glides into the station with zero passengers aboard. Between the foggy yellow pillars on Platform 3, someone stands motionless in the headlight glare, wearing the exact same jacket you put on this morning.`,
+    },
+    {
+      chapterTitle: 'The Stolen Reflection',
+      expression: 'sad',
+      bg: 'penthouse-glass',
+      camera: 'pull-out',
+      characterMotion: 'stand-idle',
+      mood: 'dramatic',
+      transition: 'crossfade',
+      cameraNote: 'Pull-Out from glass window where reflection refuses to turn',
+      visualPrompt: `hand pressed against high-rise glass window overlooking thunderstorm, reflection in the glass is still facing forward and grinning`,
+      text: `High above the city, you lean against the penthouse window to catch your breath. Outside, lightning illuminates the clouds. But in the glass reflection, your double is already smiling back at you.`,
+    },
+    {
+      chapterTitle: 'The Forgotten Torii',
+      expression: 'neutral',
+      bg: 'ancient-shrine',
+      camera: 'zoom-in',
+      characterMotion: 'enter-right',
+      mood: 'calm',
+      transition: 'crossfade',
+      cameraNote: 'Slow Push-In beneath overgrown midnight torii gates',
+      visualPrompt: `kneeling beside ancient crumbling stone shrine lantern in dense midnight bamboo forest, pale blue spiritual wisps circling`,
+      sfxCue: 'spark',
+      text: `Deep in the mountain forest where town maps go blank, an ancient mossy torii marks the boundary. The inscription carved in stone warns: "Whatever enters uninvited cannot leave until its name is spoken backward."`,
+    },
+    {
+      chapterTitle: 'The Flicker In the Ward',
+      expression: 'angry',
+      bg: 'hospital-corridor',
+      camera: 'shake',
+      characterMotion: 'dash-run',
+      mood: 'dramatic',
+      transition: 'flash-red',
+      cameraNote: 'Violent camera shake as fluorescent lamps shatter',
+      visualPrompt: `sprinting down dark hospital corridor as ceiling lights explode in sequence behind him, sparks showering off walls`,
+      propOrCallout: 'RUN NOW!',
+      sfxCue: 'boom',
+      text: `Fluorescent tubes pop like gunshots down the hallway, plunging section after section into pitch black. You stop running, turn your flashlight beam directly into the dark, and refuse to close your eyes.`,
+    },
+    {
+      chapterTitle: 'Rooftop Confrontation',
+      expression: 'angry',
+      bg: 'night-rooftop',
+      camera: 'shake',
+      characterMotion: 'close-up-step-in',
+      mood: 'storm',
+      transition: 'flash-white',
+      cameraNote: 'Impact shake on rain-slicked rooftop edge under lightning',
+      visualPrompt: `shouting defiantly into the swirling storm clouds on wet school rooftop, rain streaming down face, lightning illuminating towering shadow`,
+      propOrCallout: 'I AM NOT AFRAID',
+      sfxCue: 'boom',
+      text: `On the highest roof in town with gale-force rain whipping your jacket, you shout the truth into the tempest: "You don't own this town, and you don't get to feed on anyone else!"`,
+    },
+    {
+      chapterTitle: 'Breaking the Veil',
+      expression: 'god-mode',
+      bg: 'throne-cathedral',
+      camera: 'zoom-in',
+      characterMotion: 'close-up-step-in',
+      mood: 'power',
+      transition: 'zoom-through',
+      cameraNote: 'Blinding light beam shattering obsidian gothic shadows',
+      visualPrompt: `raising a glowing talisman inside ruined gothic cathedral as dark entity dissolves into ash and violet god-rays`,
+      powerAura: true,
+      propOrCallout: 'BANISHED!',
+      sfxCue: 'spark',
+      text: `When you speak the ancient counter-name, the cathedral of shadows fractures like brittle glass. The towering entity shrieks as dawn light bursts through the shattered stained-glass rose window.`,
+    },
+    {
+      chapterTitle: 'First Light on the Bridge',
+      expression: 'talking',
+      bg: 'bridge-highway',
+      camera: 'pull-out',
+      characterMotion: 'walk-left-right',
+      mood: 'calm',
+      transition: 'crossfade',
+      cameraNote: 'Gentle sunrise pull-out revealing clear blue sky',
+      visualPrompt: `walking across suspension bridge in pure golden morning sunlight, fog completely burned away, peaceful anime resolution`,
+      text: `By sunrise, the mist is gone. You walk across the bridge feeling the warmth of real sun on your face, knowing that the thing beneath the floorboards was finally put to rest for good.`,
+    },
+    {
+      chapterTitle: 'The Unlocked Door',
+      expression: 'neutral',
+      bg: 'suburban-street',
+      camera: 'zoom-in',
+      characterMotion: 'enter-left',
+      mood: 'calm',
+      transition: 'crossfade',
+      cameraNote: 'Returning to front porch in warm morning sun',
+      visualPrompt: `unlocking the front door of a suburban house in morning golden light, bird singing on telephone wire`,
+      text: `You turn the key in your front door. The porch light clicks off automatically. Your shadow on the living room floor matches every step you take, exactly as it should.`,
+    },
+    {
+      chapterTitle: 'The Town Newspaper',
+      expression: 'talking',
+      bg: 'abandoned-classroom',
+      camera: 'pan-left',
+      characterMotion: 'stand-idle',
+      mood: 'calm',
+      transition: 'panel-wipe',
+      cameraNote: 'Morning sunlight streaming through clean classroom windows',
+      visualPrompt: `reading microfiche archives showing a cold case mystery from 1954 officially marked solved`,
+      text: `In the local morning paper, a cold case disappearance from seventy years ago is quietly closed by the county historical society. The town breathes easier without ever knowing why.`,
+    },
+    {
+      chapterTitle: 'The Cold Spring',
+      expression: 'neutral',
+      bg: 'ancient-shrine',
+      camera: 'zoom-in',
+      characterMotion: 'stand-idle',
+      mood: 'calm',
+      transition: 'crossfade',
+      cameraNote: 'Pure clear spring water flowing over mossy stones',
+      visualPrompt: `cupping clear mountain spring water at the restored shrine, morning fireflies vanishing into sunlight`,
+      text: `Up at the bamboo shrine, the water in the stone basin flows crystal clear once more. The heavy spiritual cold that hung over the valley has evaporated like morning dew.`,
+    },
+    {
+      chapterTitle: 'The Safe Horizon',
+      expression: 'laughing',
+      bg: 'cliff-overlook',
+      camera: 'pan-right',
+      characterMotion: 'close-up-step-in',
+      mood: 'calm',
+      transition: 'panel-wipe',
+      cameraNote: 'Panoramic pan across peaceful sun-drenched valley',
+      visualPrompt: `standing at cliff overlook smiling into the gentle morning breeze, coat open, crisp natural color palette`,
+      text: `From the high ridge, you watch the school buses and delivery trucks begin their morning routes across the peaceful valley. The darkness wanted you to feel small; instead, it made you brave.`,
+    },
+    {
+      chapterTitle: 'The Ward Reopens',
+      expression: 'neutral',
+      bg: 'hospital-corridor',
+      camera: 'pull-out',
+      characterMotion: 'walk-left-right',
+      mood: 'calm',
+      transition: 'crossfade',
+      cameraNote: 'Doctors and nurses working in bright warm morning clinic',
+      visualPrompt: `walking past bright sunlit hospital windows where families are talking and smiling in normal daylight`,
+      text: `Down in the clinic, the flickering fluorescent fixtures have been replaced with warm amber LED panels. The dread that seeped into the walls has been scrubbed clean.`,
+    },
+    {
+      chapterTitle: 'Keeping Watch',
+      expression: 'talking',
+      bg: 'bridge-highway',
+      camera: 'pull-out',
+      characterMotion: 'walk-left-right',
+      mood: 'calm',
+      transition: 'crossfade',
+      cameraNote: 'Hopeful anime finale shot walking into a bright future',
+      visualPrompt: `walking calmly across suspension bridge with hands in pockets, warm golden rim light, anime closing credits framing`,
+      text: `Because once you know what's waiting in the dark, you don't live in fear. You keep your eyes wide open, you keep your promises, and you never look away.`,
+    },
+  ];
+
+  const beats = isMoneyDrama ? dramaMoneyBeats : isHorrorMystery ? horrorMysteryBeats : scifiBeats;
 
   const actLabels = [
     'Act I · Spark',
@@ -1162,8 +1731,6 @@ export function buildLocalStoryBlueprint(
     'Act VI · Reckoning',
   ];
 
-  const keyframesBudget = Math.min(targetScenes, clampedMin <= 10 ? targetScenes : 18);
-  const keyframeUrls: string[] = [];
   const scenes: TimelineScene[] = [];
   let runningSec = 0;
 
@@ -1202,29 +1769,24 @@ export function buildLocalStoryBlueprint(
     const chapterSuffix = usedSoFar > 1 ? ` · Part ${usedSoFar}` : '';
     const isGod = beat.expression === 'god-mode' || Boolean(beat.powerAura);
 
-    const variance = idx % 3 === 0 ? 1.12 : idx % 3 === 1 ? 0.94 : 0.96;
+    const variance = idx % 3 === 0 ? 1.08 : idx % 3 === 1 ? 0.95 : 0.98;
     const sceneDur =
       idx === targetScenes - 1
-        ? Math.max(5, Math.round((targetTotalSec - runningSec) * 10) / 10)
-        : Math.min(85, Math.max(5, Math.round(avgSecPerScene * variance * 10) / 10));
+        ? Math.max(4.5, Math.round((targetTotalSec - runningSec) * 10) / 10)
+        : Math.min(85, Math.max(4.2, Math.round(avgSecPerScene * variance * 10) / 10));
     runningSec += sceneDur;
 
-    // Share up to 18 starter/safe keyframes without spamming Pollinations inside blueprint generation
-    const keyframeSlot = Math.floor((idx / targetScenes) * keyframesBudget);
-    let imageUrl = keyframeUrls[keyframeSlot];
-    if (!imageUrl) {
-      imageUrl = resolveBackgroundUrl(beat.bg);
-      keyframeUrls[keyframeSlot] = imageUrl;
-    }
+    // Exact matching background artwork per scene location (instant SVG or starter image)
+    const imageUrl = resolveBackgroundUrl(beat.bg);
 
     // Dynamically personalize narration around the chosen Video Title & Hero Name
     let customNarration = beat.text;
     if (idx === 0) {
-      customNarration = `Imagine this: ${hookCore}. Everybody calls you ${name}, and until tonight you swore you were as ordinary as everyone else on your street.`;
+      customNarration = `Imagine this: ${hookCore}. Everybody calls you ${name}, and until today you swore your life was as ordinary as everyone else's.`;
     } else if (idx === 2) {
-      customNarration = `Then the rule breaks right in front of you: "${cleanTitle}" Your pulse spikes, every clock ticks backward, and the people beside you freeze mid-sentence.`;
+      customNarration = `Then the reality breaks: "${cleanTitle}" Your pulse spikes, and in one blinding second, you realize there is no turning back.`;
     } else if (idx === Math.floor(targetScenes * 0.55)) {
-      customNarration = `${beat.text} Still echoing in ${name}'s head is the truth of ${hookCore.slice(0, 90)}—and nobody can stop what comes next.`;
+      customNarration = `${beat.text} Still ringing in ${name}'s mind is "${hookCore.slice(0, 90)}"—and nobody can stop what comes next.`;
     } else if (targetScenes > beats.length && idx % 4 === 1 && hookCore) {
       customNarration = `${beat.text} Every second pushes ${name} deeper into "${hookCore.slice(0, 90)}".`;
     }
@@ -1242,6 +1804,7 @@ export function buildLocalStoryBlueprint(
       spriteOpenUrl: imageUrl,
       durationSec: sceneDur,
       cameraMotion: beat.camera,
+      characterMotion: beat.characterMotion || 'stand-idle',
       characterX: 0,
       characterScale: 1,
       flipHorizontal: idx % 5 === 2,
@@ -1251,6 +1814,8 @@ export function buildLocalStoryBlueprint(
       visualPrompt: `${beat.visualPrompt}, story theme: ${hookCore.slice(0, 100)}`,
       mood: beat.mood,
       transitionType: beat.transition,
+      propOrCallout: beat.propOrCallout,
+      sfxCue: beat.sfxCue || 'whoosh',
       resolutionTag: '720p',
       useVectorArt: false,
     });

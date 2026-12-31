@@ -201,7 +201,8 @@ function drawCoverImage(
   ctx.globalAlpha = alpha;
   ctx.translate(W / 2 + tx, H / 2 + ty);
   ctx.scale(flipHorizontal ? -scale : scale, scale);
-  const ratio = Math.max(W / mediaW, H / mediaH);
+  // 1.12 overscan prevents dark edges from appearing during camera pans/shakes
+  const ratio = Math.max(W / mediaW, H / mediaH) * 1.12;
   const drawW = mediaW * ratio;
   const drawH = mediaH * ratio;
   ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
@@ -572,17 +573,19 @@ function drawMangaCalloutBadge(
   sceneElapsedSec: number,
   W: number,
   H: number,
-  isPlaying: boolean
+  isPlaying: boolean,
+  heroX = 0
 ): void {
   const clean = text.trim();
   if (!clean) return;
   const S = W / 1280;
   const pop = isPlaying && sceneElapsedSec < 0.22 ? 0.8 + (sceneElapsedSec / 0.22) * 0.2 : 1;
   ctx.save();
-  const cx = W * 0.78;
+  // Shift badge away from the hero's face side
+  const cx = heroX > 0 ? W * 0.22 : W * 0.78;
   const cy = H * 0.24;
   ctx.translate(cx, cy);
-  ctx.rotate(-0.06);
+  ctx.rotate(heroX > 0 ? 0.05 : -0.06);
   ctx.scale(pop, pop);
 
   ctx.font = `900 ${Math.round(24 * S)}px "Plus Jakarta Sans", system-ui, sans-serif`;
@@ -806,6 +809,9 @@ export function drawStageFrame(
     ctx.filter = 'contrast(1.07) saturate(0.94)';
   }
 
+  const bgTx = cam.tx * 0.45;
+  const bgTy = cam.ty * 0.45;
+
   if (hasPrev && prevMedia && scene.transitionType === 'panel-wipe') {
     drawCoverImage(ctx, prevMedia, W, H, 1.08, -tEased * 48 * S, 0, false, 1);
     if (isMediaReady(bgImg)) {
@@ -818,7 +824,7 @@ export function drawStageFrame(
       ctx.lineTo(cutX - 160 * S, H);
       ctx.closePath();
       ctx.clip();
-      drawCoverImage(ctx, bgImg, W, H, cam.scale, cam.tx + (1 - tEased) * 60 * S, cam.ty, scene.flipHorizontal, 1);
+      drawCoverImage(ctx, bgImg, W, H, cam.scale, bgTx + (1 - tEased) * 60 * S, bgTy, scene.flipHorizontal, 1);
       ctx.restore();
 
       ctx.save();
@@ -835,7 +841,7 @@ export function drawStageFrame(
     }
   } else if (hasPrev && prevMedia && scene.transitionType === 'zoom-through') {
     if (isMediaReady(bgImg)) {
-      drawCoverImage(ctx, bgImg, W, H, cam.scale, cam.tx, cam.ty, scene.flipHorizontal, 1);
+      drawCoverImage(ctx, bgImg, W, H, cam.scale, bgTx, bgTy, scene.flipHorizontal, 1);
     }
     drawCoverImage(ctx, prevMedia, W, H, 1.08 + tEased * 0.48, 0, 0, false, 1 - tEased);
   } else {
@@ -848,7 +854,7 @@ export function drawStageFrame(
         hasPrev && (!scene.transitionType || scene.transitionType === 'crossfade')
           ? tRatio
           : 1;
-      drawCoverImage(ctx, bgImg, W, H, cam.scale, cam.tx, cam.ty, scene.flipHorizontal, alpha);
+      drawCoverImage(ctx, bgImg, W, H, cam.scale, bgTx, bgTy, scene.flipHorizontal, alpha);
     }
   }
 
@@ -867,6 +873,9 @@ export function drawStageFrame(
   drawMoodColorGrade(ctx, W, H, mood);
   drawParallaxDepthMotes(ctx, W, H, elapsedSec, cam.tx, cam.ty, mood);
 
+  // Track live hero X so callout stamps always shift away from the character's face
+  let activeHeroX = scene.characterX || 0;
+
   // Foreground character sprite overlay when distinct from the background image (e.g. Pose Pack or Character Studio sprite)
   if (isMediaReady(spriteClosedImg) && scene.spriteUrl && scene.spriteUrl !== scene.backgroundUrl) {
     const dims = getMediaDims(spriteClosedImg);
@@ -878,15 +887,17 @@ export function drawStageFrame(
       scene.characterScale || 1,
       scene.flipHorizontal || false
     );
+    activeHeroX = motionState.x;
     const framingCharScale =
       scene.cameraFraming === 'close-up'
-        ? 1.24
+        ? 1.12
         : scene.cameraFraming === 'wide'
         ? 0.8
-        : 1.0;
-    const scale = Math.max(0.45, Math.min(1.65, motionState.scale * framingCharScale));
+        : 0.98;
+    // Cap scale so the hero's hair stays inside the safe top margin during close-ups
+    const scale = Math.max(0.45, Math.min(1.18, motionState.scale * framingCharScale));
     const maxH = H * 0.86 * scale;
-    const drawH = maxH;
+    const drawH = Math.min(H * 0.92, maxH);
     const drawW = (dims.w / Math.max(1, dims.h)) * drawH;
     const centerX = W / 2 + (motionState.x / 100) * W;
 
@@ -903,7 +914,10 @@ export function drawStageFrame(
     const blinkCycle = sceneElapsed % 3.8;
     const blinkSquint =
       options.isPlaying && scene.expression !== 'shocked' && blinkCycle > 3.64 ? 0.985 : 1;
-    const bottomY = H - 4 * S + bounceY;
+    // Push lower anchor slightly down if close-up so top of hair retains >= 6% headroom
+    const safeTopY = H * 0.06;
+    const desiredBottomY = H - 4 * S + bounceY;
+    const bottomY = Math.max(safeTopY + drawH, desiredBottomY);
 
     ctx.save();
     if (usePaperInk && !inImpactFrame) {
@@ -924,7 +938,7 @@ export function drawStageFrame(
   }
 
   if (scene.propOrCallout?.trim()) {
-    drawMangaCalloutBadge(ctx, scene.propOrCallout, sceneElapsed, W, H, options.isPlaying);
+    drawMangaCalloutBadge(ctx, scene.propOrCallout, sceneElapsed, W, H, options.isPlaying, activeHeroX);
   }
 
   if (

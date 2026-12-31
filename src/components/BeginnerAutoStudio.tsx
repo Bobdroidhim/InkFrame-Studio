@@ -225,7 +225,7 @@ export function BeginnerAutoStudio({
     if (settings.freeBrowserMode) {
       return {
         label: 'Offline Free',
-        tone: 'border-[#f59e0b]/45 bg-[#f59e0b]/12 text-[#fde68a]',
+        tone: 'border-indigo-400/45 bg-indigo-500/12 text-indigo-200',
       };
     }
     if (savedKeyCount === 0) {
@@ -596,14 +596,14 @@ export function BeginnerAutoStudio({
 
       {/* Zero-Key Inline Prompt Inside Auto-Studio */}
       {showZeroKeyNotice && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/45 bg-amber-950/40 px-4 py-3 text-xs text-amber-100">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-500/45 bg-indigo-950/40 px-4 py-3 text-xs text-indigo-100">
           <div className="flex items-start gap-2.5">
-            <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-[#f59e0b]" />
+            <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-indigo-400" />
             <div>
-              <p className="font-semibold text-[#fcd34d]">
+              <p className="font-semibold text-indigo-300">
                 API Key Mode active without saved keys
               </p>
-              <p className="text-[11px] text-amber-100/85">
+              <p className="text-[11px] text-indigo-100/85">
                 Paste a free Gemini / OpenRouter API key to unlock AI beat plans &amp; art, or switch to Built-in Offline Mode in 1 click.
               </p>
             </div>
@@ -613,7 +613,7 @@ export function BeginnerAutoStudio({
               <button
                 type="button"
                 onClick={onOpenApiKeys}
-                className="rounded-lg border border-amber-400/50 bg-[#161922] px-3 py-1.5 text-[11px] font-semibold text-[#fcd34d] whitespace-nowrap hover:bg-[#1f2431]"
+                className="rounded-lg border border-indigo-400/50 bg-[#161922] px-3 py-1.5 text-[11px] font-semibold text-indigo-300 whitespace-nowrap hover:bg-[#1f2431]"
               >
                 Add / Paste API Key
               </button>
@@ -622,7 +622,7 @@ export function BeginnerAutoStudio({
               <button
                 type="button"
                 onClick={() => onSwitchCreatorMode(true)}
-                className="rounded-lg bg-[#f59e0b] px-3 py-1.5 text-[11px] font-bold text-[#0c0d10] whitespace-nowrap hover:bg-[#fbbf24]"
+                className="rounded-lg bg-[#6366f1] px-3 py-1.5 text-[11px] font-bold text-white whitespace-nowrap hover:bg-[#818cf8]"
               >
                 Switch to Offline Mode
               </button>
@@ -631,10 +631,30 @@ export function BeginnerAutoStudio({
         </div>
       )}
 
+      {savedKeyCount === 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#252a36] bg-[#12151c] px-4 py-2.5 text-xs text-[#94a3b8]">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4 shrink-0 text-[#6366f1]" />
+            <span>
+              <strong className="font-semibold text-[#f1f5f9]">Free Offline Mode:</strong> No API key saved—running the upgraded 12+ beat genre-aware blueprint with matched 2D artwork. Add a free Gemini or OpenRouter key anytime for custom AI directing.
+            </span>
+          </div>
+          {onOpenApiKeys && (
+            <button
+              type="button"
+              onClick={onOpenApiKeys}
+              className="shrink-0 text-[11px] font-semibold text-[#818cf8] hover:underline"
+            >
+              Add Free Key →
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Studio Header + Cost Badge + Primary Action */}
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#1d212b] pb-5">
         <div className="space-y-1.5">
-          <p className="text-xs font-semibold tracking-wide text-[#f59e0b]">
+          <p className="text-xs font-semibold tracking-wide text-[#818cf8]">
             Complete AI Mode · Prompt → 4-Track Animated Video
           </p>
           <h1
@@ -669,14 +689,14 @@ export function BeginnerAutoStudio({
             type="button"
             disabled={building || !canGenerate}
             onClick={() => void handleBuildEntireVideo(false)}
-            className="studio-btn flex items-center gap-2 rounded-lg bg-[#f59e0b] px-5 py-3 text-sm font-bold text-[#0c0d10] whitespace-nowrap shadow-sm hover:bg-[#fbbf24] disabled:opacity-60"
+            className="studio-btn flex items-center gap-2 rounded-lg bg-[#6366f1] px-5 py-3 text-sm font-bold text-white whitespace-nowrap shadow-sm hover:bg-[#818cf8] disabled:opacity-60"
           >
             {building ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
               <Wand2 className="h-4 w-4" />
             )}
-            {building ? 'Building AI Film...' : 'Build Complete AI Film'}
+            {building ? 'Directing & Assembling AI Film...' : 'Generate & Direct Whole Video'}
           </button>
         </div>
       </div>
@@ -690,7 +710,7 @@ export function BeginnerAutoStudio({
             onClick={() => onStoryPatch({ autoBuildMode: 'complete-ai' })}
             className={`rounded-md px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
               buildMode === 'complete-ai'
-                ? 'bg-[#f59e0b] text-[#0c0d10]'
+                ? 'bg-[#6366f1] text-white'
                 : 'text-[#8891a2] hover:text-white'
             }`}
           >
@@ -702,7 +722,7 @@ export function BeginnerAutoStudio({
             onClick={() => onStoryPatch({ autoBuildMode: 'quick' })}
             className={`rounded-md px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
               buildMode === 'quick'
-                ? 'bg-[#232836] text-[#fcd34d]'
+                ? 'bg-[#232836] text-indigo-300'
                 : 'text-[#8891a2] hover:text-white'
             }`}
           >
@@ -726,15 +746,15 @@ export function BeginnerAutoStudio({
             </select>
           </label>
           <span className="flex items-center gap-1.5 font-mono tabular-nums">
-            <Clock className="h-3.5 w-3.5 text-[#f59e0b]" />
+            <Clock className="h-3.5 w-3.5 text-indigo-400" />
             Target Runtime: {formatDurationLabel(durationMin * 60)}
           </span>
         </div>
       </div>
 
       {queueStatus.busy && queueStatus.message && (
-        <div className="flex items-center gap-2.5 rounded-xl border border-[#f59e0b]/40 bg-[#f59e0b]/10 px-4 py-2.5 text-xs text-[#fde68a]">
-          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#f59e0b]" />
+        <div className="flex items-center gap-2.5 rounded-xl border border-indigo-400/40 bg-indigo-500/10 px-4 py-2.5 text-xs text-indigo-200">
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-indigo-400" />
           <span className="font-medium tabular-nums">{queueStatus.message}</span>
         </div>
       )}
@@ -794,7 +814,7 @@ export function BeginnerAutoStudio({
                     type="button"
                     title={idea}
                     onClick={() => onStoryPatch({ completeAiPrompt: idea })}
-                    className="studio-btn rounded-md border border-[#242936] bg-[#0b0d12] px-2.5 py-1 text-[11px] text-[#b5bcc9] hover:border-[#f59e0b]/60 hover:text-white"
+                    className="studio-btn rounded-md border border-[#242936] bg-[#0b0d12] px-2.5 py-1 text-[11px] text-[#b5bcc9] hover:border-indigo-400/60 hover:text-white"
                   >
                     Prompt #{idx + 1}
                   </button>
@@ -835,7 +855,7 @@ export function BeginnerAutoStudio({
                     key={idea}
                     type="button"
                     onClick={() => onStoryPatch({ title: idea })}
-                    className="studio-btn rounded-md border border-[#242936] bg-[#0b0d12] px-2.5 py-1 text-[11px] text-[#b5bcc9] hover:border-[#f59e0b]/60 hover:text-white"
+                    className="studio-btn rounded-md border border-[#242936] bg-[#0b0d12] px-2.5 py-1 text-[11px] text-[#b5bcc9] hover:border-indigo-400/60 hover:text-white"
                   >
                     {idea}
                   </button>
@@ -863,7 +883,7 @@ export function BeginnerAutoStudio({
                     })
                   }
                   aria-label="Custom video duration in minutes"
-                  className="h-7 w-16 rounded border border-[#2c313d] bg-[#090b0f] px-2 font-mono text-xs text-[#fcd34d] tabular-nums"
+                  className="h-7 w-16 rounded border border-[#2c313d] bg-[#090b0f] px-2 font-mono text-xs text-indigo-300 tabular-nums"
                 />
               </label>
             </div>
@@ -876,7 +896,7 @@ export function BeginnerAutoStudio({
                   onClick={() => onStoryPatch({ lengthMinutes: preset.minutes })}
                   className={`rounded-md py-2 text-xs font-semibold whitespace-nowrap tabular-nums transition-colors ${
                     durationMin === preset.minutes
-                      ? 'bg-[#232836] text-[#fcd34d]'
+                      ? 'bg-[#232836] text-indigo-300'
                       : 'text-[#8891a2] hover:text-white'
                   }`}
                 >
@@ -955,7 +975,7 @@ export function BeginnerAutoStudio({
                     }}
                     className={`studio-card flex flex-col gap-2 rounded-lg border p-3 text-left ${
                       active
-                        ? 'border-[#f59e0b] bg-[#f59e0b]/10'
+                        ? 'border-indigo-400 bg-indigo-500/10'
                         : 'border-[#232836] bg-[#0b0d12] hover:border-[#3c4354]'
                     }`}
                   >
@@ -1011,7 +1031,7 @@ export function BeginnerAutoStudio({
                   key={item.label}
                   className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
                     item.checked
-                      ? 'border-[#f59e0b]/40 bg-[#f59e0b]/10 text-[#fef3c7]'
+                      ? 'border-indigo-400/40 bg-indigo-500/10 text-[#fef3c7]'
                       : 'border-[#232836] bg-[#0b0d12] text-[#8d95a6]'
                   }`}
                 >
@@ -1019,7 +1039,7 @@ export function BeginnerAutoStudio({
                     type="checkbox"
                     checked={item.checked}
                     onChange={(e) => item.onChange(e.target.checked)}
-                    className="accent-[#f59e0b]"
+                    className="accent-[#6366f1]"
                   />
                   <span>{item.label}</span>
                 </label>
@@ -1027,7 +1047,7 @@ export function BeginnerAutoStudio({
             </div>
             {hasPaidVideoGenerator && (
               <p className="flex items-center gap-1.5 text-[11px] text-[#9098a9]">
-                <Video className="h-3.5 w-3.5 text-[#f59e0b]" />
+                <Video className="h-3.5 w-3.5 text-indigo-400" />
                 Paid AI Video Engine ({settings.activeVideoProvider.toUpperCase()}) stays manual per-clip in Properties so Auto-Build incurs zero extra video charges.
               </p>
             )}
@@ -1038,7 +1058,7 @@ export function BeginnerAutoStudio({
         <section className="space-y-4 rounded-xl border border-[#222633] bg-[#101218] p-6 xl:col-span-5">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1d212b] pb-3">
             <span className="flex items-center gap-1.5 text-sm font-semibold text-[#f1f3f5]">
-              <Lock className="h-3.5 w-3.5 text-[#f59e0b]" />
+              <Lock className="h-3.5 w-3.5 text-indigo-400" />
               02. Locked Hero Design
             </span>
             <label className="flex items-center gap-1.5 text-[11px] text-[#8891a2]">
@@ -1051,7 +1071,7 @@ export function BeginnerAutoStudio({
                   onStoryPatch({ consistentSeed: Math.max(1, Number(e.target.value) || 100000) })
                 }
                 aria-label="Story Seed Lock"
-                className="h-6 w-20 rounded border border-[#282e3c] bg-[#090b0f] px-1.5 font-mono text-[11px] tabular-nums text-[#fcd34d]"
+                className="h-6 w-20 rounded border border-[#282e3c] bg-[#090b0f] px-1.5 font-mono text-[11px] tabular-nums text-indigo-300"
               />
             </label>
           </div>
@@ -1066,7 +1086,7 @@ export function BeginnerAutoStudio({
             onPointerLeave={() => setTilt({ rx: 0, ry: 0 })}
             className={`relative aspect-square w-full overflow-hidden rounded-xl border transition-shadow duration-300 ${
               previewAura
-                ? 'border-[#f59e0b] shadow-[0_0_32px_rgba(245,158,11,0.38)]'
+                ? 'border-indigo-400 shadow-[0_0_32px_rgba(245,158,11,0.38)]'
                 : 'border-[#2b3140]'
             } bg-zinc-900`}
             style={{
@@ -1119,7 +1139,7 @@ export function BeginnerAutoStudio({
                   aria-pressed={previewView === 'composite'}
                   onClick={() => setPreviewView('composite')}
                   className={`rounded px-2 py-0.5 text-[10px] font-semibold ${
-                    previewView === 'composite' ? 'bg-[#f59e0b] text-[#0c0d10]' : 'text-[#cbd5e1]'
+                    previewView === 'composite' ? 'bg-[#6366f1] text-white' : 'text-[#cbd5e1]'
                   }`}
                 >
                   2D Hero
@@ -1129,7 +1149,7 @@ export function BeginnerAutoStudio({
                   aria-pressed={previewView === 'ai'}
                   onClick={() => setPreviewView('ai')}
                   className={`rounded px-2 py-0.5 text-[10px] font-semibold ${
-                    previewView === 'ai' ? 'bg-[#f59e0b] text-[#0c0d10]' : 'text-[#cbd5e1]'
+                    previewView === 'ai' ? 'bg-[#6366f1] text-white' : 'text-[#cbd5e1]'
                   }`}
                 >
                   AI Render
@@ -1149,7 +1169,7 @@ export function BeginnerAutoStudio({
             </div>
             {portraitLoading && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#0b0d12]/80 px-4 text-center backdrop-blur-xs">
-                <Loader2 className="h-6 w-6 animate-spin text-[#f59e0b]" />
+                <Loader2 className="h-6 w-6 animate-spin text-indigo-400" />
                 <span className="text-xs font-medium text-[#e2e6ed]">
                   {queueStatus.message || 'Drawing hero...'}
                 </span>
@@ -1158,16 +1178,16 @@ export function BeginnerAutoStudio({
           </div>
 
           {portraitNotice && (
-            <div className="flex items-start justify-between gap-2 rounded-lg border border-amber-500/35 bg-amber-950/35 px-3 py-2 text-[11px] text-amber-200">
+            <div className="flex items-start justify-between gap-2 rounded-lg border border-indigo-500/35 bg-indigo-950/35 px-3 py-2 text-[11px] text-indigo-200">
               <span className="flex items-start gap-1.5">
-                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-400" />
                 {portraitNotice}
               </span>
               <button
                 type="button"
                 disabled={portraitLoading}
                 onClick={() => void handleDrawHeroPreview()}
-                className="shrink-0 rounded border border-amber-400/40 px-2 py-0.5 text-[10px] font-semibold text-amber-200 hover:bg-amber-500/20"
+                className="shrink-0 rounded border border-indigo-400/40 px-2 py-0.5 text-[10px] font-semibold text-indigo-200 hover:bg-indigo-500/20"
               >
                 Retry
               </button>
@@ -1184,7 +1204,7 @@ export function BeginnerAutoStudio({
               }}
               className={`studio-btn flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold whitespace-nowrap ${
                 previewAura
-                  ? 'border-[#f59e0b] bg-[#f59e0b]/20 text-[#fde047]'
+                  ? 'border-indigo-400 bg-indigo-500/20 text-indigo-200'
                   : 'border-[#2a2f3d] bg-[#090b0f] text-[#b5bcc9] hover:text-white'
               }`}
             >
@@ -1194,9 +1214,9 @@ export function BeginnerAutoStudio({
             <button
               type="button"
               onClick={handleRandomizeHero}
-              className="studio-btn flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#2a2f3d] bg-[#090b0f] px-3 py-2 text-xs font-semibold text-[#f1f3f5] whitespace-nowrap hover:border-[#f59e0b]"
+              className="studio-btn flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#2a2f3d] bg-[#090b0f] px-3 py-2 text-xs font-semibold text-[#f1f3f5] whitespace-nowrap hover:border-indigo-400"
             >
-              <Dices className="h-3.5 w-3.5 text-[#f59e0b]" />
+              <Dices className="h-3.5 w-3.5 text-indigo-400" />
               Randomize Hero
             </button>
             <button
@@ -1205,7 +1225,7 @@ export function BeginnerAutoStudio({
               onClick={() => void handleDrawHeroPreview()}
               aria-label="Render AI hero portrait preview"
               title="Render AI hero portrait preview"
-              className="studio-btn flex h-9 items-center gap-1.5 rounded-lg border border-[#2a2f3d] bg-[#090b0f] px-3 text-xs font-medium text-[#d4dae4] whitespace-nowrap hover:border-[#f59e0b] hover:text-[#fcd34d] disabled:opacity-50"
+              className="studio-btn flex h-9 items-center gap-1.5 rounded-lg border border-[#2a2f3d] bg-[#090b0f] px-3 text-xs font-medium text-[#d4dae4] whitespace-nowrap hover:border-indigo-400 hover:text-indigo-300 disabled:opacity-50"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${portraitLoading ? 'animate-spin' : ''}`} />
               <span>Preview AI</span>
@@ -1305,7 +1325,7 @@ export function BeginnerAutoStudio({
         {(building || finished || overallPct > 0) && (
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-medium text-[#fcd34d]">
+              <span className="font-medium text-indigo-300">
                 {currentItemLabel || 'Ready'}
               </span>
               <span className="font-mono tabular-nums text-[#9098a9]">
@@ -1317,7 +1337,7 @@ export function BeginnerAutoStudio({
             </div>
             <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#1a1e28]">
               <div
-                className={`h-full rounded-full bg-gradient-to-r from-[#d97706] to-[#facc15] transition-all duration-300 ${
+                className={`h-full rounded-full bg-gradient-to-r from-[#6366f1] to-[#818cf8] transition-all duration-300 ${
                   building ? 'studio-shimmer' : ''
                 }`}
                 style={{ width: `${Math.max(2, overallPct)}%` }}
@@ -1335,7 +1355,7 @@ export function BeginnerAutoStudio({
                 step.status === 'done'
                   ? 'border-emerald-500/35 bg-emerald-500/10'
                   : step.status === 'running'
-                  ? 'border-[#f59e0b]/55 bg-[#f59e0b]/10'
+                  ? 'border-indigo-400/55 bg-indigo-500/10'
                   : step.status === 'error'
                   ? 'border-red-500/45 bg-red-500/10'
                   : 'border-[#202430] bg-[#0b0d12]'
@@ -1346,7 +1366,7 @@ export function BeginnerAutoStudio({
                 {step.status === 'done' ? (
                   <CheckCircle2 className="studio-pop h-4 w-4 text-emerald-400" />
                 ) : step.status === 'running' ? (
-                  <Loader2 className="h-4 w-4 animate-spin text-[#f59e0b]" />
+                  <Loader2 className="h-4 w-4 animate-spin text-indigo-400" />
                 ) : step.status === 'error' ? (
                   <AlertTriangle className="h-4 w-4 text-red-400" />
                 ) : (
@@ -1461,16 +1481,16 @@ export function BeginnerAutoStudio({
               <button
                 type="button"
                 onClick={() => mp3InputRef.current?.click()}
-                className="studio-btn flex items-center gap-1.5 rounded-md border border-[#3a4254] bg-[#161922] px-2.5 py-1.5 text-[11px] font-semibold text-[#f1f3f5] whitespace-nowrap hover:border-[#f59e0b]"
+                className="studio-btn flex items-center gap-1.5 rounded-md border border-[#3a4254] bg-[#161922] px-2.5 py-1.5 text-[11px] font-semibold text-[#f1f3f5] whitespace-nowrap hover:border-indigo-400"
               >
-                <Upload className="h-3 w-3 text-[#f59e0b]" />
+                <Upload className="h-3 w-3 text-indigo-400" />
                 Upload Narration MP3
               </button>
               {onOpenApiKeys && (
                 <button
                   type="button"
                   onClick={onOpenApiKeys}
-                  className="studio-btn flex items-center gap-1.5 rounded-md border border-[#3a4254] bg-[#161922] px-2.5 py-1.5 text-[11px] font-semibold text-[#fcd34d] whitespace-nowrap hover:border-[#f59e0b]"
+                  className="studio-btn flex items-center gap-1.5 rounded-md border border-[#3a4254] bg-[#161922] px-2.5 py-1.5 text-[11px] font-semibold text-indigo-300 whitespace-nowrap hover:border-indigo-400"
                 >
                   <KeyRound className="h-3 w-3" />
                   Add OpenAI Key
@@ -1495,7 +1515,7 @@ export function BeginnerAutoStudio({
                 <button
                   type="button"
                   onClick={onOpenTimeline}
-                  className="studio-btn flex items-center gap-1.5 rounded-lg bg-[#f59e0b] px-4 py-2 text-xs font-bold text-[#0c0d10] whitespace-nowrap hover:bg-[#fbbf24]"
+                  className="studio-btn flex items-center gap-1.5 rounded-lg bg-[#6366f1] px-4 py-2 text-xs font-bold text-white whitespace-nowrap hover:bg-[#818cf8]"
                 >
                   <Play className="h-3.5 w-3.5 fill-current" />
                   Open Timeline &amp; Play
@@ -1503,7 +1523,7 @@ export function BeginnerAutoStudio({
                 <button
                   type="button"
                   onClick={onOpenExport}
-                  className="studio-btn flex items-center gap-1.5 rounded-lg border border-[#3a4254] bg-[#161922] px-3.5 py-2 text-xs font-semibold text-[#f1f3f5] whitespace-nowrap hover:border-[#f59e0b]"
+                  className="studio-btn flex items-center gap-1.5 rounded-lg border border-[#3a4254] bg-[#161922] px-3.5 py-2 text-xs font-semibold text-[#f1f3f5] whitespace-nowrap hover:border-indigo-400"
                 >
                   <Film className="h-3.5 w-3.5" />
                   Export 4K / HD / 9:16
@@ -1561,7 +1581,7 @@ export function BeginnerAutoStudio({
                           setThumbRendering(false);
                         }
                       }}
-                      className="studio-btn flex items-center gap-1.5 rounded-lg border border-[#3a4254] bg-[#181c26] px-3 py-1.5 text-[11px] font-semibold text-[#f1f3f5] whitespace-nowrap hover:border-[#f59e0b] disabled:opacity-50"
+                      className="studio-btn flex items-center gap-1.5 rounded-lg border border-[#3a4254] bg-[#181c26] px-3 py-1.5 text-[11px] font-semibold text-[#f1f3f5] whitespace-nowrap hover:border-indigo-400 disabled:opacity-50"
                     >
                       {thumbRendering ? (
                         <Loader2 className="h-3 w-3 animate-spin" />
@@ -1580,7 +1600,7 @@ export function BeginnerAutoStudio({
                         a.click();
                         a.remove();
                       }}
-                      className="studio-btn flex items-center gap-1.5 rounded-lg bg-[#f59e0b] px-3 py-1.5 text-[11px] font-bold text-[#0c0d10] whitespace-nowrap hover:bg-[#fbbf24]"
+                      className="studio-btn flex items-center gap-1.5 rounded-lg bg-[#6366f1] px-3 py-1.5 text-[11px] font-bold text-white whitespace-nowrap hover:bg-[#818cf8]"
                     >
                       <Download className="h-3 w-3" />
                       Download Thumbnail PNG

@@ -28,7 +28,7 @@ export function ToastHost({ toasts, onDismiss }: ToastHostProps) {
           toast.variant === 'success'
             ? 'border-emerald-500/45 bg-[#0f1715]/95 text-emerald-100'
             : toast.variant === 'warning'
-            ? 'border-amber-500/50 bg-[#1a150c]/95 text-amber-100'
+            ? 'border-indigo-500/50 bg-[#1a150c]/95 text-indigo-100'
             : toast.variant === 'error'
             ? 'border-red-500/50 bg-[#1b1012]/95 text-red-100'
             : 'border-[#384052] bg-[#141720]/95 text-[#f1f3f5]';
@@ -46,7 +46,7 @@ export function ToastHost({ toasts, onDismiss }: ToastHostProps) {
           toast.variant === 'success'
             ? 'text-emerald-400'
             : toast.variant === 'warning'
-            ? 'text-[#f59e0b]'
+            ? 'text-indigo-400'
             : toast.variant === 'error'
             ? 'text-red-400'
             : 'text-sky-400';

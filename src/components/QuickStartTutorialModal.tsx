@@ -120,8 +120,8 @@ function AnimatedStepPreview({
               onClick={() => onSwitchCreatorMode(true)}
               className={`rounded-md px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap transition-colors ${
                 freeBrowserMode
-                  ? 'bg-[#f59e0b] text-[#0c0d10]'
-                  : 'text-[#8d95a6] hover:text-white'
+                  ? 'bg-[#6366f1] text-white'
+                  : 'text-[#94a3b8] hover:text-white'
               }`}
             >
               Offline Mode
@@ -133,7 +133,7 @@ function AnimatedStepPreview({
               className={`rounded-md px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap transition-colors ${
                 !freeBrowserMode
                   ? 'bg-emerald-500 text-[#052e16]'
-                  : 'text-[#8d95a6] hover:text-white'
+                  : 'text-[#94a3b8] hover:text-white'
               }`}
             >
               API Key Mode
@@ -148,13 +148,13 @@ function AnimatedStepPreview({
             onClick={() => onSwitchCreatorMode(true)}
             className={`relative flex flex-col justify-between rounded-lg border p-3 text-left transition-colors ${
               freeBrowserMode
-                ? 'border-emerald-400 bg-[#f59e0b]/10 shadow-[0_0_0_1px_rgba(52,211,153,0.35)]'
-                : 'border-[#252a36] bg-[#11141c] opacity-80 hover:border-[#3e4556] hover:opacity-100'
+                ? 'border-indigo-400 bg-indigo-500/10 shadow-[0_0_0_1px_rgba(99,102,241,0.35)]'
+                : 'border-[#252a36] bg-[#12151c] opacity-80 hover:border-[#3a4254] hover:opacity-100'
             }`}
           >
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <p className={`text-xs font-bold ${freeBrowserMode ? 'text-[#fcd34d]' : 'text-[#cbd5e1]'}`}>
+                <p className={`text-xs font-bold ${freeBrowserMode ? 'text-indigo-200' : 'text-[#cbd5e1]'}`}>
                   Offline Mode
                 </p>
                 {freeBrowserMode ? (
@@ -168,15 +168,15 @@ function AnimatedStepPreview({
                   <span className="text-[10px] font-medium text-[#7c8597]">Free</span>
                 )}
               </div>
-              <p className="text-[11px] font-medium text-[#e6e9ef]">No keys · Start right away</p>
-              <ul className="space-y-0.5 text-[11px] text-[#c5cbd6]">
+              <p className="text-[11px] font-medium text-[#f1f5f9]">No keys · Start right away</p>
+              <ul className="space-y-0.5 text-[11px] text-[#cbd5e1]">
                 <li>• Built-in 2D avatar maker</li>
                 <li>• Pollinations free anime art</li>
                 <li>• Ready-made story blueprints</li>
                 <li>• Your device&apos;s built-in voice</li>
               </ul>
             </div>
-            <p className={`mt-2 text-[10px] font-medium ${freeBrowserMode ? 'text-[#fcd34d]' : 'text-[#7c8597]'}`}>
+            <p className={`mt-2 text-[10px] font-medium ${freeBrowserMode ? 'text-indigo-300' : 'text-[#7c8597]'}`}>
               Best for trying it fast &amp; free
             </p>
           </button>
@@ -238,17 +238,17 @@ function AnimatedStepPreview({
           <div className="flex items-center justify-between rounded-lg border border-[#2d3240] bg-[#13161f] px-3 py-2">
             <span className="truncate text-xs font-medium text-[#f1f3f5]">
               {shown}
-              <span className="ml-0.5 inline-block h-3.5 w-[2px] bg-[#f59e0b] align-middle" />
+              <span className="ml-0.5 inline-block h-3.5 w-[2px] bg-[#6366f1] align-middle" />
             </span>
           </div>
           <div className="flex items-center gap-2">
             <span className="rounded border border-[#2d3240] bg-[#141720] px-2 py-1 text-[10px] text-[#b5bcc9]">
               5 min
             </span>
-            <span className="rounded border border-[#f59e0b]/50 bg-[#f59e0b]/15 px-2 py-1 text-[10px] font-medium text-[#fcd34d]">
+            <span className="rounded border border-indigo-500/50 bg-indigo-500/15 px-2 py-1 text-[10px] font-medium text-indigo-300">
               Flat 2D Vector
             </span>
-            <div className="ml-auto flex items-center gap-1.5 rounded-md bg-[#f59e0b] px-3 py-1.5 text-[11px] font-bold text-[#0c0d10]">
+            <div className="ml-auto flex items-center gap-1.5 rounded-md bg-[#6366f1] px-3 py-1.5 text-[11px] font-semibold text-white">
               <Wand2 className="h-3.5 w-3.5" />
               Build My Entire Video
             </div>
@@ -410,8 +410,8 @@ function AnimatedStepPreview({
                 key={pose}
                 className={`flex items-center justify-between rounded-lg border px-3 py-2 text-xs font-semibold transition-all ${
                   active
-                    ? 'scale-[1.02] border-[#f59e0b] bg-[#f59e0b]/15 text-[#fcd34d]'
-                    : 'border-[#252a36] bg-[#13161f] text-[#9098a9]'
+                    ? 'scale-[1.02] border-indigo-400 bg-indigo-500/15 text-indigo-200'
+                    : 'border-[#252a36] bg-[#13161f] text-[#94a3b8]'
                 }`}
               >
                 <span>{pose}</span>
@@ -431,14 +431,14 @@ function AnimatedStepPreview({
       <div className="flex h-[230px] w-full flex-col justify-between gap-3 overflow-hidden rounded-xl border border-[#282d3a] bg-[#0b0d12] p-4">
         {/* Mini 16:9 Stage */}
         <div className="relative h-[132px] w-full overflow-hidden rounded-lg border border-[#2e3442] bg-[#172038]">
-          <div className="tut-stage-zoom relative flex h-full w-full items-end justify-center">
+          <div className="tut-stage-zoom relative flex h-full w-full items-end justify-center pb-7">
             {/* Simple flat moon & skyline */}
             <svg viewBox="0 0 400 140" className="absolute inset-0 h-full w-full">
-              <circle cx="330" cy="34" r="14" fill="#f8eb9c" />
+              <circle cx="330" cy="34" r="14" fill="#e2e8f0" />
               <path d="M0 100 L40 100 L40 72 L85 72 L85 100 L140 100 L140 60 L195 60 L195 100 L280 100 L280 78 L340 78 L340 100 L400 100 L400 140 L0 140 Z" fill="#101524" stroke="#080a10" strokeWidth="3" />
             </svg>
             {/* Talking character silhouette */}
-            <svg viewBox="0 0 120 120" className="relative z-10 h-[108px] w-[108px]">
+            <svg viewBox="0 0 120 120" className="relative z-10 h-[84px] w-[84px]">
               <path d="M22 124 L28 84 Q60 72 92 84 L98 124 Z" fill="#364152" stroke="#0b0c10" strokeWidth="4" />
               <circle cx="60" cy="48" r="24" fill="#f2cbb0" stroke="#0b0c10" strokeWidth="4" />
               <path d="M36 44 Q42 18 60 18 Q78 18 84 44 L72 34 L60 42 L48 34 Z" fill="#1f2430" stroke="#0b0c10" strokeWidth="3.5" />
@@ -452,22 +452,22 @@ function AnimatedStepPreview({
             </svg>
           </div>
           {/* Subtitle caption overlay */}
-          <div className="absolute inset-x-0 bottom-2 text-center">
-            <span className="rounded bg-black/70 px-2.5 py-0.5 text-[11px] font-bold text-white">
+          <div className="pointer-events-none absolute inset-x-2 bottom-1.5 z-20 text-center">
+            <span className="inline-block max-w-full truncate rounded bg-black/80 px-2.5 py-0.5 text-[10px] font-semibold text-white">
               &ldquo;And suddenly, the entire city stopped moving...&rdquo;
             </span>
           </div>
-          <span className="absolute left-2 top-2 rounded bg-black/70 px-1.5 py-0.5 font-mono text-[9px] text-[#fcd34d]">
+          <span className="absolute left-2 top-2 z-20 rounded bg-black/75 px-1.5 py-0.5 font-mono text-[9px] text-indigo-300">
             Slow Zoom In
           </span>
         </div>
 
         {/* Mini Timeline with playhead & audio bars */}
         <div className="relative flex flex-col gap-1.5 rounded-lg border border-[#242936] bg-[#12151e] p-2">
-          <div className="tut-playhead-move absolute bottom-0 top-0 z-10 w-[2px] bg-[#f59e0b]" />
+          <div className="tut-playhead-move absolute bottom-0 top-0 z-10 w-[2px] bg-[#6366f1]" />
           <div className="flex h-4 items-center gap-1">
             <span className="h-full flex-1 rounded bg-sky-500/30" />
-            <span className="h-full flex-1 rounded bg-[#f59e0b]/35" />
+            <span className="h-full flex-1 rounded bg-indigo-500/35" />
             <span className="h-full flex-1 rounded bg-emerald-500/30" />
           </div>
           <div className="flex h-5 items-center gap-[3px] px-1">
@@ -487,19 +487,19 @@ function AnimatedStepPreview({
   // Step 5: Export & Download Your Video
   return (
     <div className="relative flex h-[230px] w-full flex-col items-center justify-center gap-4 overflow-hidden rounded-xl border border-[#282d3a] bg-[#0b0d12] p-6">
-      <div className="relative flex items-center gap-2 rounded-lg bg-[#f59e0b] px-5 py-2.5 text-xs font-bold text-[#0c0d10] shadow-lg">
+      <div className="relative flex items-center gap-2 rounded-lg bg-[#6366f1] px-5 py-2.5 text-xs font-semibold text-white shadow-lg">
         <Film className="h-4 w-4" />
         Export Video (1280×720)
         <MousePointer2 className="tut-tap absolute -bottom-3 -right-3 h-5 w-5 fill-white text-black drop-shadow" />
       </div>
 
       <div className="w-full max-w-xs space-y-1.5">
-        <div className="flex justify-between font-mono text-[10px] text-[#9098a9]">
+        <div className="flex justify-between font-mono text-[10px] text-[#94a3b8]">
           <span>Rendering 30fps canvas...</span>
-          <span className="text-[#fcd34d]">HD</span>
+          <span className="text-indigo-300">HD</span>
         </div>
         <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#1a1e28]">
-          <div className="tut-progress-bar h-full rounded-full bg-[#f59e0b]" />
+          <div className="tut-progress-bar h-full rounded-full bg-[#6366f1]" />
         </div>
       </div>
 
@@ -541,7 +541,7 @@ export function QuickStartTutorialModal({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+      className="studio-backdrop-enter fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
       onClick={() => onClose(dontShowAgain)}
     >
       <div
@@ -551,13 +551,13 @@ export function QuickStartTutorialModal({
         aria-labelledby="walkthrough-modal-title"
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-xl overflow-hidden rounded-2xl border border-[#2d3342] bg-[#11131a] shadow-2xl"
+        className="studio-modal-enter w-full max-w-xl overflow-hidden rounded-2xl border border-[#252a36] bg-[#12151c] shadow-2xl"
       >
         {/* Top Bar */}
-        <div className="flex items-center justify-between border-b border-[#222631] px-6 py-4">
+        <div className="flex items-center justify-between border-b border-[#252a36] px-6 py-4">
           <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-[#f59e0b]" />
-            <span id="walkthrough-modal-title" className="font-display text-sm font-bold text-[#f1f3f5]">
+            <Sparkles className="h-4 w-4 text-indigo-400" />
+            <span id="walkthrough-modal-title" className="font-display text-sm font-bold text-[#f1f5f9]">
               Quick-Start Studio Walkthrough
             </span>
           </div>
@@ -565,7 +565,7 @@ export function QuickStartTutorialModal({
             <button
               type="button"
               onClick={() => onClose(dontShowAgain)}
-              className="text-xs font-medium text-[#8d95a6] hover:text-white"
+              className="text-xs font-medium text-[#94a3b8] hover:text-white"
             >
               Skip Tutorial
             </button>
@@ -573,7 +573,7 @@ export function QuickStartTutorialModal({
               type="button"
               aria-label="Close tutorial"
               onClick={() => onClose(dontShowAgain)}
-              className="flex h-7 w-7 items-center justify-center rounded-md border border-[#2c313f] bg-[#171a22] text-[#9098a9] hover:text-white"
+              className="studio-btn flex h-7 w-7 items-center justify-center rounded-md border border-[#252a36] bg-[#181c25] text-[#94a3b8] hover:text-white"
             >
               <X className="h-4 w-4" />
             </button>
@@ -591,11 +591,11 @@ export function QuickStartTutorialModal({
 
           {/* Copy */}
           <div className="space-y-1.5">
-            <p className="font-mono text-[11px] font-medium text-[#f59e0b]">{step.subtitle}</p>
-            <h2 className="font-display text-xl font-bold tracking-tight text-[#f1f3f5]">
+            <p className="font-mono text-[11px] font-medium text-indigo-400">{step.subtitle}</p>
+            <h2 className="font-display text-xl font-bold tracking-tight text-[#f1f5f9]">
               {step.title}
             </h2>
-            <p className="text-sm leading-relaxed text-[#9ea7b8]">{step.description}</p>
+            <p className="text-sm leading-relaxed text-[#94a3b8]">{step.description}</p>
           </div>
 
           {/* Step Dots */}
@@ -607,7 +607,7 @@ export function QuickStartTutorialModal({
                 aria-label={`Go to step ${s.number}`}
                 onClick={() => setStepIndex(i)}
                 className={`h-2 rounded-full transition-all ${
-                  i === stepIndex ? 'w-7 bg-[#f59e0b]' : 'w-2 bg-[#303646] hover:bg-[#495166]'
+                  i === stepIndex ? 'w-7 bg-[#6366f1]' : 'w-2 bg-[#303646] hover:bg-[#495166]'
                 }`}
               />
             ))}
@@ -615,13 +615,13 @@ export function QuickStartTutorialModal({
         </div>
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#222631] bg-[#0e1015] px-6 py-3.5">
-          <label className="flex cursor-pointer items-center gap-2 text-xs text-[#9098a9] hover:text-[#dce1ea]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#252a36] bg-[#0b0d11] px-6 py-3.5">
+          <label className="flex cursor-pointer items-center gap-2 text-xs text-[#94a3b8] hover:text-[#e2e8f0]">
             <input
               type="checkbox"
               checked={dontShowAgain}
               onChange={(e) => setDontShowAgain(e.target.checked)}
-              className="accent-[#f59e0b]"
+              className="accent-[#6366f1]"
             />
             Don&apos;t show again
           </label>
@@ -631,7 +631,7 @@ export function QuickStartTutorialModal({
               <button
                 type="button"
                 onClick={() => setStepIndex((i) => Math.max(0, i - 1))}
-                className="flex items-center gap-1 rounded-lg border border-[#2f3545] bg-[#181c25] px-3 py-2 text-xs font-medium text-[#e2e6ed] hover:border-[#495166]"
+                className="studio-btn flex items-center gap-1 rounded-lg border border-[#2f3545] bg-[#181c25] px-3 py-2 text-xs font-medium text-[#e2e8f0] hover:border-[#495166]"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
                 Back
@@ -642,7 +642,7 @@ export function QuickStartTutorialModal({
               <button
                 type="button"
                 onClick={() => setStepIndex((i) => Math.min(STEPS.length - 1, i + 1))}
-                className="flex items-center gap-1.5 rounded-lg bg-[#f59e0b] px-4 py-2 text-xs font-bold text-[#0c0d10] hover:bg-[#fbbf24]"
+                className="studio-btn flex items-center gap-1.5 rounded-lg bg-[#6366f1] px-4 py-2 text-xs font-semibold text-white hover:bg-[#818cf8]"
               >
                 Next
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -651,7 +651,7 @@ export function QuickStartTutorialModal({
               <button
                 type="button"
                 onClick={handleFinish}
-                className="flex items-center gap-1.5 rounded-lg bg-[#f59e0b] px-4 py-2 text-xs font-bold text-[#0c0d10] hover:bg-[#fbbf24]"
+                className="studio-btn flex items-center gap-1.5 rounded-lg bg-[#6366f1] px-4 py-2 text-xs font-semibold text-white hover:bg-[#818cf8]"
               >
                 <Play className="h-3.5 w-3.5 fill-current" />
                 Finish
