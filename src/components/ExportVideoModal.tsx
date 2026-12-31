@@ -10,6 +10,7 @@ import {
   Image as ImageIcon,
   Loader2,
   RefreshCw,
+  Subtitles,
   Volume2,
   X,
 } from 'lucide-react';
@@ -34,6 +35,7 @@ interface ExportVideoModalProps {
   project: StoryProject;
   assets: StudioAsset[];
   avatarConfig?: AvatarConfig;
+  onToast?: (message: string, variant?: 'success' | 'info' | 'warning' | 'error') => void;
 }
 
 function formatSrtTime(seconds: number): string {
@@ -53,6 +55,7 @@ export function ExportVideoModal({
   project,
   assets,
   avatarConfig,
+  onToast,
 }: ExportVideoModalProps) {
   const formats = useMemo(() => getSupportedVideoMimeTypes(), []);
   const [modalTab, setModalTab] = useState<'video' | 'youtube'>('video');
@@ -61,6 +64,7 @@ export function ExportVideoModal({
   const [includeSubtitles, setIncludeSubtitles] = useState(true);
   const [includeAmbientPad, setIncludeAmbientPad] = useState(true);
   const [enableBgm, setEnableBgm] = useState(project.autoBgmEnabled !== false);
+  const [exportChunk, setExportChunk] = useState<string>('all');
 
   const [thumbHook, setThumbHook] = useState(
     project.thumbnailHookText || buildAutoThumbnailHook(project.title)
@@ -107,8 +111,61 @@ export function ExportVideoModal({
     }
   };
 
-  const totalSec = project.scenes.reduce((sum, s) => sum + Math.max(1, s.durationSec), 0);
-  const voiceScenesCount = project.scenes.filter((s) => Boolean(s.audioUrl)).length;
+  const chunkOptions = useMemo(() => {
+    const opts: Array<{ id: string; label: string; startIdx: number; endIdx: number }> = [
+      {
+        id: 'all',
+        label: `Full Timeline (${project.scenes.length} scenes)`,
+        startIdx: 0,
+        endIdx: Math.max(0, project.scenes.length - 1),
+      },
+    ];
+    if (project.scenes.length > 10) {
+      const size = 10;
+      for (let i = 0; i < project.scenes.length; i += size) {
+        const endIdx = Math.min(project.scenes.length - 1, i + size - 1);
+        opts.push({
+          id: `${i}-${endIdx}`,
+          label: `Part ${Math.floor(i / size) + 1} · Scenes ${i + 1}–${endIdx + 1}`,
+          startIdx: i,
+          endIdx,
+        });
+      }
+    }
+    return opts;
+  }, [project.scenes.length]);
+
+  const activeRange = chunkOptions.find((o) => o.id === exportChunk) ?? chunkOptions[0];
+  const rangedScenes = project.scenes.slice(activeRange.startIdx, activeRange.endIdx + 1);
+  const totalSec = rangedScenes.reduce((sum, s) => sum + Math.max(1, s.durationSec), 0);
+  const voiceScenesCount = rangedScenes.filter((s) => Boolean(s.audioUrl)).length;
+
+  const handleDownloadSrt = () => {
+    let cursor = 0;
+    const srt = rangedScenes
+      .map((s, idx) => {
+        const dur = Math.max(1, s.durationSec);
+        const block = `${idx + 1}\n${formatSrtTime(cursor)} --> ${formatSrtTime(
+          cursor + dur
+        )}\n${s.narration}\n`;
+        cursor += dur;
+        return block;
+      })
+      .join('\n');
+    const blob = new Blob([srt], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${project.title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .slice(0, 36) || 'inkframe'}-subtitles.srt`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    onToast?.('Subtitles (.srt) downloaded', 'success');
+  };
 
   const handleRender = async () => {
     setRendering(true);
@@ -134,6 +191,10 @@ export function ExportVideoModal({
         bgmVolume: project.bgmVolume ?? 0.34,
         resolutionPreset,
         avatarConfig,
+        sceneRange:
+          exportChunk === 'all'
+            ? undefined
+            : { startIdx: activeRange.startIdx, endIdx: activeRange.endIdx },
         signal: controller.signal,
         onProgress: (info) => {
           setProgress(info.percent);
@@ -168,6 +229,7 @@ export function ExportVideoModal({
     document.body.appendChild(link);
     link.click();
     link.remove();
+    onToast?.(`Video downloaded (.${resultExt.toUpperCase()})`, 'success');
   };
 
   const handleExportZip = async () => {
@@ -229,6 +291,9 @@ export function ExportVideoModal({
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
+      onToast?.('Asset Pack (.zip) downloaded', 'success');
+    } catch {
+      onToast?.('Could not build Asset Pack ZIP', 'error');
     } finally {
       setZipping(false);
     }
@@ -322,6 +387,7 @@ export function ExportVideoModal({
                       document.body.appendChild(link);
                       link.click();
                       link.remove();
+                      onToast?.('Thumbnail PNG (1280×720) downloaded', 'success');
                     }}
                     className="studio-btn flex items-center gap-1.5 rounded-md bg-[#6366f1] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#818cf8]"
                   >
@@ -450,21 +516,43 @@ export function ExportVideoModal({
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <label className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-[#b5bcc9]">Video Container</span>
-              <select
-                value={selectedMime}
-                disabled={rendering}
-                onChange={(e) => setSelectedMime(e.target.value)}
-                className="h-10 rounded-lg border border-[#2b303c] bg-[#0c0e13] px-3 text-xs text-[#f1f3f5]"
-              >
-                {formats.map((f) => (
-                  <option key={f.mime} value={f.mime}>
-                    {f.label} (.{f.ext})
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="flex flex-col gap-3">
+              <label className="flex flex-col gap-1.5">
+                <span className="text-xs font-medium text-[#b5bcc9]">Video Container</span>
+                <select
+                  value={selectedMime}
+                  disabled={rendering}
+                  onChange={(e) => setSelectedMime(e.target.value)}
+                  className="h-10 rounded-lg border border-[#2b303c] bg-[#0c0e13] px-3 text-xs text-[#f1f3f5]"
+                >
+                  {formats.map((f) => (
+                    <option key={f.mime} value={f.mime}>
+                      {f.label} (.{f.ext})
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {chunkOptions.length > 1 && (
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-medium text-[#b5bcc9]">
+                    Chapter / Scene Range (Fast Long-Video Export)
+                  </span>
+                  <select
+                    value={exportChunk}
+                    disabled={rendering}
+                    onChange={(e) => setExportChunk(e.target.value)}
+                    className="h-9 rounded-lg border border-[#2b303c] bg-[#0c0e13] px-3 text-xs text-[#f1f3f5]"
+                  >
+                    {chunkOptions.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
 
             <div className="flex flex-col justify-center gap-2 rounded-lg border border-[#252935] bg-[#14171e] px-3.5 py-2.5 text-xs">
               <label className="flex cursor-pointer items-center gap-2 text-[#dce1ea]">
@@ -583,16 +671,27 @@ export function ExportVideoModal({
         )}
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#252a36] px-6 py-3.5">
-          <button
-            type="button"
-            disabled={rendering || zipping}
-            onClick={() => void handleExportZip()}
-            className="studio-btn flex items-center gap-2 rounded-lg border border-[#2c313d] bg-[#181c25] px-3.5 py-2 text-xs font-medium text-[#e2e8f0] hover:border-[#3a4254] disabled:opacity-50"
-          >
-            {zipping ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Archive className="h-3.5 w-3.5" />}
-            Download Asset Pack (.zip)
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#252a36] px-6 py-3.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={rendering || zipping}
+              onClick={() => void handleExportZip()}
+              className="studio-btn flex items-center gap-1.5 rounded-lg border border-[#2c313d] bg-[#181c25] px-3 py-2 text-xs font-medium text-[#e2e8f0] hover:border-[#3a4254] disabled:opacity-50"
+            >
+              {zipping ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Archive className="h-3.5 w-3.5" />}
+              Asset Pack (.zip)
+            </button>
+            <button
+              type="button"
+              disabled={rendering}
+              onClick={handleDownloadSrt}
+              className="studio-btn flex items-center gap-1.5 rounded-lg border border-[#2c313d] bg-[#181c25] px-3 py-2 text-xs font-medium text-[#e2e8f0] hover:border-indigo-400 disabled:opacity-50"
+            >
+              <Subtitles className="h-3.5 w-3.5 text-indigo-400" />
+              Subtitles (.srt)
+            </button>
+          </div>
 
           <button
             type="button"

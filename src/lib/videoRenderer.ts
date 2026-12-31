@@ -1,7 +1,27 @@
-import { AvatarConfig, SceneMoodId, StoryProject, SubtitleStyleId, TimelineScene } from '../types/studio';
+import {
+  AvatarConfig,
+  ColorGradeId,
+  SceneMoodId,
+  StoryProject,
+  SubtitleStyleId,
+  TimelineScene,
+} from '../types/studio';
 import { preloadImageWithCors } from './animeImageEngine';
 import { scheduleSfxForTimeline } from './sfxEngine';
 import { computeCharacterMotionState } from './constants';
+
+export const COLOR_GRADE_PRESETS: Array<{ id: ColorGradeId; label: string; filter: string }> = [
+  { id: 'anime-ink', label: 'Anime Ink', filter: 'contrast(1.07) saturate(0.94)' },
+  { id: 'cyber-noir', label: 'Cyber Noir', filter: 'contrast(1.22) saturate(1.18) hue-rotate(8deg) brightness(0.94)' },
+  { id: 'crimson-thriller', label: 'Crimson Thriller', filter: 'contrast(1.18) saturate(1.12) sepia(0.18) hue-rotate(-14deg)' },
+  { id: 'golden-hour', label: 'Golden Hour', filter: 'contrast(1.06) saturate(1.16) sepia(0.22) brightness(1.04)' },
+  { id: 'vintage-manga', label: 'Vintage Manga', filter: 'contrast(1.28) saturate(0.45) sepia(0.14)' },
+  { id: 'midnight-rain', label: 'Midnight Rain', filter: 'contrast(1.14) saturate(0.82) brightness(0.9) hue-rotate(16deg)' },
+];
+
+export function getColorGradeFilter(grade?: ColorGradeId): string {
+  return COLOR_GRADE_PRESETS.find((g) => g.id === grade)?.filter ?? COLOR_GRADE_PRESETS[0].filter;
+}
 
 export const STAGE_WIDTH = 1280;
 export const STAGE_HEIGHT = 720;
@@ -155,25 +175,32 @@ function drawParallaxDepthMotes(
   const S = W / 1280;
   const rand = seededRand(5151);
   ctx.save();
-  const pxOffset = camTx * 0.65;
-  const pyOffset = camTy * 0.65;
-  for (let i = 0; i < 22; i++) {
-    const bx = rand() * (W + 200 * S) - 100 * S;
-    const by = rand() * (H + 120 * S) - 60 * S;
-    const r = (4 + rand() * 14) * S;
-    const speedX = (rand() - 0.5) * 24 * S;
-    const speedY = (-10 - rand() * 18) * S;
-    const wrapW = W + 200 * S;
-    const wrapH = H + 120 * S;
-    const x = ((bx + timeSec * speedX + pxOffset) % wrapW + wrapW) % wrapW - 100 * S;
-    const y = ((by + timeSec * speedY + pyOffset) % wrapH + wrapH) % wrapH - 60 * S;
-    const alpha = 0.08 + rand() * 0.14;
+  // Distinct far/foreground parallax multiplier so pans & zooms feel genuinely 3D
+  const pxOffset = camTx * 0.88;
+  const pyOffset = camTy * 0.88;
+  const count = mood === 'calm' || mood === 'neutral' ? 30 : 26;
+  for (let i = 0; i < count; i++) {
+    const isForeground = i % 3 === 0;
+    const planeMult = isForeground ? 1.15 : 0.48;
+    const bx = rand() * (W + 220 * S) - 110 * S;
+    const by = rand() * (H + 140 * S) - 70 * S;
+    const r = ((isForeground ? 5 : 2.5) + rand() * (isForeground ? 13 : 8)) * S;
+    const speedX = (rand() - 0.5) * (isForeground ? 34 : 16) * S;
+    const speedY = (-8 - rand() * (isForeground ? 22 : 12)) * S;
+    const wrapW = W + 220 * S;
+    const wrapH = H + 140 * S;
+    const x = ((bx + timeSec * speedX + pxOffset * planeMult) % wrapW + wrapW) % wrapW - 110 * S;
+    const y = ((by + timeSec * speedY + pyOffset * planeMult) % wrapH + wrapH) % wrapH - 70 * S;
+    const pulse = 0.72 + 0.28 * Math.sin(timeSec * 2.2 + i * 1.7);
+    const alpha = (isForeground ? 0.14 : 0.08 + rand() * 0.12) * pulse;
     const color =
       mood === 'power' || mood === 'embers'
         ? `rgba(253, 224, 71, ${alpha})`
         : mood === 'rain' || mood === 'storm'
         ? `rgba(186, 230, 253, ${alpha})`
-        : `rgba(255, 255, 255, ${alpha * 0.85})`;
+        : mood === 'calm'
+        ? `rgba(254, 243, 199, ${alpha * 1.05})`
+        : `rgba(226, 232, 240, ${alpha * 0.9})`;
     const grad = ctx.createRadialGradient(x, y, 0.5 * S, x, y, r);
     grad.addColorStop(0, color);
     grad.addColorStop(1, 'rgba(0,0,0,0)');
@@ -480,41 +507,57 @@ function drawChapterTitleCard(
   isOpeningHook: boolean
 ): void {
   const S = W / 1280;
-  const dur = isOpeningHook ? 2.6 : 1.9;
+  const dur = isOpeningHook ? 2.8 : 1.9;
   if (sceneElapsedSec > dur) return;
-  const fadeIn = Math.min(1, sceneElapsedSec / 0.35);
+  const fadeIn = Math.min(1, sceneElapsedSec / 0.32);
   const fadeOut = sceneElapsedSec > dur - 0.5 ? Math.max(0, (dur - sceneElapsedSec) / 0.5) : 1;
   const alpha = fadeIn * fadeOut;
   if (alpha <= 0.01) return;
 
   ctx.save();
   ctx.globalAlpha = alpha;
-  const yBase = isOpeningHook ? H * 0.38 : 96 * S;
+  const yBase = isOpeningHook ? H * 0.36 : 96 * S;
   const slideOffset = (1 - easeInOutSine(fadeIn)) * 22 * S;
 
   if (isOpeningHook) {
-    const grad = ctx.createRadialGradient(W / 2, yBase + 16 * S, 20 * S, W / 2, yBase + 16 * S, 460 * S);
-    grad.addColorStop(0, 'rgba(0,0,0,0.62)');
+    const grad = ctx.createRadialGradient(W / 2, yBase + 16 * S, 20 * S, W / 2, yBase + 16 * S, 500 * S);
+    grad.addColorStop(0, 'rgba(0,0,0,0.68)');
     grad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
 
+    // Bold IFNation-style tilted "WHAT IF..." cold-open badge
+    ctx.save();
+    ctx.translate(W / 2, yBase - 46 * S + slideOffset);
+    ctx.rotate(-0.04);
+    const badgeW = 148 * S;
+    const badgeH = 34 * S;
+    ctx.fillStyle = '#090b10';
+    ctx.fillRect(-badgeW / 2 + 4 * S, -badgeH / 2 + 4 * S, badgeW, badgeH);
+    ctx.fillStyle = '#FACC15';
+    ctx.strokeStyle = '#090b10';
+    ctx.lineWidth = 3 * S;
+    ctx.fillRect(-badgeW / 2, -badgeH / 2, badgeW, badgeH);
+    ctx.strokeRect(-badgeW / 2, -badgeH / 2, badgeW, badgeH);
+    ctx.font = `900 ${Math.round(16 * S)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    ctx.fillStyle = '#090b10';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `800 ${Math.round(18 * S)}px "Plus Jakarta Sans", system-ui, sans-serif`;
-    ctx.fillStyle = '#FACC15';
-    ctx.fillText(`CHAPTER ${String(scene.chapterNumber).padStart(2, '0')}`, W / 2, yBase - 30 * S + slideOffset);
+    ctx.fillText('WHAT IF...', 0, 1 * S);
+    ctx.restore();
 
-    ctx.font = `900 ${Math.round(48 * S)}px "Plus Jakarta Sans", system-ui, sans-serif`;
-    ctx.lineWidth = 10 * S;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `900 ${Math.round(50 * S)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    ctx.lineWidth = 11 * S;
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = 'rgba(0,0,0,0.9)';
+    ctx.strokeStyle = 'rgba(0,0,0,0.92)';
     const title = scene.chapterTitle.toUpperCase();
-    ctx.strokeText(title, W / 2, yBase + 18 * S + slideOffset);
+    ctx.strokeText(title, W / 2, yBase + 16 * S + slideOffset, W * 0.86);
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillText(title, W / 2, yBase + 18 * S + slideOffset);
+    ctx.fillText(title, W / 2, yBase + 16 * S + slideOffset, W * 0.86);
 
-    const lineW = 140 * S * easeInOutSine(fadeIn);
+    const lineW = 160 * S * easeInOutSine(fadeIn);
     ctx.fillStyle = '#FACC15';
     ctx.fillRect(W / 2 - lineW / 2, yBase + 54 * S + slideOffset, lineW, 4 * S);
   } else {
@@ -533,8 +576,74 @@ function drawChapterTitleCard(
     ctx.fillText(`CHAPTER ${String(scene.chapterNumber).padStart(2, '0')}`, x + 6 * S, yBase - 9 * S);
     ctx.font = `800 ${Math.round(20 * S)}px "Plus Jakarta Sans", system-ui, sans-serif`;
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillText(scene.chapterTitle, x + 6 * S, yBase + 12 * S);
+    ctx.fillText(scene.chapterTitle, x + 6 * S, yBase + 12 * S, 324 * S);
   }
+  ctx.restore();
+}
+
+function drawMangaSplitPanelCutIn(
+  ctx: CanvasRenderingContext2D,
+  spriteImg: VisualMediaSource,
+  sceneElapsedSec: number,
+  W: number,
+  H: number,
+  isCrimson: boolean
+): void {
+  if (sceneElapsedSec < 0.06 || sceneElapsedSec > 0.56) return;
+  const S = W / 1280;
+  const localT = (sceneElapsedSec - 0.06) / 0.5;
+  const slideIn = localT < 0.22 ? easeInOutSine(localT / 0.22) : 1;
+  const slideOut = localT > 0.74 ? Math.max(0, 1 - (localT - 0.74) / 0.26) : 1;
+  const alpha = slideIn * slideOut;
+  if (alpha <= 0.02) return;
+
+  const bandY = H * 0.24;
+  const bandH = 112 * S;
+  const skew = 48 * S;
+  const dims = getMediaDims(spriteImg);
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate((1 - slideIn) * -140 * S + (1 - slideOut) * 140 * S, 0);
+
+  ctx.beginPath();
+  ctx.moveTo(-20 * S, bandY + skew * 0.35);
+  ctx.lineTo(W + 20 * S, bandY - skew * 0.35);
+  ctx.lineTo(W + 20 * S, bandY + bandH - skew * 0.35);
+  ctx.lineTo(-20 * S, bandY + bandH + skew * 0.35);
+  ctx.closePath();
+
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = isCrimson ? '#450a0a' : '#1e1b4b';
+  ctx.fillRect(-20 * S, bandY - skew, W + 40 * S, bandH + skew * 2);
+
+  // Zoomed dramatic close-up face/eye crop of the hero inside the manga slash strip
+  const cropW = dims.w * 0.55;
+  const cropH = dims.h * 0.22;
+  const cropX = dims.w * 0.225;
+  const cropY = dims.h * 0.08;
+  ctx.filter = 'contrast(1.35) saturate(1.15)';
+  ctx.drawImage(
+    spriteImg,
+    cropX,
+    cropY,
+    cropW,
+    cropH,
+    W * 0.14,
+    bandY - 12 * S,
+    W * 0.72,
+    bandH + 24 * S
+  );
+  ctx.restore();
+
+  // Sharp comic panel border lines
+  ctx.strokeStyle = '#050608';
+  ctx.lineWidth = 10 * S;
+  ctx.stroke();
+  ctx.strokeStyle = isCrimson ? '#F43F5E' : '#FACC15';
+  ctx.lineWidth = 3 * S;
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -547,10 +656,10 @@ function drawOutroEndCard(
 ): void {
   const S = W / 1280;
   const remaining = (1 - sceneProgress) * sceneDurationSec;
-  if (remaining > 2.3) return;
-  const alpha = Math.min(1, (2.3 - remaining) / 0.85);
+  if (remaining > 2.6) return;
+  const alpha = Math.min(1, (2.6 - remaining) / 0.85);
   ctx.save();
-  ctx.globalAlpha = alpha * 0.84;
+  ctx.globalAlpha = alpha * 0.86;
   ctx.fillStyle = '#040509';
   ctx.fillRect(0, 0, W, H);
 
@@ -559,15 +668,108 @@ function drawOutroEndCard(
   ctx.textBaseline = 'middle';
   ctx.font = `800 ${Math.round(16 * S)}px "Plus Jakarta Sans", system-ui, sans-serif`;
   ctx.fillStyle = '#FACC15';
-  ctx.fillText('NEXT EPISODE SOON', W / 2, H / 2 - 36 * S);
+  ctx.fillText('NEXT "WHAT IF" EPISODE SOON', W / 2, H / 2 - 52 * S);
 
-  ctx.font = `900 ${Math.round(44 * S)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+  ctx.font = `900 ${Math.round(46 * S)}px "Plus Jakarta Sans", system-ui, sans-serif`;
   ctx.fillStyle = '#FFFFFF';
-  ctx.fillText('TO BE CONTINUED...', W / 2, H / 2 + 12 * S);
+  ctx.fillText('TO BE CONTINUED...', W / 2, H / 2 - 4 * S);
 
-  const lineW = 160 * S * alpha;
+  const lineW = 180 * S * alpha;
   ctx.fillStyle = '#FACC15';
-  ctx.fillRect(W / 2 - lineW / 2, H / 2 + 48 * S, lineW, 4 * S);
+  ctx.fillRect(W / 2 - lineW / 2, H / 2 + 32 * S, lineW, 4 * S);
+
+  // Crisp outlined "LIKE & SUBSCRIBE" CTA badge
+  const ctaW = 246 * S;
+  const ctaH = 42 * S;
+  ctx.fillStyle = '#F43F5E';
+  ctx.strokeStyle = '#090b10';
+  ctx.lineWidth = 3 * S;
+  ctx.beginPath();
+  ctx.roundRect(W / 2 - ctaW / 2, H / 2 + 54 * S, ctaW, ctaH, 10 * S);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.font = `900 ${Math.round(15 * S)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillText('LIKE  •  SUBSCRIBE  •  PART 2', W / 2, H / 2 + 75 * S);
+  ctx.restore();
+}
+
+function drawAtmosphericLightShafts(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  elapsedSec: number,
+  camTx: number,
+  mood: SceneMoodId
+): void {
+  const S = W / 1280;
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  const shift = camTx * 0.28 + Math.sin(elapsedSec * 0.45) * 18 * S;
+  const tint =
+    mood === 'power' || mood === 'embers'
+      ? 'rgba(253, 224, 71, 0.08)'
+      : mood === 'rain' || mood === 'storm'
+      ? 'rgba(125, 211, 252, 0.075)'
+      : mood === 'calm'
+      ? 'rgba(254, 243, 199, 0.08)'
+      : 'rgba(165, 180, 252, 0.065)';
+
+  for (let i = 0; i < 3; i++) {
+    const baseX = W * (0.14 + i * 0.34) + shift * (0.8 + i * 0.15);
+    const beamW = (130 + i * 38) * S;
+    const grad = ctx.createLinearGradient(baseX, 0, baseX - 180 * S, H);
+    grad.addColorStop(0, tint);
+    grad.addColorStop(0.6, 'rgba(255,255,255,0.015)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(baseX, 0);
+    ctx.lineTo(baseX + beamW, 0);
+    ctx.lineTo(baseX + beamW - 220 * S, H);
+    ctx.lineTo(baseX - 220 * S, H);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawHeroEnergyArcs(
+  ctx: CanvasRenderingContext2D,
+  centerX: number,
+  bottomY: number,
+  drawH: number,
+  elapsedSec: number,
+  S: number,
+  isCrimson: boolean
+): void {
+  const frameStep = Math.floor(elapsedSec * 14);
+  const rand = seededRand(7331 + frameStep * 17);
+  ctx.save();
+  const baseColor = isCrimson ? 'rgba(248, 113, 113, 0.85)' : 'rgba(253, 224, 71, 0.9)';
+  const glowColor = isCrimson ? 'rgba(220, 38, 38, 0.55)' : 'rgba(245, 158, 11, 0.55)';
+  ctx.strokeStyle = baseColor;
+  ctx.shadowColor = glowColor;
+  ctx.shadowBlur = 14 * S;
+  ctx.lineCap = 'round';
+
+  for (let b = 0; b < 4; b++) {
+    const side = b % 2 === 0 ? -1 : 1;
+    const startX = centerX + side * (55 + rand() * 75) * S;
+    const startY = bottomY - drawH * (0.15 + rand() * 0.65);
+    ctx.lineWidth = (1.6 + rand() * 1.8) * S;
+    ctx.beginPath();
+    ctx.moveTo(startX, startY);
+    let cx = startX;
+    let cy = startY;
+    for (let seg = 0; seg < 4; seg++) {
+      cx += (rand() - 0.5) * 44 * S + side * 10 * S;
+      cy -= (18 + rand() * 26) * S;
+      ctx.lineTo(cx, cy);
+    }
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -583,32 +785,91 @@ function drawMangaCalloutBadge(
   const clean = text.trim();
   if (!clean) return;
   const S = W / 1280;
-  const pop = isPlaying && sceneElapsedSec < 0.22 ? 0.8 + (sceneElapsedSec / 0.22) * 0.2 : 1;
+  // Crisp spring overshoot pop-in for viral "What If" impact feel
+  let pop = 1;
+  if (isPlaying && sceneElapsedSec < 0.28) {
+    const t = sceneElapsedSec / 0.28;
+    const c1 = 1.70158;
+    const c3 = c1 + 1;
+    pop = 0.68 + 0.32 * (1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2));
+  }
+  const upper = clean.toUpperCase();
+  const isBurst = /[!?]|ALERT|WAIT|BETRAY|NO ESCAPE|AWAKEN|IMPACT|STOP|RUN|SECRET/.test(upper);
+
   ctx.save();
   // Shift badge away from the hero's face side
-  const cx = heroX > 0 ? W * 0.22 : W * 0.78;
+  const cx = heroX > 0 ? W * 0.21 : W * 0.79;
   const cy = H * 0.24;
   ctx.translate(cx, cy);
-  ctx.rotate(heroX > 0 ? 0.05 : -0.06);
+  ctx.rotate(heroX > 0 ? 0.055 : -0.065);
   ctx.scale(pop, pop);
 
   ctx.font = `900 ${Math.round(24 * S)}px "Plus Jakarta Sans", system-ui, sans-serif`;
-  const textW = ctx.measureText(clean.toUpperCase()).width;
-  const boxW = Math.min(360 * S, textW + 44 * S);
-  const boxH = 54 * S;
+  const textW = ctx.measureText(upper).width;
+  const boxW = Math.min(370 * S, textW + (isBurst ? 66 : 44) * S);
+  const boxH = (isBurst ? 66 : 54) * S;
 
-  ctx.fillStyle = '#FACC15';
-  ctx.strokeStyle = '#090b10';
-  ctx.lineWidth = 4.5 * S;
-  ctx.beginPath();
-  ctx.roundRect(-boxW / 2, -boxH / 2, boxW, boxH, 10 * S);
-  ctx.fill();
-  ctx.stroke();
+  if (isBurst) {
+    const spikes = 16;
+    const rxOuter = boxW * 0.6;
+    const ryOuter = boxH * 0.88;
+    const rxInner = boxW * 0.45;
+    const ryInner = boxH * 0.64;
 
-  ctx.fillStyle = '#090b10';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(clean.toUpperCase(), 0, 1 * S, boxW - 24 * S);
+    const traceBurst = (ox: number, oy: number) => {
+      ctx.beginPath();
+      for (let i = 0; i < spikes * 2; i++) {
+        const angle = (i / (spikes * 2)) * Math.PI * 2;
+        const outer = i % 2 === 0;
+        const jitter = outer ? (i % 4 === 0 ? 1.07 : 0.94) : 1.0;
+        const rx = (outer ? rxOuter : rxInner) * jitter;
+        const ry = (outer ? ryOuter : ryInner) * jitter;
+        const px = Math.cos(angle) * rx + ox;
+        const py = Math.sin(angle) * ry + oy;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+    };
+
+    // Bold comic ink offset shadow
+    ctx.fillStyle = '#090b10';
+    traceBurst(6 * S, 6 * S);
+    ctx.fill();
+
+    // Main vibrant manga burst fill
+    ctx.fillStyle = /ALERT|BETRAY|NO ESCAPE|STOP/.test(upper) ? '#F43F5E' : '#FACC15';
+    ctx.strokeStyle = '#090b10';
+    ctx.lineWidth = 4.5 * S;
+    ctx.lineJoin = 'round';
+    traceBurst(0, 0);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = /ALERT|BETRAY|NO ESCAPE|STOP/.test(upper) ? '#FFFFFF' : '#090b10';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(upper, 0, 1 * S, boxW - 24 * S);
+  } else {
+    // Hard comic drop-shadow
+    ctx.fillStyle = '#090b10';
+    ctx.beginPath();
+    ctx.roundRect(-boxW / 2 + 5 * S, -boxH / 2 + 5 * S, boxW, boxH, 10 * S);
+    ctx.fill();
+
+    ctx.fillStyle = '#FACC15';
+    ctx.strokeStyle = '#090b10';
+    ctx.lineWidth = 4.5 * S;
+    ctx.beginPath();
+    ctx.roundRect(-boxW / 2, -boxH / 2, boxW, boxH, 10 * S);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#090b10';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(upper, 0, 1 * S, boxW - 24 * S);
+  }
   ctx.restore();
 }
 
@@ -713,8 +974,13 @@ function drawHighlightedSubtitlePill(
       ctx.save();
       if (isActive) {
         const cx = x + item.w / 2;
-        const wordScale = item.isKeyword ? 1.1 : 1.05;
+        const wordScale = item.isKeyword ? 1.14 : 1.07;
         ctx.translate(cx, y);
+        if (item.isKeyword) {
+          ctx.rotate(item.globalIdx % 2 === 0 ? -0.035 : 0.035);
+          ctx.shadowColor = 'rgba(250, 204, 21, 0.75)';
+          ctx.shadowBlur = 14 * S;
+        }
         ctx.scale(wordScale, wordScale);
         ctx.translate(-cx, -y);
       }
@@ -760,6 +1026,7 @@ export function drawStageFrame(
     autoSpeedLines?: boolean;
     autoOutroCard?: boolean;
     paperGrainInkContrast?: boolean;
+    colorGrade?: ColorGradeId;
     isFirstScene?: boolean;
     isLastScene?: boolean;
     stageWidth?: number;
@@ -801,6 +1068,14 @@ export function drawStageFrame(
   const usePaperInk = options.paperGrainInkContrast !== false;
   const inImpactFrame =
     options.isPlaying && options.autoSpeedLines !== false && sceneElapsed < 0.11 && isDramaticCut;
+  const activeGradeFilter = getColorGradeFilter(options.colorGrade);
+
+  // Subtle audio-reactive zoom kick on loud vocal peaks (CapCut Pro beat pulse feel)
+  const vocalKick =
+    options.isPlaying && typeof options.audioAmplitude === 'number' && options.audioAmplitude > 0.18
+      ? (options.audioAmplitude - 0.18) * 0.028
+      : 0;
+  const pulsedCamScale = cam.scale + vocalKick;
 
   if (inImpactFrame) {
     ctx.save();
@@ -808,13 +1083,31 @@ export function drawStageFrame(
       scene.transitionType === 'flash-red' || scene.expression === 'angry'
         ? 'grayscale(1) contrast(2.3) brightness(0.95)'
         : 'grayscale(1) invert(0.9) contrast(2.2)';
-  } else if (usePaperInk) {
+  } else if (usePaperInk || options.colorGrade) {
     ctx.save();
-    ctx.filter = 'contrast(1.07) saturate(0.94)';
+    ctx.filter = activeGradeFilter;
   }
 
-  const bgTx = cam.tx * 0.45;
-  const bgTy = cam.ty * 0.45;
+  const bgTx = cam.tx * 0.42;
+  const bgTy = cam.ty * 0.42;
+
+  // Far atmospheric haze band moving slower (0.16x) for layered parallax depth
+  ctx.save();
+  const farHazeX = W * 0.5 + cam.tx * 0.16;
+  const farHazeY = H * 0.28 + cam.ty * 0.16;
+  const farHaze = ctx.createRadialGradient(farHazeX, farHazeY, 20 * S, farHazeX, farHazeY, W * 0.65);
+  farHaze.addColorStop(
+    0,
+    mood === 'power' || mood === 'embers'
+      ? 'rgba(250, 204, 21, 0.14)'
+      : mood === 'rain' || mood === 'storm'
+      ? 'rgba(56, 189, 248, 0.12)'
+      : 'rgba(129, 140, 248, 0.11)'
+  );
+  farHaze.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = farHaze;
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
 
   if (hasPrev && prevMedia && scene.transitionType === 'panel-wipe') {
     drawCoverImage(ctx, prevMedia, W, H, 1.08, -tEased * 48 * S, 0, false, 1);
@@ -828,7 +1121,7 @@ export function drawStageFrame(
       ctx.lineTo(cutX - 160 * S, H);
       ctx.closePath();
       ctx.clip();
-      drawCoverImage(ctx, bgImg, W, H, cam.scale, bgTx + (1 - tEased) * 60 * S, bgTy, scene.flipHorizontal, 1);
+      drawCoverImage(ctx, bgImg, W, H, pulsedCamScale, bgTx + (1 - tEased) * 60 * S, bgTy, scene.flipHorizontal, 1);
       ctx.restore();
 
       ctx.save();
@@ -845,7 +1138,7 @@ export function drawStageFrame(
     }
   } else if (hasPrev && prevMedia && scene.transitionType === 'zoom-through') {
     if (isMediaReady(bgImg)) {
-      drawCoverImage(ctx, bgImg, W, H, cam.scale, bgTx, bgTy, scene.flipHorizontal, 1);
+      drawCoverImage(ctx, bgImg, W, H, pulsedCamScale, bgTx, bgTy, scene.flipHorizontal, 1);
     }
     drawCoverImage(ctx, prevMedia, W, H, 1.08 + tEased * 0.48, 0, 0, false, 1 - tEased);
   } else {
@@ -858,7 +1151,7 @@ export function drawStageFrame(
         hasPrev && (!scene.transitionType || scene.transitionType === 'crossfade')
           ? tRatio
           : 1;
-      drawCoverImage(ctx, bgImg, W, H, cam.scale, bgTx, bgTy, scene.flipHorizontal, alpha);
+      drawCoverImage(ctx, bgImg, W, H, pulsedCamScale, bgTx, bgTy, scene.flipHorizontal, alpha);
     }
   }
 
@@ -870,11 +1163,12 @@ export function drawStageFrame(
       ctx.fillRect(0, 0, W, H);
       ctx.restore();
     }
-  } else if (usePaperInk) {
+  } else if (usePaperInk || options.colorGrade) {
     ctx.restore();
   }
 
   drawMoodColorGrade(ctx, W, H, mood);
+  drawAtmosphericLightShafts(ctx, W, H, elapsedSec, cam.tx, mood);
   drawParallaxDepthMotes(ctx, W, H, elapsedSec, cam.tx, cam.ty, mood);
 
   // Track live hero X so callout stamps always shift away from the character's face
@@ -939,6 +1233,39 @@ export function drawStageFrame(
     ctx.scale(motionState.isFlipped ? -1 : 1, breathScaleY * blinkSquint);
     ctx.drawImage(spriteClosedImg, -drawW / 2, -drawH / 2, drawW, drawH);
     ctx.restore();
+
+    if (
+      options.isPlaying &&
+      (isGodMode || scene.expression === 'angry' || scene.expression === 'shocked')
+    ) {
+      drawHeroEnergyArcs(
+        ctx,
+        centerX,
+        bottomY,
+        drawH,
+        elapsedSec,
+        S,
+        scene.expression === 'angry' || scene.transitionType === 'flash-red'
+      );
+    }
+  }
+
+  if (
+    options.isPlaying &&
+    options.autoSpeedLines !== false &&
+    isDramaticCut &&
+    isMediaReady(spriteClosedImg) &&
+    scene.spriteUrl &&
+    scene.spriteUrl !== scene.backgroundUrl
+  ) {
+    drawMangaSplitPanelCutIn(
+      ctx,
+      spriteClosedImg,
+      sceneElapsed,
+      W,
+      H,
+      scene.transitionType === 'flash-red' || scene.expression === 'angry'
+    );
   }
 
   if (scene.propOrCallout?.trim()) {
@@ -951,7 +1278,8 @@ export function drawStageFrame(
       scene.expression === 'shocked' ||
       scene.expression === 'angry' ||
       scene.cameraMotion === 'shake' ||
-      scene.cameraMotion === 'crash-zoom')
+      scene.cameraMotion === 'crash-zoom' ||
+      scene.characterMotion === 'dash-run')
   ) {
     drawAnimeSpeedLines(
       ctx,
@@ -984,19 +1312,29 @@ export function drawStageFrame(
 
   drawVignetteAndGrain(ctx, W, H, elapsedSec, usePaperInk);
 
-  if (options.isPlaying && sceneElapsed < 0.4 && isDramaticCut) {
-    const decay = Math.pow(1 - sceneElapsed / 0.4, 2);
+  // Crisp 2-frame (~0.065s) white/crimson impact flash on dramatic twists
+  if (options.isPlaying && sceneElapsed < 0.065 && isDramaticCut) {
     ctx.save();
     ctx.fillStyle =
       scene.transitionType === 'flash-red' || scene.expression === 'angry'
-        ? `rgba(220, 38, 38, ${decay * 0.5})`
-        : `rgba(255, 255, 255, ${decay * 0.6})`;
+        ? 'rgba(244, 63, 94, 0.42)'
+        : 'rgba(255, 255, 255, 0.58)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  } else if (options.isPlaying && sceneElapsed < 0.34 && isDramaticCut) {
+    const decay = Math.pow(1 - sceneElapsed / 0.34, 2);
+    ctx.save();
+    ctx.fillStyle =
+      scene.transitionType === 'flash-red' || scene.expression === 'angry'
+        ? `rgba(220, 38, 38, ${decay * 0.36})`
+        : `rgba(255, 255, 255, ${decay * 0.38})`;
     ctx.fillRect(0, 0, W, H);
     ctx.restore();
   }
 
-  if (options.cinematicBars !== false) {
-    const barH = (isGodMode || scene.cameraMotion === 'shake' || scene.cameraMotion === 'crash-zoom' ? 42 : 28) * S;
+  // Letterbox bars are strictly opt-in so Timeline preview fills edge-to-edge cleanly
+  if (options.cinematicBars === true) {
+    const barH = (isGodMode || scene.cameraMotion === 'shake' || scene.cameraMotion === 'crash-zoom' ? 38 : 26) * S;
     drawLetterboxBars(ctx, W, H, barH);
   }
 
@@ -1029,6 +1367,16 @@ export function drawStageFrame(
 
   if (options.autoOutroCard !== false && options.isLastScene && options.isPlaying) {
     drawOutroEndCard(ctx, progress, Math.max(1, scene.durationSec), W, H);
+  }
+
+  // Subtle IFNation-style hairline scene progress bar along the bottom edge during playback
+  if (options.isPlaying && options.autoChapterCards !== false) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.fillRect(0, H - 3 * S, W, 3 * S);
+    ctx.fillStyle = isGodMode ? '#FACC15' : '#6366F1';
+    ctx.fillRect(0, H - 3 * S, Math.max(0, Math.min(1, progress)) * W, 3 * S);
+    ctx.restore();
   }
 
   if (options.showSafeGuides) {
@@ -1084,6 +1432,7 @@ export interface RenderVideoOptions {
   bgmVolume?: number;
   resolutionPreset?: ExportResolutionPreset;
   avatarConfig?: AvatarConfig;
+  sceneRange?: { startIdx: number; endIdx: number };
   onProgress: (info: {
     percent: number;
     sceneLabel: string;
@@ -1105,10 +1454,16 @@ export async function renderTimelineToVideoBlob(
     enableBgm = true,
     bgmVolume = 0.34,
     resolutionPreset = '720p',
+    sceneRange,
     onProgress,
     signal,
   } = opts;
-  const scenes = project.scenes;
+  const scenes = sceneRange
+    ? project.scenes.slice(
+        Math.max(0, sceneRange.startIdx),
+        Math.min(project.scenes.length, sceneRange.endIdx + 1)
+      )
+    : project.scenes;
   if (scenes.length === 0) {
     throw new Error('Add at least one scene to the timeline before exporting.');
   }
@@ -1197,10 +1552,19 @@ export async function renderTimelineToVideoBlob(
   const canvasStream = outputCanvas.captureStream(60);
 
   let audioCtx: AudioContext | null = null;
+  let voiceAnalyser: AnalyserNode | null = null;
+  let voiceAmpBuf: Uint8Array<ArrayBuffer> | null = null;
   let hasVoiceTracks = false;
   try {
     audioCtx = new AudioContext();
     const dest = audioCtx.createMediaStreamDestination();
+    const voiceBus = audioCtx.createGain();
+    voiceBus.gain.value = 1.0;
+    voiceAnalyser = audioCtx.createAnalyser();
+    voiceAnalyser.fftSize = 256;
+    voiceAmpBuf = new Uint8Array(new ArrayBuffer(voiceAnalyser.frequencyBinCount));
+    voiceBus.connect(voiceAnalyser);
+    voiceAnalyser.connect(dest);
 
     let offsetSec = 0;
     for (const s of scenes) {
@@ -1211,7 +1575,7 @@ export async function renderTimelineToVideoBlob(
           const buf = await audioCtx.decodeAudioData(arr);
           const srcNode = audioCtx.createBufferSource();
           srcNode.buffer = buf;
-          srcNode.connect(dest);
+          srcNode.connect(voiceBus);
           srcNode.start(audioCtx.currentTime + offsetSec + 0.05);
           hasVoiceTracks = true;
         } catch {
@@ -1330,6 +1694,17 @@ export async function renderTimelineToVideoBlob(
       const prevVisual: VisualMediaSource | null =
         prevItem && isMediaReady(prevItem.vid) ? prevItem.vid : prevItem?.bg ?? null;
 
+      let audioAmplitude = 0;
+      if (voiceAnalyser && voiceAmpBuf) {
+        voiceAnalyser.getByteTimeDomainData(voiceAmpBuf);
+        let sum = 0;
+        for (let k = 0; k < voiceAmpBuf.length; k++) {
+          const d = (voiceAmpBuf[k] - 128) / 128;
+          sum += d * d;
+        }
+        audioAmplitude = Math.min(1, Math.sqrt(sum / voiceAmpBuf.length) * 3.6);
+      }
+
       if (isShorts) {
         drawStageFrame(
           stageCtx,
@@ -1347,11 +1722,13 @@ export async function renderTimelineToVideoBlob(
           prevBgImg: prevVisual,
           prevScene: prevItem?.scene ?? null,
           sceneElapsedSec: sceneElapsed,
+          audioAmplitude,
           cinematicBars: false,
           autoChapterCards: project.autoChapterCards !== false,
           autoSpeedLines: project.autoSpeedLines !== false,
           autoOutroCard: project.autoOutroCard !== false,
           paperGrainInkContrast: project.paperGrainInkContrast !== false,
+          colorGrade: project.colorGrade,
           isFirstScene: activeIdx === 0,
           isLastScene: activeIdx === preloaded.length - 1,
           stageWidth: STAGE_WIDTH,
@@ -1414,11 +1791,13 @@ export async function renderTimelineToVideoBlob(
           prevBgImg: prevVisual,
           prevScene: prevItem?.scene ?? null,
           sceneElapsedSec: sceneElapsed,
-          cinematicBars: project.cinematicBars !== false,
+          audioAmplitude,
+          cinematicBars: project.cinematicBars === true,
           autoChapterCards: project.autoChapterCards !== false,
           autoSpeedLines: project.autoSpeedLines !== false,
           autoOutroCard: project.autoOutroCard !== false,
           paperGrainInkContrast: project.paperGrainInkContrast !== false,
+          colorGrade: project.colorGrade,
           isFirstScene: activeIdx === 0,
           isLastScene: activeIdx === preloaded.length - 1,
           stageWidth: outW,

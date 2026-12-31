@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Camera,
   Check,
   Film,
   FolderOpen,
@@ -92,6 +93,8 @@ import { MultiTrackTimeline } from './components/MultiTrackTimeline';
 import { RightInspectorDrawer } from './components/RightInspectorDrawer';
 import { predecodeStarterImages } from './components/StudioImage';
 import { ToastHost, ToastItem, ToastVariant } from './components/ToastHost';
+import { applyIFNationDirectorPreset } from './lib/autoDirector';
+import { TabMediaStudio } from './components/TabMediaStudio';
 
 const RAIL_ITEMS: Array<{
   id: StudioMode;
@@ -101,6 +104,7 @@ const RAIL_ITEMS: Array<{
   { id: 'beginner', label: 'Auto-Studio', icon: Wand2 },
   { id: 'character', label: 'Character', icon: UserSquare2 },
   { id: 'backgrounds', label: '4K Library', icon: ImageIcon },
+  { id: 'media', label: 'Photo & Video', icon: Camera },
   { id: 'script', label: 'Script', icon: MessageSquareText },
   { id: 'timeline', label: 'Timeline', icon: Film },
   { id: 'projects', label: 'Projects', icon: FolderOpen },
@@ -1021,6 +1025,19 @@ export default function App() {
     setProjects((prev) => [copy, ...prev].sort((a, b) => b.updatedAt - a.updatedAt));
   };
 
+  const handleImportProjectJson = async (record: SavedProjectRecord) => {
+    await saveProjectRecord(record);
+    setProjects((prev) => [record, ...prev].sort((a, b) => b.updatedAt - a.updatedAt));
+    setStory(record.project);
+    setAssets(record.assets);
+    setAvatarConfig(record.avatarConfig ?? avatarConfig);
+    setActiveProjectId(record.id);
+    setActiveSceneId(record.project.scenes[0]?.id ?? null);
+    setCurrentTimeSec(0);
+    setIsPlaying(false);
+    setMode('timeline');
+  };
+
   const handleDeleteProject = async (projectId: string) => {
     await deleteProjectRecord(projectId);
     setProjects((prev) => prev.filter((p) => p.id !== projectId));
@@ -1509,17 +1526,26 @@ export default function App() {
                   autoBgmEnabled={story.autoBgmEnabled !== false}
                   bgmVolume={story.bgmVolume ?? 0.34}
                   bgmMood={story.bgmMood ?? 'dark-piano'}
-                  cinematicBars={story.cinematicBars !== false}
+                  cinematicBars={story.cinematicBars === true}
                   autoChapterCards={story.autoChapterCards !== false}
                   autoSpeedLines={story.autoSpeedLines !== false}
                   autoOutroCard={story.autoOutroCard !== false}
+                  colorGrade={story.colorGrade ?? 'anime-ink'}
+                  onColorGradeChange={(colorGrade) =>
+                    setStory((prev) => ({ ...prev, colorGrade, updatedAt: Date.now() }))
+                  }
                   onOpenApiKeys={() => openVault('keys')}
-                  onAttachNarrationMp3={(dataUrl, fileName) => {
+                  onAttachNarrationMp3={(dataUrl, fileName, durationSec) => {
                     const targetId = activeScene?.id ?? story.scenes[0]?.id;
-                    if (targetId) updateScene(targetId, { audioUrl: dataUrl });
+                    if (targetId) {
+                      updateScene(
+                        targetId,
+                        durationSec ? { audioUrl: dataUrl, durationSec } : { audioUrl: dataUrl }
+                      );
+                    }
                     pushToast({
-                      title: 'Narration MP3 attached',
-                      detail: fileName,
+                      title: durationSec ? 'Voiceover recorded & cleaned' : 'Narration MP3 attached',
+                      detail: durationSec ? `${fileName} · ${durationSec}s` : fileName,
                       variant: 'success',
                     });
                   }}
@@ -1542,6 +1568,21 @@ export default function App() {
                 onSfxVolumeChange={(vol) =>
                   setStory((prev) => ({ ...prev, sfxVolume: vol, updatedAt: Date.now() }))
                 }
+                onAutoDirectFx={() => {
+                  setStory((prev) => {
+                    const preset = applyIFNationDirectorPreset(prev.scenes);
+                    return {
+                      ...prev,
+                      ...preset,
+                      updatedAt: Date.now(),
+                    };
+                  });
+                  pushToast({
+                    title: 'IFNation FX applied',
+                    detail: '152 wpm cuts, twist bursts, energy arcs, SFX, dark piano BGM & Cyber Noir grade.',
+                    variant: 'success',
+                  });
+                }}
               />
             </div>
           ) : (
@@ -1631,6 +1672,35 @@ export default function App() {
                 </div>
               )}
 
+              {mode === 'media' && (
+                <TabMediaStudio
+                  settings={settings}
+                  savedKeyCount={activeProfile.apiKeys.length}
+                  protagonistName={story.protagonistName || 'Kai'}
+                  referenceImage={referenceImage}
+                  onSaveAsset={handleSaveAsset}
+                  onApplyToScene={(url, label, target, videoUrl) => {
+                    if (activeScene) {
+                      if (target === 'sprite') {
+                        updateScene(activeScene.id, {
+                          spriteUrl: url,
+                          spriteOpenUrl: url,
+                          chapterTitle: activeScene.chapterTitle || label,
+                        });
+                      } else {
+                        updateScene(activeScene.id, {
+                          backgroundUrl: url,
+                          ...(videoUrl ? { videoUrl } : {}),
+                        });
+                      }
+                    }
+                    setMode('timeline');
+                  }}
+                  onOpenApiKeys={() => openVault('keys')}
+                  onToast={pushSimpleToast}
+                />
+              )}
+
               {mode === 'script' && (
                 <TabStoryWriter
                   settings={settings}
@@ -1650,9 +1720,11 @@ export default function App() {
                   onOpenProject={handleOpenProject}
                   onCreateNewProject={handleCreateNewProject}
                   onSaveCurrentProject={handleSaveCurrentProject}
+                  onImportProjectJson={handleImportProjectJson}
                   onRenameProject={handleRenameProject}
                   onDuplicateProject={handleDuplicateProject}
                   onDeleteProject={handleDeleteProject}
+                  onToast={pushSimpleToast}
                 />
               )}
               </div>
@@ -1708,7 +1780,9 @@ export default function App() {
               }`}
             >
               <Icon className="h-4 w-4 shrink-0" />
-              <span className="truncate max-w-full">{item.label === 'Auto-Studio' ? 'Auto' : item.label}</span>
+              <span className="truncate max-w-full">
+                {item.label === 'Auto-Studio' ? 'Auto' : item.label === 'Photo & Video' ? 'Media' : item.label}
+              </span>
             </button>
           );
         })}
@@ -1790,6 +1864,7 @@ export default function App() {
         project={story}
         assets={assets}
         avatarConfig={avatarConfig}
+        onToast={pushSimpleToast}
       />
 
       <SettingsModal

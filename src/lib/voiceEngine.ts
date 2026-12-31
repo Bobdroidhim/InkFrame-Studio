@@ -25,6 +25,42 @@ function getVoiceQualityScore(v: SpeechSynthesisVoice): number {
   return score;
 }
 
+let speechQueueToken = 0;
+let speechPauseTimerId: number | null = null;
+
+export function cancelNaturalNarration(): void {
+  speechQueueToken += 1;
+  if (speechPauseTimerId !== null) {
+    window.clearTimeout(speechPauseTimerId);
+    speechPauseTimerId = null;
+  }
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
+  }
+}
+
+function splitNarrationIntoPauses(text: string): Array<{ phrase: string; pauseMs: number }> {
+  const clean = text.trim();
+  if (!clean) return [];
+  const rawParts = clean.match(/[^.!?,;—–]+[.!?,;—–]*/g) || [clean];
+  return rawParts
+    .map((part) => {
+      const phrase = part.trim();
+      if (!phrase) return null;
+      const last = phrase.slice(-1);
+      const pauseMs =
+        last === '.' || last === '!' || last === '?'
+          ? 320
+          : last === '—' || last === '–' || last === ';'
+          ? 220
+          : last === ','
+          ? 125
+          : 80;
+      return { phrase, pauseMs };
+    })
+    .filter((item): item is { phrase: string; pauseMs: number } => Boolean(item));
+}
+
 export function speakNaturalNarration(
   text: string,
   options: {
@@ -36,27 +72,65 @@ export function speakNaturalNarration(
   } = {}
 ): SpeechSynthesisUtterance | null {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
-  window.speechSynthesis.cancel();
+  cancelNaturalNarration();
+  const myToken = speechQueueToken;
+
+  const chunks = splitNarrationIntoPauses(text);
+  if (chunks.length === 0) {
+    options.onEnd?.();
+    return null;
+  }
 
   const voices = getRankedBrowserVoices();
   const selectedVoice = voices.find((v) => v.name === options.voiceName) || voices[0];
-  
-  const utter = new SpeechSynthesisUtterance(text.trim());
-  if (selectedVoice) utter.voice = selectedVoice;
-  utter.rate = Math.max(0.7, Math.min(1.4, options.rate ?? 1.0));
-  utter.pitch = Math.max(0.5, Math.min(1.5, options.pitch ?? 1.0));
+  let firstUtter: SpeechSynthesisUtterance | null = null;
+  let runningCharOffset = 0;
 
-  if (options.onBoundary) {
-    utter.onboundary = (e) => {
-      if (e.charIndex !== undefined) options.onBoundary?.(e.charIndex);
+  const speakChunk = (idx: number) => {
+    if (myToken !== speechQueueToken) return;
+    if (idx >= chunks.length) {
+      options.onEnd?.();
+      return;
+    }
+
+    const { phrase, pauseMs } = chunks[idx];
+    const baseOffset = runningCharOffset;
+    runningCharOffset += phrase.length + 1;
+
+    const utter = new SpeechSynthesisUtterance(phrase);
+    if (selectedVoice) utter.voice = selectedVoice;
+    utter.rate = Math.max(0.7, Math.min(1.4, options.rate ?? 1.0));
+    utter.pitch = Math.max(0.5, Math.min(1.5, options.pitch ?? 1.0));
+
+    if (options.onBoundary) {
+      utter.onboundary = (e) => {
+        if (e.charIndex !== undefined && myToken === speechQueueToken) {
+          options.onBoundary?.(baseOffset + e.charIndex);
+        }
+      };
+    }
+
+    utter.onend = () => {
+      if (myToken !== speechQueueToken) return;
+      if (idx + 1 >= chunks.length) {
+        options.onEnd?.();
+      } else {
+        speechPauseTimerId = window.setTimeout(() => {
+          speechPauseTimerId = null;
+          speakChunk(idx + 1);
+        }, pauseMs);
+      }
     };
-  }
-  if (options.onEnd) {
-    utter.onend = () => options.onEnd?.();
-  }
+    utter.onerror = () => {
+      if (myToken === speechQueueToken) options.onEnd?.();
+    };
 
-  window.speechSynthesis.speak(utter);
-  return utter;
+    if (!firstUtter) firstUtter = utter;
+    window.speechSynthesis.speak(utter);
+  };
+
+  speakChunk(0);
+  return firstUtter;
 }
 
 export async function processAudioWithWebAudioCleanup(file: File): Promise<string> {
@@ -64,7 +138,18 @@ export async function processAudioWithWebAudioCleanup(file: File): Promise<strin
   const audioCtx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
   const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
 
-  // Simple Web Audio normalization / gain adjustment
+  // Measure peak level first so normalization avoids clipping
+  let peak = 0;
+  for (let ch = 0; ch < audioBuffer.numberOfChannels; ch++) {
+    const data = audioBuffer.getChannelData(ch);
+    for (let i = 0; i < data.length; i++) {
+      const abs = Math.abs(data[i]);
+      if (abs > peak) peak = abs;
+    }
+  }
+  const targetGain = peak > 0.01 ? Math.min(2.2, 0.92 / peak) : 1.0;
+
+  // Lightweight studio voice cleanup: 85Hz high-pass rumble cut + gentle vocal compressor + peak normalize
   const offlineCtx = new OfflineAudioContext(
     audioBuffer.numberOfChannels,
     audioBuffer.length,
@@ -73,16 +158,30 @@ export async function processAudioWithWebAudioCleanup(file: File): Promise<strin
   const source = offlineCtx.createBufferSource();
   source.buffer = audioBuffer;
 
-  const gainNode = offlineCtx.createGain();
-  gainNode.gain.value = 1.15; // gentle boost
+  const highpass = offlineCtx.createBiquadFilter();
+  highpass.type = 'highpass';
+  highpass.frequency.value = 85;
+  highpass.Q.value = 0.707;
 
-  source.connect(gainNode);
+  const compressor = offlineCtx.createDynamicsCompressor();
+  compressor.threshold.value = -20;
+  compressor.knee.value = 18;
+  compressor.ratio.value = 3.2;
+  compressor.attack.value = 0.006;
+  compressor.release.value = 0.14;
+
+  const gainNode = offlineCtx.createGain();
+  gainNode.gain.value = targetGain;
+
+  source.connect(highpass);
+  highpass.connect(compressor);
+  compressor.connect(gainNode);
   gainNode.connect(offlineCtx.destination);
   source.start(0);
 
   const renderedBuffer = await offlineCtx.startRendering();
-  
-  // Convert AudioBuffer to WAV / MP3 Data URL
+  void audioCtx.close().catch(() => {});
+
   const wavBytes = audioBufferToWav(renderedBuffer);
   const blob = new Blob([wavBytes], { type: 'audio/wav' });
   return URL.createObjectURL(blob);

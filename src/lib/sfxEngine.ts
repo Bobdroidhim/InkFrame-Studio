@@ -70,19 +70,33 @@ export function triggerBassBoom(
   try {
     const osc = audioCtx.createOscillator();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(145, whenSec);
-    osc.frequency.exponentialRampToValueAtTime(30, whenSec + 0.65);
+    osc.frequency.setValueAtTime(155, whenSec);
+    osc.frequency.exponentialRampToValueAtTime(28, whenSec + 0.68);
+
+    const punch = audioCtx.createOscillator();
+    punch.type = 'triangle';
+    punch.frequency.setValueAtTime(240, whenSec);
+    punch.frequency.exponentialRampToValueAtTime(52, whenSec + 0.14);
+
+    const punchGain = audioCtx.createGain();
+    punchGain.gain.setValueAtTime(0.0001, whenSec);
+    punchGain.gain.linearRampToValueAtTime(0.24 * volume, whenSec + 0.008);
+    punchGain.gain.exponentialRampToValueAtTime(0.0001, whenSec + 0.16);
 
     const gain = audioCtx.createGain();
     gain.gain.setValueAtTime(0.0001, whenSec);
-    gain.gain.linearRampToValueAtTime(0.48 * volume, whenSec + 0.022);
-    gain.gain.exponentialRampToValueAtTime(0.0001, whenSec + 0.85);
+    gain.gain.linearRampToValueAtTime(0.52 * volume, whenSec + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, whenSec + 0.88);
 
     osc.connect(gain);
     gain.connect(destination);
+    punch.connect(punchGain);
+    punchGain.connect(destination);
 
     osc.start(whenSec);
-    osc.stop(whenSec + 0.88);
+    osc.stop(whenSec + 0.9);
+    punch.start(whenSec);
+    punch.stop(whenSec + 0.18);
   } catch {
     // Ignore audio scheduling errors safely
   }
@@ -124,6 +138,36 @@ export function triggerTensionRiser(
   }
 }
 
+export function triggerTensionHeartbeat(
+  audioCtx: BaseAudioContext,
+  destination: AudioNode,
+  endAtSec: number,
+  volume = 0.34
+): void {
+  if (volume <= 0.001) return;
+  try {
+    // Double-thump heartbeat pulse leading right into a dramatic twist reveal
+    const beats = [endAtSec - 1.55, endAtSec - 1.32, endAtSec - 0.72, endAtSec - 0.5];
+    beats.forEach((t, idx) => {
+      if (t < audioCtx.currentTime) return;
+      const osc = audioCtx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(idx % 2 === 0 ? 78 : 66, t);
+      osc.frequency.exponentialRampToValueAtTime(34, t + 0.16);
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime((idx % 2 === 0 ? 0.36 : 0.24) * volume, t + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+      osc.connect(gain);
+      gain.connect(destination);
+      osc.start(t);
+      osc.stop(t + 0.25);
+    });
+  } catch {
+    // Ignore audio scheduling errors safely
+  }
+}
+
 export function triggerSparkChime(
   audioCtx: BaseAudioContext,
   destination: AudioNode,
@@ -145,6 +189,22 @@ export function triggerSparkChime(
       osc.start(whenSec + idx * 0.045);
       osc.stop(whenSec + idx * 0.045 + 0.46);
     });
+
+    // Subtle high-band electric crackle burst for anime awakening energy
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = createNoiseBuffer(audioCtx, 0.28);
+    const hp = audioCtx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.setValueAtTime(2800, whenSec);
+    const nGain = audioCtx.createGain();
+    nGain.gain.setValueAtTime(0.0001, whenSec);
+    nGain.gain.linearRampToValueAtTime(0.12 * volume, whenSec + 0.02);
+    nGain.gain.exponentialRampToValueAtTime(0.0001, whenSec + 0.22);
+    noise.connect(hp);
+    hp.connect(nGain);
+    nGain.connect(destination);
+    noise.start(whenSec);
+    noise.stop(whenSec + 0.24);
   } catch {
     // Ignore audio scheduling errors safely
   }
@@ -409,6 +469,7 @@ export function scheduleSfxForTimeline(
       if (cue === 'boom' || isDramaticScene(scene)) {
         if (idx > 0 && cursor > 1.2) {
           triggerTensionRiser(audioCtx, master, startAt, 1.25, 0.58);
+          triggerTensionHeartbeat(audioCtx, master, startAt, 0.65);
         }
         triggerBassBoom(audioCtx, master, startAt + 0.02, 0.88);
       }

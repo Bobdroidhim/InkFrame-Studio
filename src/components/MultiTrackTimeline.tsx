@@ -5,6 +5,7 @@ import {
   Copy,
   Image as ImageIcon,
   Plus,
+  Sparkles,
   Subtitles,
   Trash2,
   User,
@@ -34,6 +35,7 @@ interface MultiTrackTimelineProps {
   onQuickSwapCamera: (sceneId: string) => void;
   sfxVolume?: number;
   onSfxVolumeChange?: (vol: number) => void;
+  onAutoDirectFx?: () => void;
 }
 
 const PX_PER_SEC = 18;
@@ -53,6 +55,7 @@ export function MultiTrackTimeline({
   onQuickSwapCamera,
   sfxVolume = 0.55,
   onSfxVolumeChange,
+  onAutoDirectFx,
 }: MultiTrackTimelineProps) {
   const scrubbingRef = useRef(false);
   const totalDuration = useMemo(
@@ -182,6 +185,17 @@ export function MultiTrackTimeline({
             </label>
           )}
           <div className="flex items-center gap-1.5">
+          {onAutoDirectFx && (
+            <button
+              type="button"
+              onClick={onAutoDirectFx}
+              title="1-click IFNation-style camera cuts, twist bursts, energy aura arcs, SFX, pacing & Cyber Noir grade (100% free)"
+              className="studio-btn flex h-7 items-center gap-1 rounded-md border border-indigo-400/40 bg-indigo-500/15 px-2.5 text-[11px] font-semibold text-indigo-200 hover:bg-indigo-500/25"
+            >
+              <Sparkles className="h-3 w-3" />
+              IFNation FX
+            </button>
+          )}
           <button
             type="button"
             onClick={onAddScene}

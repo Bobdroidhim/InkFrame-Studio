@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import {
   AvatarConfig,
+  ColorGradeId,
   MusicTrackMoodId,
   NarratorPresetId,
   SubtitleStyleId,
@@ -23,6 +24,7 @@ import {
 } from '../types/studio';
 import { NARRATOR_PRESETS } from '../lib/constants';
 import {
+  COLOR_GRADE_PRESETS,
   drawStageFrame,
   loadImageElement,
   loadVideoElement,
@@ -33,6 +35,7 @@ import {
 import { LiveSfxController } from '../lib/sfxEngine';
 import { blobToDataUrl } from '../lib/indexedDb';
 import {
+  cancelNaturalNarration,
   getRankedBrowserVoices,
   processAudioWithWebAudioCleanup,
   speakNaturalNarration,
@@ -58,8 +61,10 @@ interface StudioStageProps {
   autoSpeedLines?: boolean;
   autoOutroCard?: boolean;
   paperGrainInkContrast?: boolean;
+  colorGrade?: ColorGradeId;
+  onColorGradeChange?: (grade: ColorGradeId) => void;
   onTogglePaperGrainInkContrast?: (next: boolean) => void;
-  onAttachNarrationMp3?: (dataUrl: string, fileName: string) => void;
+  onAttachNarrationMp3?: (dataUrl: string, fileName: string, durationSec?: number) => void;
   onOpenApiKeys?: () => void;
 }
 
@@ -87,17 +92,26 @@ export function StudioStage({
   autoBgmEnabled = true,
   bgmVolume = 0.34,
   bgmMood = 'dark-piano',
-  cinematicBars = true,
+  cinematicBars = false,
   autoChapterCards = true,
   autoSpeedLines = true,
   autoOutroCard = true,
   paperGrainInkContrast = true,
+  colorGrade = 'anime-ink',
+  onColorGradeChange,
   onTogglePaperGrainInkContrast,
   onAttachNarrationMp3,
   onOpenApiKeys,
 }: StudioStageProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const mp3UploadRef = useRef<HTMLInputElement | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recChunksRef = useRef<Blob[]>([]);
+  const recStartRef = useRef<number>(0);
+  const recTimerRef = useRef<number | null>(null);
+  const [isRecordingMic, setIsRecordingMic] = useState(false);
+  const [recSeconds, setRecSeconds] = useState(0);
+  const [micError, setMicError] = useState<string | null>(null);
   const [zoom, setZoom] = useState<'fit' | '75' | '100' | '125'>('fit');
   const [showGuides, setShowGuides] = useState(false);
   const [showSubtitles, setShowSubtitles] = useState(true);
@@ -107,6 +121,62 @@ export function StudioStage({
   const [selectedVoiceName, setSelectedVoiceName] = useState<string>('');
   const [voiceSpeed, setVoiceSpeed] = useState<number>(1.0);
   const [voicePitch, setVoicePitch] = useState<number>(0.96);
+
+  const toggleMicRecord = async () => {
+    setMicError(null);
+    if (isRecordingMic) {
+      mediaRecorderRef.current?.stop();
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setMicError('Mic recording is not supported in this browser.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      recChunksRef.current = [];
+      const recorder = new MediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
+      recStartRef.current = performance.now();
+      setRecSeconds(0);
+      setIsRecordingMic(true);
+      recTimerRef.current = window.setInterval(() => {
+        setRecSeconds(Math.floor((performance.now() - recStartRef.current) / 1000));
+      }, 250);
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) recChunksRef.current.push(ev.data);
+      };
+      recorder.onstop = async () => {
+        if (recTimerRef.current !== null) {
+          window.clearInterval(recTimerRef.current);
+          recTimerRef.current = null;
+        }
+        stream.getTracks().forEach((t) => t.stop());
+        setIsRecordingMic(false);
+        const durSec = Math.max(2, Math.round(((performance.now() - recStartRef.current) / 1000) * 10) / 10);
+        const rawBlob = new Blob(recChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+        const rawFile = new File([rawBlob], `voice-take-${Date.now()}.webm`, { type: rawBlob.type });
+        if (onAttachNarrationMp3) {
+          try {
+            const cleanedUrl = await processAudioWithWebAudioCleanup(rawFile);
+            const resp = await fetch(cleanedUrl);
+            const wavBlob = await resp.blob();
+            const dataUrl = await blobToDataUrl(wavBlob);
+            URL.revokeObjectURL(cleanedUrl);
+            if (dataUrl) onAttachNarrationMp3(dataUrl, 'Recorded Voiceover (Cleaned)', durSec);
+          } catch {
+            const dataUrl = await blobToDataUrl(rawBlob);
+            if (dataUrl) onAttachNarrationMp3(dataUrl, 'Recorded Voiceover', durSec);
+          }
+        }
+      };
+      recorder.start(200);
+    } catch {
+      setIsRecordingMic(false);
+      setMicError('Microphone access was denied.');
+    }
+  };
 
   useEffect(() => {
     const refreshVoices = () => {
@@ -293,6 +363,7 @@ export function StudioStage({
       autoSpeedLines,
       autoOutroCard,
       paperGrainInkContrast,
+      colorGrade,
       isFirstScene: hit.index === 0,
       isLastScene: hit.index === scenes.length - 1,
     });
@@ -311,12 +382,13 @@ export function StudioStage({
     autoSpeedLines,
     autoOutroCard,
     paperGrainInkContrast,
+    colorGrade,
   ]);
 
   // Speak narration for current scene while playing
   const playSceneAudio = (scene: TimelineScene) => {
     if (muted) return;
-    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    cancelNaturalNarration();
     if (audioElRef.current) {
       audioElRef.current.pause();
       audioElRef.current = null;
@@ -361,7 +433,7 @@ export function StudioStage({
   };
 
   const stopAudio = () => {
-    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    cancelNaturalNarration();
     if (audioElRef.current) {
       audioElRef.current.pause();
       audioElRef.current = null;
@@ -585,19 +657,37 @@ export function StudioStage({
         </div>
 
         {/* Right: Stage Utility Toggles */}
-        <div className="relative flex items-center gap-1.5">
+        <div className="relative flex flex-wrap items-center gap-1.5">
+          {onColorGradeChange && (
+            <select
+              value={colorGrade}
+              onChange={(e) => onColorGradeChange(e.target.value as ColorGradeId)}
+              aria-label="Color grade look"
+              title="Free Pro Color Grade LUT (baked into exports)"
+              className="h-8 rounded-md border border-[#252a36] bg-[#181c25] px-2 text-[11px] font-medium text-[#e2e8f0] hover:border-indigo-400"
+            >
+              {COLOR_GRADE_PRESETS.map((preset) => (
+                <option key={preset.id} value={preset.id}>
+                  {preset.label}
+                </option>
+              ))}
+            </select>
+          )}
+
           <button
             type="button"
             onClick={() => setVoiceMenuOpen((v) => !v)}
-            title="Browser voiceover settings & preview"
+            title="Browser voiceover settings, preview & free mic recorder"
             className={`flex h-8 items-center gap-1 rounded-md border px-2 text-[11px] font-medium ${
-              voiceMenuOpen
+              isRecordingMic
+                ? 'border-rose-500/60 bg-rose-500/15 text-rose-300'
+                : voiceMenuOpen
                 ? 'border-indigo-400/50 bg-indigo-500/15 text-indigo-200'
                 : 'border-transparent text-[#94a3b8] hover:bg-[#181c25] hover:text-white'
             }`}
           >
-            <Mic className="h-3.5 w-3.5" />
-            Voice
+            <Mic className={`h-3.5 w-3.5 ${isRecordingMic ? 'animate-pulse' : ''}`} />
+            {isRecordingMic ? `Rec ${recSeconds}s` : 'Voice'}
           </button>
 
           {voiceMenuOpen && (
@@ -667,6 +757,34 @@ export function StudioStage({
                   className="w-full accent-[#6366f1]"
                 />
               </label>
+
+              {onAttachNarrationMp3 && (
+                <div className="space-y-1.5 border-t border-[#252a36] pt-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-semibold text-[#e2e8f0]">
+                      Studio Mic Recorder (Free)
+                    </span>
+                    <span className="font-mono text-[10px] text-[#94a3b8] tabular-nums">
+                      {isRecordingMic ? `${recSeconds}s` : 'Auto-cleaned'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void toggleMicRecord()}
+                    className={`studio-btn flex w-full items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] font-semibold ${
+                      isRecordingMic
+                        ? 'bg-rose-500 text-white hover:bg-rose-600'
+                        : 'border border-[#3a4254] bg-[#181c25] text-[#f1f5f9] hover:border-indigo-400'
+                    }`}
+                  >
+                    <Mic className={`h-3.5 w-3.5 ${isRecordingMic ? 'animate-pulse' : 'text-indigo-400'}`} />
+                    {isRecordingMic ? 'Stop & Attach to Scene' : 'Record Voiceover for Scene'}
+                  </button>
+                  {micError && (
+                    <p className="text-[10px] text-rose-300">{micError}</p>
+                  )}
+                </div>
+              )}
             </div>
           )}
 

@@ -168,62 +168,69 @@ export function AnimeHeroSprite({
         />
       )}
 
-      {/* Torso & Outfit Base */}
-      <g>
+      {/* Torso & Outfit Base (breathing micro-motion + subtle asymmetric lapel/pocket/pin) */}
+      <g className="hero-part-torso" data-part="torso">
         {avatarConfig.outfitStyle === 'coat' ? (
           <>
             <path
-              d="M92 460 L118 312 C126 286, 156 276, 210 276 C264 276, 294 286, 302 312 L328 460 Z"
+              d="M90 460 L116 310 C125 284, 156 276, 210 276 C264 276, 294 286, 304 316 L330 460 Z"
               fill={`url(#cloth-grad-${uid})`}
               stroke={ink}
               strokeWidth={strokeW}
               strokeLinejoin="round"
             />
-            {/* Coat high lapels */}
+            {/* Asymmetric coat lapels */}
             <path
-              d="M164 274 L142 328 L182 356 L192 292 Z"
+              d="M162 274 L138 332 L182 358 L192 292 Z"
               fill={outfitBase}
               stroke={ink}
               strokeWidth={strokeW - 0.6}
             />
             <path
-              d="M256 274 L278 328 L238 356 L228 292 Z"
+              d="M258 274 L276 322 L238 352 L228 292 Z"
               fill={outfitBase}
               stroke={ink}
               strokeWidth={strokeW - 0.6}
             />
+            {/* Left-side lapel pin & chest pocket for clear flip orientation */}
+            <circle cx="164" cy="316" r="5" fill={accentColor} stroke={ink} strokeWidth="2" />
+            <rect x="242" y="346" width="32" height="16" rx="3" fill={outfitDark} stroke={ink} strokeWidth="2" />
             <path d="M188 294 L232 294 L222 460 L198 460 Z" fill="#141821" />
           </>
         ) : avatarConfig.outfitStyle === 'blazer' ? (
           <>
             <path
-              d="M98 460 L124 314 C132 288, 162 278, 210 278 C258 278, 288 288, 296 314 L322 460 Z"
+              d="M96 460 L122 312 C131 286, 162 278, 210 278 C258 278, 288 288, 298 318 L324 460 Z"
               fill={`url(#cloth-grad-${uid})`}
               stroke={ink}
               strokeWidth={strokeW}
               strokeLinejoin="round"
             />
-            {/* White shirt + tie */}
+            {/* White shirt + angled tie */}
             <polygon points="184,278 236,278 210,362" fill="#f1f5f9" stroke={ink} strokeWidth="2.4" />
             <polygon points="204,296 216,296 220,364 210,378 200,364" fill={accentColor} stroke={ink} strokeWidth="2.2" />
+            <rect x="244" y="336" width="30" height="8" rx="2" fill={accentColor} stroke={ink} strokeWidth="1.8" />
           </>
         ) : avatarConfig.outfitStyle === 'jacket' ? (
           <>
             <path
-              d="M94 460 L120 312 C130 284, 160 276, 210 276 C260 276, 290 284, 300 312 L326 460 Z"
+              d="M92 460 L118 310 C128 282, 160 276, 210 276 C260 276, 290 284, 302 316 L328 460 Z"
               fill={`url(#cloth-grad-${uid})`}
               stroke={ink}
               strokeWidth={strokeW}
               strokeLinejoin="round"
             />
+            {/* Asymmetric diagonal zipper + badge patch */}
             <path d="M180 282 L172 460" stroke={accentColor} strokeWidth="5" />
             <path d="M240 282 L248 460" stroke={accentColor} strokeWidth="5" />
+            <path d="M204 294 L218 460" stroke="#94a3b8" strokeWidth="2.5" strokeDasharray="6 4" />
+            <rect x="246" y="330" width="28" height="18" rx="4" fill={accentColor} stroke={ink} strokeWidth="2" />
             <rect x="195" y="294" width="30" height="166" fill="#161922" />
           </>
         ) : avatarConfig.outfitStyle === 'turtleneck' ? (
           <>
             <path
-              d="M100 460 L126 314 C134 288, 162 278, 210 278 C258 278, 286 288, 294 314 L320 460 Z"
+              d="M98 460 L124 312 C133 286, 162 278, 210 278 C258 278, 286 288, 296 318 L322 460 Z"
               fill="#181b22"
               stroke={ink}
               strokeWidth={strokeW}
@@ -239,27 +246,29 @@ export function AnimeHeroSprite({
               stroke={ink}
               strokeWidth={strokeW - 0.5}
             />
+            <circle cx="256" cy="340" r="5" fill={accentColor} stroke={ink} strokeWidth="2" />
           </>
         ) : (
-          /* Default: High-Collar Hoodie */
+          /* Default: High-Collar Hoodie with asymmetric pocket & diagonal zipper tag */
           <>
             <path
-              d="M96 460 L122 314 C132 288, 160 276, 210 276 C260 276, 288 288, 298 314 L324 460 Z"
+              d="M94 460 L120 312 C131 285, 160 276, 210 276 C260 276, 290 288, 300 318 L326 460 Z"
               fill={`url(#cloth-grad-${uid})`}
               stroke={ink}
               strokeWidth={strokeW}
               strokeLinejoin="round"
             />
-            {/* Hoodie high collar rim */}
             <path
               d="M150 286 C164 252, 256 252, 270 286 C252 308, 168 308, 150 286 Z"
               fill={outfitDark}
               stroke={ink}
               strokeWidth={strokeW - 0.5}
             />
-            {/* Accent drawstrings */}
-            <line x1="194" y1="306" x2="191" y2="366" stroke={accentColor} strokeWidth="4" strokeLinecap="round" />
-            <line x1="226" y1="306" x2="229" y2="366" stroke={accentColor} strokeWidth="4" strokeLinecap="round" />
+            {/* Asymmetric drawstring lengths + chest pocket badge */}
+            <line x1="194" y1="306" x2="188" y2="374" stroke={accentColor} strokeWidth="4" strokeLinecap="round" />
+            <line x1="226" y1="306" x2="230" y2="352" stroke={accentColor} strokeWidth="4" strokeLinecap="round" />
+            <rect x="242" y="344" width="32" height="18" rx="4" fill={outfitDark} stroke={ink} strokeWidth="2.2" />
+            <line x1="246" y1="349" x2="262" y2="349" stroke={accentColor} strokeWidth="3" strokeLinecap="round" />
           </>
         )}
       </g>
@@ -284,6 +293,8 @@ export function AnimeHeroSprite({
         />
       )}
 
+      {/* Head Layer (independent gentle tilt + asymmetric jawline/ears) */}
+      <g className="hero-part-head" data-part="head">
       {/* Ears */}
       <path
         d="M136 176 C122 174, 120 202, 134 210"
@@ -325,8 +336,8 @@ export function AnimeHeroSprite({
         </g>
       )}
 
-      {/* Anime Eyes */}
-      <g>
+      {/* Anime Eyes (independent periodic blink) */}
+      <g className={isShocked || isLaughing ? undefined : 'hero-part-eyes'} data-part="eyes">
         {isLaughing ? (
           <>
             <path
@@ -508,16 +519,33 @@ export function AnimeHeroSprite({
             strokeLinejoin="round"
           />
         )}
-        {/* Hair specular rim arc */}
+        {/* Asymmetric Hair Side Part & Specular Rim Arc */}
         <path
-          d="M158 96 Q210 78 262 96"
+          d="M168 92 Q222 76 270 100"
           fill="none"
           stroke={hairHighlight}
           strokeWidth="3.5"
           strokeLinecap="round"
-          opacity="0.72"
+          opacity="0.78"
+        />
+        <path
+          d="M258 106 L286 154 L268 148 Z"
+          fill={hairBase}
+          stroke={ink}
+          strokeWidth={strokeW - 1}
+          strokeLinejoin="round"
         />
       </g>
+
+      {/* Directional sweatdrop on right temple when shocked/tense */}
+      {(isShocked || isSad) && (
+        <path
+          d="M272 150 C278 164, 282 174, 272 178 C262 174, 266 164, 272 150 Z"
+          fill="#38bdf8"
+          stroke={ink}
+          strokeWidth="2.4"
+        />
+      )}
 
       {/* Over-Ear Headphones Accessory */}
       {avatarConfig.accessory === 'headphones' && (
@@ -535,17 +563,36 @@ export function AnimeHeroSprite({
           <rect x="298" y="172" width="6" height="28" rx="3" fill={accessoryColor} />
         </g>
       )}
+      </g>
 
-      {/* Pointing Dramatic Hand Foregound */}
-      {isPointing && (
-        <g transform="translate(238, 302)">
-          <path
-            d="M0 44 L44 26 L108 18 C118 17, 120 31, 108 33 L62 42 L74 58 L32 70 Z"
-            fill={skinBase}
-            stroke={ink}
-            strokeWidth={strokeW - 0.5}
-            strokeLinejoin="round"
-          />
+      {/* Pointing Dramatic Hand Foregound (independent gesture lift) */}
+      {(isPointing || isTalking || isShocked) && (
+        <g className="hero-part-arm" data-part="arm" transform="translate(238, 302)">
+          {isPointing ? (
+            <path
+              d="M0 44 L44 26 L108 18 C118 17, 120 31, 108 33 L62 42 L74 58 L32 70 Z"
+              fill={skinBase}
+              stroke={ink}
+              strokeWidth={strokeW - 0.5}
+              strokeLinejoin="round"
+            />
+          ) : isShocked ? (
+            <path
+              d="M14 58 L32 22 L48 28 L38 66 Z"
+              fill={skinBase}
+              stroke={ink}
+              strokeWidth={strokeW - 0.8}
+              strokeLinejoin="round"
+            />
+          ) : (
+            <path
+              d="M18 52 C28 32, 52 28, 58 44 L46 68 L18 68 Z"
+              fill={skinBase}
+              stroke={ink}
+              strokeWidth={strokeW - 0.8}
+              strokeLinejoin="round"
+            />
+          )}
         </g>
       )}
     </svg>
@@ -663,24 +710,31 @@ export async function buildAvatarPoseDataUrl(
 
   const outfitMarkup =
     cfg.outfitStyle === 'coat'
-      ? `<path d="M92 460 L118 312 C126 286, 156 276, 210 276 C264 276, 294 286, 302 312 L328 460 Z" fill="url(#cloth-grad)" stroke="${ink}" stroke-width="${strokeW}" stroke-linejoin="round" />
-         <path d="M164 274 L142 328 L182 356 L192 292 Z" fill="${outfitBase}" stroke="${ink}" stroke-width="${strokeW - 0.6}" />
-         <path d="M256 274 L278 328 L238 356 L228 292 Z" fill="${outfitBase}" stroke="${ink}" stroke-width="${strokeW - 0.6}" />`
+      ? `<path d="M90 460 L116 310 C125 284, 156 276, 210 276 C264 276, 294 286, 304 316 L330 460 Z" fill="url(#cloth-grad)" stroke="${ink}" stroke-width="${strokeW}" stroke-linejoin="round" />
+         <path d="M162 274 L138 332 L182 358 L192 292 Z" fill="${outfitBase}" stroke="${ink}" stroke-width="${strokeW - 0.6}" />
+         <path d="M258 274 L276 322 L238 352 L228 292 Z" fill="${outfitBase}" stroke="${ink}" stroke-width="${strokeW - 0.6}" />
+         <circle cx="164" cy="316" r="5" fill="${accentColor}" stroke="${ink}" stroke-width="2" />
+         <rect x="242" y="346" width="32" height="16" rx="3" fill="${outfitDark}" stroke="${ink}" stroke-width="2" />`
       : cfg.outfitStyle === 'blazer'
-      ? `<path d="M98 460 L124 314 C132 288, 162 278, 210 278 C258 278, 288 288, 296 314 L322 460 Z" fill="url(#cloth-grad)" stroke="${ink}" stroke-width="${strokeW}" stroke-linejoin="round" />
+      ? `<path d="M96 460 L122 312 C131 286, 162 278, 210 278 C258 278, 288 288, 298 318 L324 460 Z" fill="url(#cloth-grad)" stroke="${ink}" stroke-width="${strokeW}" stroke-linejoin="round" />
          <polygon points="184,278 236,278 210,362" fill="#f1f5f9" stroke="${ink}" stroke-width="2.4" />
-         <polygon points="204,296 216,296 220,364 210,378 200,364" fill="${accentColor}" stroke="${ink}" stroke-width="2.2" />`
+         <polygon points="204,296 216,296 220,364 210,378 200,364" fill="${accentColor}" stroke="${ink}" stroke-width="2.2" />
+         <rect x="244" y="336" width="30" height="8" rx="2" fill="${accentColor}" stroke="${ink}" stroke-width="1.8" />`
       : cfg.outfitStyle === 'jacket'
-      ? `<path d="M94 460 L120 312 C130 284, 160 276, 210 276 C260 276, 290 284, 300 312 L326 460 Z" fill="url(#cloth-grad)" stroke="${ink}" stroke-width="${strokeW}" stroke-linejoin="round" />
+      ? `<path d="M92 460 L118 310 C128 282, 160 276, 210 276 C260 276, 290 284, 302 316 L328 460 Z" fill="url(#cloth-grad)" stroke="${ink}" stroke-width="${strokeW}" stroke-linejoin="round" />
          <path d="M180 282 L172 460" stroke="${accentColor}" stroke-width="5" />
-         <path d="M240 282 L248 460" stroke="${accentColor}" stroke-width="5" />`
+         <path d="M240 282 L248 460" stroke="${accentColor}" stroke-width="5" />
+         <rect x="246" y="330" width="28" height="18" rx="4" fill="${accentColor}" stroke="${ink}" stroke-width="2" />`
       : cfg.outfitStyle === 'turtleneck'
-      ? `<path d="M100 460 L126 314 C134 288, 162 278, 210 278 C258 278, 286 288, 294 314 L320 460 Z" fill="#181b22" stroke="${ink}" stroke-width="${strokeW}" stroke-linejoin="round" />
-         <rect x="176" y="256" width="68" height="42" rx="10" fill="#222630" stroke="${ink}" stroke-width="${strokeW - 0.5}" />`
-      : `<path d="M96 460 L122 314 C132 288, 160 276, 210 276 C260 276, 288 288, 298 314 L324 460 Z" fill="url(#cloth-grad)" stroke="${ink}" stroke-width="${strokeW}" stroke-linejoin="round" />
+      ? `<path d="M98 460 L124 312 C133 286, 162 278, 210 278 C258 278, 286 288, 296 318 L322 460 Z" fill="#181b22" stroke="${ink}" stroke-width="${strokeW}" stroke-linejoin="round" />
+         <rect x="176" y="256" width="68" height="42" rx="10" fill="#222630" stroke="${ink}" stroke-width="${strokeW - 0.5}" />
+         <circle cx="256" cy="340" r="5" fill="${accentColor}" stroke="${ink}" stroke-width="2" />`
+      : `<path d="M94 460 L120 312 C131 285, 160 276, 210 276 C260 276, 290 288, 300 318 L326 460 Z" fill="url(#cloth-grad)" stroke="${ink}" stroke-width="${strokeW}" stroke-linejoin="round" />
          <path d="M150 286 C164 252, 256 252, 270 286 C252 308, 168 308, 150 286 Z" fill="${outfitDark}" stroke="${ink}" stroke-width="${strokeW - 0.5}" />
-         <line x1="194" y1="306" x2="191" y2="366" stroke="${accentColor}" stroke-width="4" stroke-linecap="round" />
-         <line x1="226" y1="306" x2="229" y2="366" stroke="${accentColor}" stroke-width="4" stroke-linecap="round" />`;
+         <line x1="194" y1="306" x2="188" y2="374" stroke="${accentColor}" stroke-width="4" stroke-linecap="round" />
+         <line x1="226" y1="306" x2="230" y2="352" stroke="${accentColor}" stroke-width="4" stroke-linecap="round" />
+         <rect x="242" y="344" width="32" height="18" rx="4" fill="${outfitDark}" stroke="${ink}" stroke-width="2.2" />
+         <line x1="246" y1="349" x2="262" y2="349" stroke="${accentColor}" stroke-width="3" stroke-linecap="round" />`;
 
   const eyesMarkup = isLaughing
     ? `<path d="M159 186 Q176 171 193 186" fill="none" stroke="${ink}" stroke-width="4.5" stroke-linecap="round" />
@@ -778,18 +832,21 @@ export async function buildAvatarPoseDataUrl(
     <path d="M188 232 L188 284 C196 296, 224 296, 232 284 L232 232 Z" fill="${skinBase}" stroke="${ink}" stroke-width="${strokeW - 0.6}" />
     <path d="M190 236 C202 256, 218 256, 230 236 Z" fill="${skinShadow}" opacity="0.65" />
     ${scarfNeck}
-    <path d="M136 176 C122 174, 120 202, 134 210" fill="${skinBase}" stroke="${ink}" stroke-width="${strokeW - 0.5}" />
-    <path d="M284 176 C298 174, 300 202, 286 210" fill="${skinBase}" stroke="${ink}" stroke-width="${strokeW - 0.5}" />
-    <path d="M136 146 C136 96, 284 96, 284 146 L282 198 C280 226, 238 256, 210 258 C182 256, 140 226, 138 198 Z" fill="${skinBase}" stroke="${ink}" stroke-width="${strokeW}" stroke-linejoin="round" />
-    ${eyesMarkup}
-    ${browsMarkup}
-    ${glasses}
-    <path d="M210 198 L206 211 L212 213" fill="none" stroke="${skinShadow}" stroke-width="2.4" stroke-linecap="round" />
-    ${mouthMarkup}
-    ${sweatDrop}
-    ${hairFront}
-    <path d="M158 96 Q210 78 262 96" fill="none" stroke="${hairHighlight}" stroke-width="3.5" stroke-linecap="round" opacity="0.72" />
-    ${headphones}
+    <g transform="rotate(-1.8 210 250)">
+      <path d="M136 176 C122 174, 120 202, 134 210" fill="${skinBase}" stroke="${ink}" stroke-width="${strokeW - 0.5}" />
+      <path d="M284 176 C298 174, 300 202, 286 210" fill="${skinBase}" stroke="${ink}" stroke-width="${strokeW - 0.5}" />
+      <path d="M136 146 C136 96, 284 96, 284 146 L282 198 C280 226, 238 256, 210 258 C182 256, 140 226, 138 198 Z" fill="${skinBase}" stroke="${ink}" stroke-width="${strokeW}" stroke-linejoin="round" />
+      ${eyesMarkup}
+      ${browsMarkup}
+      ${glasses}
+      <path d="M210 198 L206 211 L212 213" fill="none" stroke="${skinShadow}" stroke-width="2.4" stroke-linecap="round" />
+      ${mouthMarkup}
+      ${sweatDrop}
+      ${hairFront}
+      <path d="M168 92 Q222 76 270 100" fill="none" stroke="${hairHighlight}" stroke-width="3.5" stroke-linecap="round" opacity="0.78" />
+      <path d="M258 106 L286 154 L268 148 Z" fill="${hairBase}" stroke="${ink}" stroke-width="${strokeW - 1}" stroke-linejoin="round" />
+      ${headphones}
+    </g>
     ${pointingHand}
   </svg>`;
 

@@ -1,20 +1,27 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  CheckCircle2,
   ChevronDown,
+  ChevronUp,
   Cloud,
   Download,
+  ExternalLink,
   Eye,
   EyeOff,
+  Film,
   FolderOpen,
+  Image as ImageIcon,
   KeyRound,
   Loader2,
   Lock,
+  Mic,
   Pencil,
   Plus,
   RefreshCw,
   Search,
   ShieldCheck,
+  Sparkles,
   Star,
   Trash2,
   Upload,
@@ -173,6 +180,7 @@ export function AccountVaultModal({
   const [orSearch, setOrSearch] = useState('');
   const [orFilter, setOrFilter] = useState<'free' | 'image' | 'all'>('free');
   const [orDropdownOpen, setOrDropdownOpen] = useState(false);
+  const [freeGuideOpen, setFreeGuideOpen] = useState(true);
 
   // Profile creation & PIN unlock state
   const [creatingProfile, setCreatingProfile] = useState(false);
@@ -398,6 +406,51 @@ export function AccountVaultModal({
         activeProfile.apiKeys.length === 0 ? 'warning' : 'success'
       );
     }
+  };
+
+  const hasGeminiKey = activeProfile.apiKeys.some((k) => k.provider === 'gemini');
+  const hasOpenRouterKey = activeProfile.apiKeys.some((k) => k.provider === 'openrouter');
+  const hasAnyFreeTextKey = hasGeminiKey || hasOpenRouterKey;
+
+  const handleApplyFreeStack = () => {
+    const nextText: TextProvider = hasGeminiKey
+      ? 'gemini'
+      : hasOpenRouterKey
+      ? 'openrouter'
+      : 'browser';
+    const nextImage: ImageProvider = hasGeminiKey ? 'gemini' : 'browser';
+    const cleanOrModel =
+      !settings.openrouterTextModel ||
+      settings.openrouterTextModel.includes('llama-3.3') ||
+      settings.openrouterTextModel.includes('deepseek-r1')
+        ? 'z-ai/glm-5.3:free'
+        : settings.openrouterTextModel;
+
+    onUpdateProfile({
+      ...activeProfile,
+      freeBrowserMode: nextText === 'browser' && nextImage === 'browser',
+      activeTextProvider: nextText,
+      activeImageProvider: nextImage,
+      activeVideoProvider: 'none',
+    });
+    if (cleanOrModel !== settings.openrouterTextModel) {
+      onSettingsChange({ ...settings, openrouterTextModel: cleanOrModel });
+    }
+    onToast?.(
+      nextText === 'browser'
+        ? 'Free Stack applied (Offline Blueprints + Pollinations + 60fps Engine)'
+        : `Free Stack applied (${nextText === 'gemini' ? 'Gemini Free Tier' : 'OpenRouter :free'} + 60fps Engine)`,
+      'success'
+    );
+  };
+
+  const focusAddKeyFor = (provider: KeyProviderId) => {
+    setNewProvider(provider);
+    setNewTextModel(PROVIDER_META[provider].defaultText);
+    window.setTimeout(() => {
+      keyInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      keyInputRef.current?.focus();
+    }, 60);
   };
 
   const handleCreateProfileSubmit = async () => {
@@ -658,16 +711,165 @@ export function AccountVaultModal({
                 </div>
               )}
 
-              {/* Plain-English Guide */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="rounded-lg border border-[#232732] bg-[#13161d] px-3.5 py-2.5 text-[11px] text-[#a5aebf]">
-                  <span className="font-semibold text-indigo-300">Offline Mode (Free):</span> Built-in 2D
-                  character builder, starter backgrounds, story templates &amp; device voice. No key needed.
+              {/* 5-Step Free IFNation-Style Setup Blueprint */}
+              <div className="overflow-hidden rounded-xl border border-[#252a36] bg-[#12151c]">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#252a36] bg-[#151922] px-4 py-3">
+                  <button
+                    type="button"
+                    onClick={() => setFreeGuideOpen((v) => !v)}
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                  >
+                    <Sparkles className="h-4 w-4 shrink-0 text-indigo-400" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#f1f5f9]">
+                        Free Setup Guide: IFNation-Style Videos (Step by Step)
+                      </p>
+                      <p className="truncate text-[11px] text-[#94a3b8]">
+                        Every step works for $0 — no paid video APIs or credit card required.
+                      </p>
+                    </div>
+                    {freeGuideOpen ? (
+                      <ChevronUp className="ml-auto h-4 w-4 shrink-0 text-[#94a3b8]" />
+                    ) : (
+                      <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-[#94a3b8]" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleApplyFreeStack}
+                    className="studio-btn shrink-0 rounded-lg bg-[#6366f1] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#818cf8]"
+                  >
+                    Apply Free Stack
+                  </button>
                 </div>
-                <div className="rounded-lg border border-[#232732] bg-[#13161d] px-3.5 py-2.5 text-[11px] text-[#a5aebf]">
-                  <span className="font-semibold text-[#f1f3f5]">API Key Mode (Free Tier / Paid):</span> Your own
-                  free-tier or paid keys unlock AI scripts, reference-locked sprites &amp; MP3 voiceovers.
-                </div>
+
+                {freeGuideOpen && (
+                  <div className="divide-y divide-[#252a36]/80 px-4 py-1 text-xs">
+                    {/* Step 1: Free Script & Director AI */}
+                    <div className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="flex gap-2.5">
+                        <span
+                          className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
+                            hasAnyFreeTextKey
+                              ? 'bg-emerald-500/20 text-emerald-300'
+                              : 'bg-indigo-500/20 text-indigo-300'
+                          }`}
+                        >
+                          {hasAnyFreeTextKey ? <CheckCircle2 className="h-3.5 w-3.5" /> : '1'}
+                        </span>
+                        <div className="space-y-1">
+                          <p className="font-semibold text-[#f1f5f9]">
+                            Get a Free Script &amp; Director Key (Better Stories)
+                          </p>
+                          <p className="text-[11px] leading-relaxed text-[#94a3b8]">
+                            Grab a free <strong className="text-[#e2e8f0]">Gemini API key</strong> at Google AI Studio or a free <strong className="text-[#e2e8f0]">OpenRouter key</strong> (uses <span className="font-mono text-emerald-300">z-ai/glm-5.3:free</span> with auto-fallback to <span className="font-mono text-emerald-300">openrouter/free</span>). Paste it below and click <strong className="text-[#e2e8f0]">Save Key</strong>. Skip this anytime to use Offline Story Blueprints free.
+                          </p>
+                          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                            <a
+                              href="https://aistudio.google.com/apikey"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 rounded border border-[#3a4254] bg-[#181c25] px-2 py-1 text-[10px] font-medium text-indigo-300 hover:border-indigo-400"
+                            >
+                              Google AI Studio Key
+                              <ExternalLink className="h-2.5 w-2.5" />
+                            </a>
+                            <a
+                              href="https://openrouter.ai/keys"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 rounded border border-[#3a4254] bg-[#181c25] px-2 py-1 text-[10px] font-medium text-emerald-300 hover:border-emerald-400"
+                            >
+                              OpenRouter Free Key
+                              <ExternalLink className="h-2.5 w-2.5" />
+                            </a>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 gap-1.5 pl-7 sm:pl-0">
+                        <button
+                          type="button"
+                          onClick={() => focusAddKeyFor('gemini')}
+                          className="studio-btn rounded-md border border-[#3a4254] bg-[#181c25] px-2.5 py-1 text-[10px] font-semibold text-[#f1f5f9] hover:border-indigo-400"
+                        >
+                          Add Gemini
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => focusAddKeyFor('openrouter')}
+                          className="studio-btn rounded-md border border-[#3a4254] bg-[#181c25] px-2.5 py-1 text-[10px] font-semibold text-[#f1f5f9] hover:border-emerald-400"
+                        >
+                          Add OpenRouter
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Step 2: Free Character & Scene Artwork */}
+                    <div className="flex items-start gap-2.5 py-3">
+                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-300">
+                        <ImageIcon className="h-3 w-3" />
+                      </span>
+                      <div className="space-y-0.5">
+                        <p className="font-semibold text-[#f1f5f9]">
+                          2. Free Custom Anime Art &amp; Cutout Characters
+                        </p>
+                        <p className="text-[11px] leading-relaxed text-[#94a3b8]">
+                          Keep <strong className="text-[#e2e8f0]">Active 4K Image AI</strong> on <span className="text-emerald-300">Pollinations [Free]</span> (no key needed) or <span className="text-indigo-300">Nano Banana 3 [Free Tier]</span> if you added a Gemini key. In the right Inspector, use the <strong className="text-[#e2e8f0]">Green-Screen (#00FF00) Cutout</strong> slider so your character stands cleanly over every scene background.
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Step 3: Free Natural Voiceover & Baked Lip-Flap */}
+                    <div className="flex items-start gap-2.5 py-3">
+                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-500/20 text-indigo-300">
+                        <Mic className="h-3 w-3" />
+                      </span>
+                      <div className="space-y-0.5">
+                        <p className="font-semibold text-[#f1f5f9]">
+                          3. Free Voiceover With Auto Lip-Sync &amp; Clean Audio
+                        </p>
+                        <p className="text-[11px] leading-relaxed text-[#94a3b8]">
+                          Use the Timeline Stage&apos;s <strong className="text-[#e2e8f0]">Voice picker</strong> for ranked Natural/Neural browser voices (with automatic punctuation pauses + Speed/Warmth sliders). To bake spoken audio straight into your downloaded MP4/WebM, record or upload your own free MP3 on each scene — the studio runs 85Hz rumble cut, gentle vocal compression, normalization, and automatic lip-flap bounce on export.
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Step 4: Free 60fps Motion-Comic Animation */}
+                    <div className="flex items-start gap-2.5 py-3">
+                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-300">
+                        <Film className="h-3 w-3" />
+                      </span>
+                      <div className="space-y-0.5">
+                        <p className="font-semibold text-[#f1f5f9]">
+                          4. Free 60fps Motion-Comic Engine (Skip Paid Video APIs)
+                        </p>
+                        <p className="text-[11px] leading-relaxed text-[#94a3b8]">
+                          Leave <strong className="text-[#e2e8f0]">AI Video Engine</strong> on <span className="text-emerald-300">60fps Motion Comic [Free]</span>. Then open <strong className="text-[#e2e8f0]">Auto-Studio</strong> and click <strong className="text-[#e2e8f0]">Generate &amp; Direct Whole Video</strong> to auto-wire walk/dash paths, character flips, camera shakes/zooms, speed lines, impact flashes, rain/embers, SFX, auto-ducked BGM, and bold captions.
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Step 5: Free Export & YouTube Kit */}
+                    <div className="flex items-start gap-2.5 py-3">
+                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-500/20 text-indigo-300">
+                        <Download className="h-3 w-3" />
+                      </span>
+                      <div className="space-y-0.5">
+                        <p className="font-semibold text-[#f1f5f9]">
+                          5. Free Full HD/4K Export &amp; YouTube Thumbnail Kit
+                        </p>
+                        <p className="text-[11px] leading-relaxed text-[#94a3b8]">
+                          Click <strong className="text-[#e2e8f0]">Export Video</strong> to download 16:9 HD/4K or 9:16 Shorts right from your browser, plus an auto-rendered 1280×720 Thumbnail PNG, Asset Pack ZIP, and timestamped YouTube chapters &amp; tags. You can also back up projects anytime as <span className="font-mono text-[#e2e8f0]">.json</span> in My Projects.
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Honest note */}
+                    <div className="py-2.5 text-[10.5px] leading-relaxed text-[#94a3b8]">
+                      <strong className="text-[#cbd5e1]">Honest limit:</strong> Free browser mode creates crisp <strong className="text-[#e2e8f0]">2D motion-comic storytelling</strong> (not hand-drawn 24fps anime fights) and uses standard voices or your own recordings (it never clones a real YouTuber&apos;s exact voice).
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Active Routing */}

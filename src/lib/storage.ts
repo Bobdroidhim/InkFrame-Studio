@@ -10,6 +10,7 @@ import {
   AvatarConfig,
   StoryProject,
   StudioAsset,
+  StudioMode,
   TimelineScene,
 } from '../types/studio';
 
@@ -107,7 +108,7 @@ export function saveAvatarConfig(config: AvatarConfig): void {
 }
 
 export interface PersistedCreatorPrefs {
-  mode?: 'beginner' | 'character' | 'backgrounds' | 'script' | 'timeline' | 'projects';
+  mode?: StudioMode;
   freeBrowserMode?: boolean;
   consistentSeed?: number;
   lengthMinutes?: number;

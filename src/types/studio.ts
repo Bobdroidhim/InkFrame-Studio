@@ -2,6 +2,7 @@ export type StudioMode =
   | 'beginner'
   | 'character'
   | 'backgrounds'
+  | 'media'
   | 'script'
   | 'timeline'
   | 'projects';
@@ -49,6 +50,14 @@ export type SceneTransitionId =
 export type MusicTrackMoodId = 'dark-piano' | 'epic-synth' | 'lofi-mystery';
 
 export type SubtitleStyleId = 'youtube' | 'minimal' | 'comic';
+
+export type ColorGradeId =
+  | 'anime-ink'
+  | 'cyber-noir'
+  | 'crimson-thriller'
+  | 'golden-hour'
+  | 'vintage-manga'
+  | 'midnight-rain';
 
 export type NarratorPresetId =
   | 'storyteller'
@@ -207,6 +216,7 @@ export interface StoryProject {
   rateLimitDelayMs?: number;
   posePack?: Partial<Record<ExpressionId, string>>;
   paperGrainInkContrast?: boolean;
+  colorGrade?: ColorGradeId;
 }
 
 export interface ExpressionPreset {

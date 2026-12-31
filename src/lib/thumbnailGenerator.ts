@@ -25,27 +25,54 @@ export function pickBestThumbnailScene(scenes: TimelineScene[]): TimelineScene |
  * Auto-distills a long "What If..." title into a punchy 2-4 word viral thumbnail hook.
  */
 export function buildAutoThumbnailHook(title: string): string {
+  const lower = title.toLowerCase();
+  if (/billionaire.*pretend.*broke|rich.*pretend.*poor|secret.*billionaire/.test(lower)) {
+    return 'BILLIONAIRE IN DISGUISE';
+  }
+  if (/god.*raised by humans|god.*human/.test(lower)) {
+    return 'GOD AMONG HUMANS';
+  }
+  if (/never sleep|stopped sleeping/.test(lower)) {
+    return 'AWAKE FOREVER';
+  }
+  if (/read minds|heard.*thoughts/.test(lower)) {
+    return 'HEARING EVERY THOUGHT';
+  }
+  if (/time froze|stopped time|freeze time/.test(lower)) {
+    return 'TIME STOPPED';
+  }
+
   const cleaned = title
-    .replace(/^what\s+if\s+(you\s+were|you\s+had|you\s+could|you|we|the)\s+/i, '')
+    .replace(/^what\s+if\s+(you\s+were|you\s+had|you\s+could|you|we|the|everyone)\s+/i, '')
     .replace(/^(a|an|the)\s+/i, '')
     .replace(/[?!.,'"]/g, '')
     .trim();
-  const stopWords = /^(to|of|the|and|but|for|in|on|at|with|a|an|be|is|was|your|my|their|or|as|so)$/i;
-  const trimStopWords = (arr: string[]) => {
+
+  const danglingEnd = /^(to|of|the|and|but|for|in|on|at|with|a|an|be|is|was|your|my|their|or|as|so|pretending|trying|being|getting|having|going|acting|living|hiding|thinking|feeling|looking|watching|wearing|holding)$/i;
+  const trimDangling = (arr: string[]) => {
     const copy = [...arr];
-    while (copy.length > 1 && stopWords.test(copy[copy.length - 1])) {
+    while (copy.length > 1 && danglingEnd.test(copy[copy.length - 1])) {
       copy.pop();
     }
     return copy;
   };
+
   const words = cleaned.split(/\s+/).filter(Boolean);
   if (words.length === 0) return 'THE AWAKENING';
-  if (words.length <= 3) return trimStopWords(words).join(' ').toUpperCase();
-  const pivotIdx = words.findIndex((w) => /^(but|until|when|except)$/i.test(w));
+
+  // Prefer a short punchy clause after a dramatic pivot word ("but", "until", "when", "except")
+  const pivotIdx = words.findIndex((w) => /^(but|until|when|except|suddenly)$/i.test(w));
   if (pivotIdx !== -1 && words.length - pivotIdx - 1 >= 2) {
-    return trimStopWords(words.slice(pivotIdx + 1, pivotIdx + 5)).join(' ').toUpperCase();
+    const after = trimDangling(words.slice(pivotIdx + 1, pivotIdx + 6));
+    if (after.length >= 2) return after.join(' ').toUpperCase();
   }
-  return trimStopWords(words.slice(0, 3)).join(' ').toUpperCase();
+
+  // Otherwise keep a complete phrase up to 5 words without slicing mid-gerund/preposition
+  const phrase = trimDangling(words.slice(0, Math.min(5, words.length)));
+  if (phrase.length === 1 && words.length >= 2) {
+    return words.slice(0, Math.min(3, words.length)).join(' ').toUpperCase();
+  }
+  return phrase.join(' ').toUpperCase();
 }
 
 /**
@@ -193,18 +220,42 @@ export async function renderYouTubeThumbnailDataUrl(
   ctx.fillText('ANIMATED STORY', 76, 148);
   ctx.restore();
 
-  // Massive high-CTR stacked title hook (adaptive 2-line wrap)
+  // Massive high-CTR stacked title hook (adaptive 2-3 line balanced wrap)
   const hookText = (hookOverride?.trim() || buildAutoThumbnailHook(project.title)).toUpperCase();
   const words = hookText.split(/\s+/).filter(Boolean);
   const lines: string[] = [];
 
   if (words.length <= 2) {
-    lines.push(words.join(' '));
+    if (words.length === 2 && words.join(' ').length > 12) {
+      lines.push(words[0], words[1]);
+    } else {
+      lines.push(words.join(' '));
+    }
   } else if (words.length === 3) {
-    lines.push(words.slice(0, 1).join(' '));
-    lines.push(words.slice(1).join(' '));
+    // Keep prepositional/short pairs together cleanly on line 2
+    if (words[1].length <= 3 || words[0].length >= 8) {
+      lines.push(words[0]);
+      lines.push(words.slice(1).join(' '));
+    } else {
+      lines.push(words.slice(0, 2).join(' '));
+      lines.push(words[2]);
+    }
+  } else if (words.length >= 6 || hookText.length > 26) {
+    // Balanced 3-line wrap for longer dramatic headlines
+    const targetPerLine = Math.ceil(words.join(' ').length / 3);
+    let current = '';
+    for (const word of words) {
+      const candidate = current ? `${current} ${word}` : word;
+      if (lines.length < 2 && current && candidate.length > targetPerLine + 2) {
+        lines.push(current);
+        current = word;
+      } else {
+        current = candidate;
+      }
+    }
+    if (current) lines.push(current);
   } else {
-    // Balance characters across max 2 lines
+    // Balanced 2-line wrap
     const totalChars = words.reduce((sum, w) => sum + w.length, 0);
     let runningChars = 0;
     let splitIdx = 1;
@@ -225,8 +276,9 @@ export async function renderYouTubeThumbnailDataUrl(
   ctx.lineJoin = 'round';
 
   const maxLineWidth = W * 0.58; // 742px safe zone on left half
-  let fontSize = 108;
-  for (let s = 108; s >= 52; s -= 4) {
+  const startFont = lines.length >= 3 ? 88 : 108;
+  let fontSize = startFont;
+  for (let s = startFont; s >= 48; s -= 4) {
     ctx.font = `900 ${s}px "Plus Jakarta Sans", system-ui, sans-serif`;
     const fits = lines.every((l) => ctx.measureText(l).width <= maxLineWidth);
     if (fits) {
@@ -237,7 +289,8 @@ export async function renderYouTubeThumbnailDataUrl(
   }
   ctx.font = `900 ${fontSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
 
-  let y = lines.length === 1 ? 240 : 188;
+  const lineGap = lines.length >= 3 ? 8 : 12;
+  let y = lines.length === 1 ? 248 : lines.length === 2 ? 204 : 186;
   lines.forEach((line, idx) => {
     ctx.fillStyle = 'rgba(0,0,0,0.88)';
     ctx.fillText(line, 66, y + 10);
@@ -248,7 +301,7 @@ export async function renderYouTubeThumbnailDataUrl(
 
     ctx.fillStyle = idx === lines.length - 1 ? accentHex : '#FFFFFF';
     ctx.fillText(line, 58, y);
-    y += fontSize + 12;
+    y += fontSize + lineGap;
   });
   ctx.restore();
 

@@ -1750,10 +1750,52 @@ export function buildLocalStoryBlueprint(
   };
   const safeTitleQuote = `${cleanTitle.replace(/[?.!]+$/, '')}?`;
 
+  const sanitizeExpressionBySentiment = (text: string, fallback: ExpressionId): ExpressionId => {
+    const lower = text.toLowerCase();
+    const isTenseOrSad = /\b(cry|cried|tears|sorry|alone|quiet|broken|hurt|lost|dead|die|death|blood|threat|betray|fear|afraid|scared|panic|shaking|trembl|warning|danger|cold|empty|stare|silence|ruin|trap|lie|lied|stole|fired|evict|debt|broke|humiliat|mock|judge|laughed at|whisper|wrong|dark)\b/.test(lower);
+    const isShock = /\b(wait what|impossible|freeze|froze|gasped|shatter|exploded|sudden|shock|revealed|turned out|secret|nobody knew|billionaire|god|truth)\b/.test(lower);
+    const isAngry = /\b(furious|rage|yell|shout|scream|enough|never again|slammed|punched|smashed|destroy|pay for|demand)\b/.test(lower);
+    const isJoy = /\b(smiled|smile|grinned|grin|laughed together|relief|peaceful|warm|finally free|celebrat|victory|proud)\b/.test(lower);
+
+    if (fallback === 'god-mode') return fallback;
+    if (isAngry) return 'angry';
+    if (isShock && (fallback === 'laughing' || fallback === 'neutral')) return 'shocked';
+    if (isTenseOrSad && fallback === 'laughing') return isShock ? 'shocked' : 'sad';
+    if (isTenseOrSad && fallback === 'pointing') return 'shocked';
+    if (!isJoy && fallback === 'laughing') return 'talking';
+    return fallback;
+  };
+
+  const matchDayNightBackground = (text: string, currentBg: string): string => {
+    const lower = text.toLowerCase();
+    const wantsDay = /\b(morning|sunrise|noon|afternoon|sunlight|sunlit|bright sky|daylight|golden hour|bell rings|school hallway|classroom)\b/.test(lower);
+    const wantsNight = /\b(midnight|3\s*a\.?m|moonlight|stars|pitch black|neon|dark alley|night air|sleepless|at night|tonight)\b/.test(lower);
+    const darkBgs = new Set(['night-rooftop', 'stormy-sky', 'cyber-alley', 'cosmic-void', 'holo-command']);
+    const dayBgs = new Set(['highschool-hallway', 'suburban-street', 'abandoned-classroom', 'hospital-corridor']);
+
+    if (wantsDay && darkBgs.has(currentBg)) {
+      return isMoneyDrama ? 'suburban-street' : 'highschool-hallway';
+    }
+    if (wantsNight && dayBgs.has(currentBg)) {
+      return isHorrorMystery ? 'cyber-alley' : 'night-rooftop';
+    }
+    return currentBg;
+  };
+
+  // Cycle continuation lines so long 10-20m offline stories never repeat verbatim text
+  const cycleContinuations = [
+    `Hours later, the ripple effect hits even harder—and ${name} notices everyone watching closely.`,
+    `Still, the story isn't over yet. Every small reaction adds up to a much bigger turning point.`,
+    `Behind closed doors, whispers start turning into real decisions nobody can undo.`,
+    `Taking a slow breath, ${name} weighs the risk of staying silent against telling the whole truth.`,
+    `What felt like a simple moment minutes ago now changes who can actually be trusted.`,
+    `With the clock still ticking, one more unexpected detail flips the entire room upside down.`,
+  ];
+
   const pickedIndices = new Set<number>();
+  let prevTemplateIdx = -1;
 
   for (let idx = 0; idx < targetScenes; idx++) {
-    // Spread cleanly across the 18 beats with ZERO duplicate beats when targetScenes <= beats.length
     let templateIdx: number;
     if (idx === 0) {
       templateIdx = 0;
@@ -1770,29 +1812,26 @@ export function buildLocalStoryBlueprint(
       }
       templateIdx = candidate;
     } else {
-      templateIdx = (Math.floor((idx / targetScenes) * beats.length) + (beatOffset % 2)) % beats.length;
+      // Never produce consecutive duplicate scenes when targetScenes > beats.length
+      const middlePool = Math.max(1, beats.length - 2);
+      const pass = Math.floor((idx - 1) / middlePool);
+      const offsetInPass = (idx - 1) % middlePool;
+      templateIdx = 1 + ((offsetInPass + (beatOffset + pass * 3)) % middlePool);
+      if (templateIdx === prevTemplateIdx) {
+        templateIdx = 1 + ((templateIdx) % middlePool);
+      }
     }
+    prevTemplateIdx = templateIdx;
     pickedIndices.add(templateIdx);
 
     const beat = beats[templateIdx];
     const actIdx = Math.min(actLabels.length - 1, Math.floor((idx / targetScenes) * actLabels.length));
     const actNumber = actIdx + 1;
 
-    // Sequential Part numbering per repeated beat (never jumps from Part 2 to Part 4)
     const usedSoFar = (beatUsageCount.get(templateIdx) ?? 0) + 1;
     beatUsageCount.set(templateIdx, usedSoFar);
-    const chapterSuffix = usedSoFar > 1 ? ` · Part ${usedSoFar}` : '';
+    const chapterSuffix = usedSoFar > 1 ? ` · Escalation ${usedSoFar}` : '';
     const isGod = beat.expression === 'god-mode' || Boolean(beat.powerAura);
-
-    const variance = idx % 3 === 0 ? 1.08 : idx % 3 === 1 ? 0.95 : 0.98;
-    const sceneDur =
-      idx === targetScenes - 1
-        ? Math.max(4.5, Math.round((targetTotalSec - runningSec) * 10) / 10)
-        : Math.min(85, Math.max(4.2, Math.round(avgSecPerScene * variance * 10) / 10));
-    runningSec += sceneDur;
-
-    // Exact matching background artwork per scene location (instant SVG or starter image)
-    const imageUrl = resolveBackgroundUrl(beat.bg);
 
     // Dynamically personalize narration around the chosen Video Title & Hero Name
     let customNarration = beat.text;
@@ -1803,9 +1842,29 @@ export function buildLocalStoryBlueprint(
       customNarration = `${beat.text} One question hangs in the air: "${safeTitleQuote}" Your pulse spikes, and in that moment there is no turning back.`;
     } else if (idx === Math.floor(targetScenes * 0.55)) {
       customNarration = `${beat.text} Still ringing in ${name}'s mind is "${shortHook}"—and nobody can stop what comes next.`;
-    } else if (targetScenes > beats.length && idx % 4 === 1 && shortHook) {
+    } else if (usedSoFar > 1) {
+      const ext = cycleContinuations[(idx + usedSoFar) % cycleContinuations.length];
+      customNarration = `${ext} ${beat.text}`;
+    } else if (targetScenes > beats.length && idx % 3 === 1 && shortHook) {
       customNarration = `${beat.text} Every second pushes ${name} deeper into "${shortHook}".`;
     }
+
+    // Pace narration naturally (~145 words per minute) instead of stretching sparse lines across 20m
+    const wordCount = customNarration.trim().split(/\s+/).filter(Boolean).length;
+    const naturalDur = Math.max(4.0, Math.round(((wordCount / 145) * 60) * 10) / 10);
+    const sceneDur =
+      targetTotalSec <= targetScenes * 16
+        ? idx === targetScenes - 1
+          ? Math.max(4.2, Math.round((naturalDur * 1.08) * 10) / 10)
+          : Math.min(22, Math.max(4.0, Math.round(((naturalDur + Math.min(avgSecPerScene, naturalDur * 1.25)) / 2) * 10) / 10))
+        : Math.min(24, naturalDur);
+    runningSec += sceneDur;
+
+    const matchedBg = matchDayNightBackground(customNarration, beat.bg);
+    const matchedExpr = sanitizeExpressionBySentiment(customNarration, beat.expression);
+
+    // Exact matching background artwork per scene location (instant SVG or starter image)
+    const imageUrl = resolveBackgroundUrl(matchedBg);
 
     scenes.push({
       id: `scene-${Date.now()}-${idx}-${seed % 1000}`,
@@ -1813,8 +1872,8 @@ export function buildLocalStoryBlueprint(
       actNumber,
       chapterTitle: `${beat.chapterTitle}${chapterSuffix}`,
       narration: customNarration,
-      expression: beat.expression,
-      backgroundPreset: beat.bg,
+      expression: matchedExpr,
+      backgroundPreset: matchedBg,
       backgroundUrl: imageUrl,
       spriteUrl: imageUrl,
       spriteOpenUrl: imageUrl,
@@ -1827,7 +1886,7 @@ export function buildLocalStoryBlueprint(
       lipSync: false,
       cameraNote: `${actLabels[actIdx]} · ${beat.cameraNote}`,
       powerAura: isGod,
-      visualPrompt: `${beat.visualPrompt}, story theme: ${hookCore.slice(0, 100)}`,
+      visualPrompt: `${beat.visualPrompt}, story theme: ${truncateWordSafe(hookCore, 96)}`,
       mood: beat.mood,
       transitionType: beat.transition,
       propOrCallout: beat.propOrCallout,

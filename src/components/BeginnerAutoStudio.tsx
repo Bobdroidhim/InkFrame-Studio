@@ -70,6 +70,7 @@ import {
   buildAutoThumbnailHook,
   renderYouTubeThumbnailDataUrl,
 } from '../lib/thumbnailGenerator';
+import { applyIFNationDirectorPreset } from '../lib/autoDirector';
 
 import { AnimeHeroSprite } from './AnimeHeroSprite';
 import { StudioImage } from './StudioImage';
@@ -162,7 +163,7 @@ export function BeginnerAutoStudio({
     story.styleId === 'webcomic' || story.styleId === 'flash' ? story.styleId : 'manhwa';
   const narratorId: NarratorPresetId = story.narratorPreset || 'storyteller';
   const bgmMood: MusicTrackMoodId = story.bgmMood || 'dark-piano';
-  const cinematicBars = story.cinematicBars !== false;
+  const cinematicBars = story.cinematicBars === true;
   const autoChapterCards = story.autoChapterCards !== false;
   const autoSpeedLines = story.autoSpeedLines !== false;
   const autoBgmEnabled = story.autoBgmEnabled !== false;
@@ -183,6 +184,7 @@ export function BeginnerAutoStudio({
 
   const [building, setBuilding] = useState(false);
   const [finished, setFinished] = useState(false);
+  const [applyIfNationAuto, setApplyIfNationAuto] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [resumeCheckpoint, setResumeCheckpoint] = useState<AutoBuildCheckpoint | null>(null);
   const [voiceModeResult, setVoiceModeResult] = useState<'openai-tts' | 'device-fallback' | null>(
@@ -375,7 +377,7 @@ export function BeginnerAutoStudio({
     });
   };
 
-  const handleBuildEntireVideo = async (resumeMode = false) => {
+  const handleBuildEntireVideo = async (resumeMode = false, exportAfterBuild = false) => {
     buildAbortRef.current?.abort();
     const controller = new AbortController();
     buildAbortRef.current = controller;
@@ -497,8 +499,13 @@ export function BeginnerAutoStudio({
       setResumeCheckpoint(null);
 
       const autoHook = buildAutoThumbnailHook(result.project.title);
+      const ifNationPreset = applyIfNationAuto
+        ? applyIFNationDirectorPreset(result.project.scenes)
+        : null;
       const finalProject: StoryProject = {
         ...result.project,
+        ...(ifNationPreset ?? {}),
+        subtitleStyle: applyIfNationAuto ? 'youtube' : result.project.subtitleStyle,
         thumbnailHookText: autoHook,
       };
 
@@ -520,10 +527,15 @@ export function BeginnerAutoStudio({
       setFinished(true);
       onToast?.({
         title: `Complete AI Film built (${finalProject.scenes.length} beats)`,
-        detail: 'Opening 4-track Timeline ready to play or export.',
+        detail: exportAfterBuild
+          ? 'IFNation FX applied — ready to export your MP4/WebM video!'
+          : 'IFNation FX applied — opening 4-track Timeline ready to play or export.',
         variant: 'success',
       });
       onOpenTimeline();
+      if (exportAfterBuild) {
+        onOpenExport();
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Auto-build failed.';
       setErrorMsg(msg);
@@ -688,15 +700,29 @@ export function BeginnerAutoStudio({
           <button
             type="button"
             disabled={building || !canGenerate}
-            onClick={() => void handleBuildEntireVideo(false)}
+            onClick={() => void handleBuildEntireVideo(false, false)}
+            className="studio-btn flex items-center gap-2 rounded-lg border border-indigo-400/50 bg-[#171b26] px-4 py-3 text-sm font-semibold text-indigo-100 whitespace-nowrap hover:border-indigo-400 hover:bg-[#1e2433] disabled:opacity-60"
+          >
+            {building ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Wand2 className="h-4 w-4 text-indigo-300" />
+            )}
+            {building ? 'Building Video...' : 'Build & Open Timeline'}
+          </button>
+          <button
+            type="button"
+            disabled={building || !canGenerate}
+            onClick={() => void handleBuildEntireVideo(false, true)}
+            title="Runs all 5 steps (script, characters, backgrounds, voice, IFNation FX) and opens Export Video automatically"
             className="studio-btn flex items-center gap-2 rounded-lg bg-[#6366f1] px-5 py-3 text-sm font-bold text-white whitespace-nowrap shadow-sm hover:bg-[#818cf8] disabled:opacity-60"
           >
             {building ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <Wand2 className="h-4 w-4" />
+              <Download className="h-4 w-4" />
             )}
-            {building ? 'Directing & Assembling AI Film...' : 'Generate & Direct Whole Video'}
+            {building ? 'Directing & Assembling...' : 'Build & Export Video'}
           </button>
         </div>
       </div>
@@ -997,17 +1023,59 @@ export function BeginnerAutoStudio({
           </div>
 
           {/* Motion-Comic & Polish Options (Balanced 1-column stack for 5 items) */}
-          <div className="space-y-2.5 border-t border-[#1d212b] pt-5">
-            <span className="text-xs font-medium text-[#c5cbd6]">Pro Motion-Comic &amp; Video Polish</span>
+          <div className="space-y-3 border-t border-[#1d212b] pt-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-medium text-[#c5cbd6]">Pro Motion-Comic &amp; Video Polish</span>
+              <button
+                type="button"
+                onClick={() => {
+                  onStoryPatch({
+                    autoBgmEnabled: true,
+                    bgmMood: 'dark-piano',
+                    autoSpeedLines: true,
+                    autoChapterCards: true,
+                    autoOutroCard: true,
+                    paperGrainInkContrast: true,
+                    colorGrade: 'cyber-noir',
+                    subtitleStyle: 'youtube',
+                    cinematicBars: false,
+                  });
+                  onToast?.({
+                    title: 'Complete IFNation Mode enabled',
+                    detail: 'WHAT IF cold-open, split-panel twists, energy arcs, dark piano BGM, Cyber Noir grade & bold captions ready.',
+                    variant: 'success',
+                  });
+                }}
+                className="studio-btn flex items-center gap-1 rounded-md border border-indigo-400/40 bg-indigo-500/15 px-2.5 py-1 text-[11px] font-semibold text-indigo-200 hover:bg-indigo-500/25"
+              >
+                <Sparkles className="h-3 w-3" />
+                Enable Complete IFNation Mode
+              </button>
+            </div>
             <div className="grid grid-cols-1 gap-2">
+              <label
+                className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${
+                  applyIfNationAuto
+                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
+                    : 'border-[#232836] bg-[#0b0d12] text-[#8d95a6]'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={applyIfNationAuto}
+                  onChange={(e) => setApplyIfNationAuto(e.target.checked)}
+                  className="accent-emerald-500"
+                />
+                <span>Auto-apply Complete IFNation FX on every build</span>
+              </label>
               {[
                 {
-                  label: 'Auto-Ducked Score + Tension Risers',
+                  label: 'Auto-Ducked Score + Tension Risers & Heartbeat',
                   checked: autoBgmEnabled,
                   onChange: (checked: boolean) => onStoryPatch({ autoBgmEnabled: checked }),
                 },
                 {
-                  label: 'Crash Zooms, Speed Lines & Impact Cuts',
+                  label: 'Crash Zooms, Speed Lines & Manga Split-Panel Twists',
                   checked: autoSpeedLines,
                   onChange: (checked: boolean) => onStoryPatch({ autoSpeedLines: checked }),
                 },
@@ -1017,12 +1085,12 @@ export function BeginnerAutoStudio({
                   onChange: (checked: boolean) => onStoryPatch({ cinematicBars: checked }),
                 },
                 {
-                  label: 'Animated Chapter Title Cards',
+                  label: 'WHAT IF... Cold-Open & Chapter Title Cards',
                   checked: autoChapterCards,
                   onChange: (checked: boolean) => onStoryPatch({ autoChapterCards: checked }),
                 },
                 {
-                  label: 'Auto "To Be Continued" Outro',
+                  label: 'Auto "To Be Continued + Subscribe" Outro',
                   checked: autoOutroCard,
                   onChange: (checked: boolean) => onStoryPatch({ autoOutroCard: checked }),
                 },
@@ -1045,6 +1113,44 @@ export function BeginnerAutoStudio({
                 </label>
               ))}
             </div>
+
+            {/* Every-Step IFNation Workflow Checklist */}
+            <div className="rounded-lg border border-[#232836] bg-[#0b0d12] p-3">
+              <p className="text-[11px] font-semibold text-[#e2e6ed]">Every Step: Complete IFNation Video</p>
+              <ol className="mt-2 space-y-1.5 text-[11px] text-[#94a3b8]">
+                <li className="flex items-start gap-2">
+                  <span className="font-mono text-indigo-300">1.</span>
+                  <span>
+                    <strong className="text-[#e2e6ed]">Free API Key:</strong> Add Gemini or OpenRouter in{' '}
+                    <button
+                      type="button"
+                      onClick={onOpenApiKeys}
+                      className="font-semibold text-indigo-300 underline decoration-indigo-400/50 underline-offset-2 hover:text-indigo-200"
+                    >
+                      My API Keys
+                    </button>{' '}
+                    for sharper scripts &amp; custom characters.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="font-mono text-indigo-300">2.</span>
+                  <span><strong className="text-[#e2e6ed]">Build Video:</strong> Enter your &ldquo;What If&rdquo; hook, pick length, and hit Build Story Video.</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="font-mono text-indigo-300">3.</span>
+                  <span><strong className="text-[#e2e6ed]">Every Character &amp; Scene (AI):</strong> Open <strong>Photo &amp; Video</strong> to generate every custom person, outfit, pose, and background with your API keys (free Gemini/OpenRouter for images; optional Veo/Fal/Runway/Luma for AI video clips).</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="font-mono text-indigo-300">4.</span>
+                  <span><strong className="text-[#e2e6ed]">Polish &amp; Voice:</strong> Use free browser TTS, optional OpenAI AI voice, or record your own voice in the Stage mic, then click <strong>IFNation FX</strong> on the Timeline.</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="font-mono text-indigo-300">5.</span>
+                  <span><strong className="text-[#e2e6ed]">Export &amp; Upload:</strong> Export MP4 (use 10-scene chapters for 20m–1h videos) + Subtitles (.srt) + auto-rendered Thumbnail &amp; YouTube Kit.</span>
+                </li>
+              </ol>
+            </div>
+
             {hasPaidVideoGenerator && (
               <p className="flex items-center gap-1.5 text-[11px] text-[#9098a9]">
                 <Video className="h-3.5 w-3.5 text-indigo-400" />

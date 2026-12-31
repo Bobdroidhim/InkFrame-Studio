@@ -1,14 +1,16 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import JSZip from 'jszip';
 import {
   Archive,
   Copy,
+  Download,
   FolderOpen,
   Loader2,
   Pencil,
   Plus,
   Save,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import { SavedProjectRecord } from '../types/vault';
 
@@ -18,9 +20,11 @@ interface ProjectsHubProps {
   onOpenProject: (record: SavedProjectRecord) => void;
   onCreateNewProject: () => void;
   onSaveCurrentProject: () => Promise<void>;
+  onImportProjectJson: (record: SavedProjectRecord) => Promise<void>;
   onRenameProject: (projectId: string, newTitle: string) => Promise<void>;
   onDuplicateProject: (record: SavedProjectRecord) => Promise<void>;
   onDeleteProject: (projectId: string) => Promise<void>;
+  onToast?: (message: string, variant?: 'success' | 'info' | 'warning' | 'error') => void;
 }
 
 function formatEditedTime(ts: number): string {
@@ -38,15 +42,65 @@ export function ProjectsHub({
   onOpenProject,
   onCreateNewProject,
   onSaveCurrentProject,
+  onImportProjectJson,
   onRenameProject,
   onDuplicateProject,
   onDeleteProject,
+  onToast,
 }: ProjectsHubProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [renameText, setRenameText] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [zippingId, setZippingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleExportJson = (record: SavedProjectRecord) => {
+    const payload = {
+      format: 'inkframe-project-v1',
+      exportedAt: Date.now(),
+      record,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${record.title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .slice(0, 42) || 'inkframe-project'}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    onToast?.('Project backup (.json) exported', 'success');
+  };
+
+  const handleImportFile = async (file: File) => {
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as { record?: SavedProjectRecord } & Partial<SavedProjectRecord>;
+      const rawRecord = parsed.record ?? (parsed.project ? (parsed as SavedProjectRecord) : null);
+      if (!rawRecord || !rawRecord.project || !Array.isArray(rawRecord.project.scenes)) {
+        onToast?.('Invalid InkFrame project .json file', 'error');
+        return;
+      }
+      const now = Date.now();
+      const imported: SavedProjectRecord = {
+        ...rawRecord,
+        id: `proj-${now}`,
+        title: rawRecord.title || rawRecord.project.title || 'Imported Project',
+        sceneCount: rawRecord.project.scenes.length,
+        createdAt: now,
+        updatedAt: now,
+        assets: Array.isArray(rawRecord.assets) ? rawRecord.assets : [],
+      };
+      await onImportProjectJson(imported);
+      onToast?.(`Imported "${imported.title}"`, 'success');
+    } catch {
+      onToast?.('Could not read project backup .json file', 'error');
+    }
+  };
 
   const handleSaveNow = async () => {
     setSaving(true);
@@ -122,11 +176,30 @@ export function ProjectsHub({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <input
+            ref={importInputRef}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void handleImportFile(file);
+              e.target.value = '';
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => importInputRef.current?.click()}
+            className="studio-btn flex h-9 items-center gap-1.5 rounded-lg border border-[#2c313f] bg-[#161922] px-3.5 text-xs font-semibold text-[#e2e6ed] hover:border-indigo-400"
+          >
+            <Upload className="h-3.5 w-3.5" />
+            Import .json
+          </button>
           <button
             type="button"
             disabled={saving}
             onClick={() => void handleSaveNow()}
-            className="flex h-9 items-center gap-1.5 rounded-lg border border-[#2c313f] bg-[#161922] px-3.5 text-xs font-semibold text-[#e2e6ed] hover:border-indigo-400"
+            className="studio-btn flex h-9 items-center gap-1.5 rounded-lg border border-[#2c313f] bg-[#161922] px-3.5 text-xs font-semibold text-[#e2e6ed] hover:border-indigo-400"
           >
             {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
             Save Current
@@ -134,7 +207,7 @@ export function ProjectsHub({
           <button
             type="button"
             onClick={onCreateNewProject}
-            className="flex h-9 items-center gap-1.5 rounded-lg bg-[#6366f1] px-4 text-xs font-bold text-white hover:bg-[#818cf8]"
+            className="studio-btn flex h-9 items-center gap-1.5 rounded-lg bg-[#6366f1] px-4 text-xs font-bold text-white hover:bg-[#818cf8]"
           >
             <Plus className="h-4 w-4 stroke-[2.5]" />
             New Project
@@ -262,6 +335,15 @@ export function ProjectsHub({
                       className="flex h-7 w-7 items-center justify-center rounded-md border border-[#2c313f] bg-[#181c25] text-[#c5cbd6] hover:border-indigo-400"
                     >
                       <Copy className="h-3.5 w-3.5" />
+                    </button>
+
+                    <button
+                      type="button"
+                      title="Export backup .json"
+                      onClick={() => handleExportJson(rec)}
+                      className="flex h-7 w-7 items-center justify-center rounded-md border border-[#2c313f] bg-[#181c25] text-[#c5cbd6] hover:border-indigo-400"
+                    >
+                      <Download className="h-3.5 w-3.5" />
                     </button>
 
                     <button
