@@ -521,15 +521,17 @@ export function IntroLandingScreen({
     gsap.ticker.add(tick);
     gsap.ticker.lagSmoothing(0);
 
+    window.scrollTo(0, 0);
+
     const ctx = gsap.context(() => {
       if (heroTriggerRef.current && heroStageRef.current) {
         const isDesktop = window.matchMedia('(min-width: 768px)').matches;
         gsap.fromTo(
           heroStageRef.current,
-          { scale: 0.9, y: 16, opacity: 0.9 },
+          { scale: 0.94, y: 12, opacity: 0.95 },
           {
-            scale: 1.05,
-            y: -12,
+            scale: 1.04,
+            y: -10,
             opacity: 1,
             ease: 'none',
             scrollTrigger: {
@@ -539,6 +541,7 @@ export function IntroLandingScreen({
               scrub: true,
               pin: isDesktop,
               anticipatePin: 1,
+              invalidateOnRefresh: true,
             },
           }
         );
@@ -549,14 +552,15 @@ export function IntroLandingScreen({
           heroDockRef.current,
           { y: 0, opacity: 1 },
           {
-            y: -20,
-            opacity: 0.25,
+            y: -16,
+            opacity: 0.35,
             ease: 'none',
             scrollTrigger: {
               trigger: heroTriggerRef.current,
               start: 'top+=20% top',
               end: '+=55%',
               scrub: true,
+              invalidateOnRefresh: true,
             },
           }
         );
@@ -565,24 +569,30 @@ export function IntroLandingScreen({
       gsap.utils.toArray<HTMLElement>('[data-reveal-chapter]').forEach((el) => {
         gsap.fromTo(
           el,
-          { opacity: 0, y: 36 },
+          { opacity: 0.2, y: 24 },
           {
             opacity: 1,
             y: 0,
-            duration: 0.75,
-            ease: 'power3.out',
+            duration: 0.55,
+            ease: 'power2.out',
+            clearProps: 'transform',
             scrollTrigger: {
               trigger: el,
-              start: 'top 84%',
-              end: 'top 52%',
-              scrub: true,
+              start: 'top 92%',
+              once: true,
+              invalidateOnRefresh: true,
             },
           }
         );
       });
     }, rootRef);
 
+    const refreshRaf = window.requestAnimationFrame(() => {
+      ScrollTrigger.refresh();
+    });
+
     return () => {
+      window.cancelAnimationFrame(refreshRaf);
       ctx.revert();
       gsap.ticker.remove(tick);
       lenis.destroy();
@@ -641,10 +651,10 @@ export function IntroLandingScreen({
   return (
     <div
       ref={rootRef}
-      className="min-h-screen w-full overflow-x-hidden bg-[#000000] text-[#F5F5F7] antialiased"
+      className="min-h-screen w-full overflow-x-clip bg-[#000000] text-[#F5F5F7] antialiased"
     >
-      {/* 1. Sticky Frosted-Glass Apple-Style Sub-Nav */}
-      <header className="sticky top-0 z-40 h-12 border-b border-white/[0.12] bg-black/75 backdrop-blur-xl">
+      {/* 1. Fixed Frosted-Glass Apple-Style Sub-Nav */}
+      <header className="fixed inset-x-0 top-0 z-40 h-12 border-b border-white/[0.12] bg-black/75 backdrop-blur-xl">
         <div className="mx-auto flex h-full max-w-[1200px] items-center justify-between px-5 sm:px-8">
           <button
             type="button"
@@ -705,20 +715,20 @@ export function IntroLandingScreen({
         </div>
       </header>
 
-      {/* 2. Giant Pinned Hero Chapter (100vh Stage + Floating Bottom Glass Dock) */}
+      {/* 2. Giant Pinned Hero Chapter (100svh Stage + Floating Bottom Glass Dock) */}
       <section
         id="chapter-overview"
         ref={heroTriggerRef}
-        className="relative flex min-h-[calc(100vh-48px)] flex-col items-center justify-between px-5 pt-12 pb-10 sm:px-8 sm:pt-16"
+        className="relative flex min-h-[100svh] flex-col items-center justify-between px-5 pt-[60px] pb-4 sm:px-8 sm:pt-[64px] sm:pb-5"
       >
         <div className="mx-auto max-w-3xl text-center">
-          <p className="text-[13px] font-medium tracking-wide text-[#86868B] sm:text-[14px]">
+          <p className="text-[12px] font-medium tracking-wide text-[#86868B] sm:text-[13px]">
             InkFrame Studio · Free in your browser
           </p>
-          <h1 className="apple-display mt-3 text-[44px] font-bold leading-[1.03] text-[#F5F5F7] sm:text-[68px] lg:text-[84px]">
+          <h1 className="apple-display mt-1.5 text-[36px] font-bold leading-[1.03] text-[#F5F5F7] sm:text-[52px] lg:text-[64px]">
             Storytelling, directed.
           </h1>
-          <p className="mx-auto mt-4 max-w-[56ch] text-[16px] leading-relaxed text-[#86868B] sm:text-[19px]">
+          <p className="mx-auto mt-2.5 max-w-[56ch] text-[14px] leading-snug text-[#86868B] sm:text-[16px]">
             Turn ideas into rigged 2D animated videos, multi-character dialogue scenes, and 60 fps MP4 exports with zero paid APIs.
           </p>
         </div>
@@ -726,10 +736,10 @@ export function IntroLandingScreen({
         {/* Centerpiece Live Rigged Vector Stage */}
         <div
           ref={heroStageRef}
-          className="relative my-8 w-full max-w-[920px] will-change-transform"
+          className="relative my-3 w-full max-w-[min(860px,max(320px,calc((100svh-345px)*1.7778)))] will-change-transform sm:my-4"
         >
-          <div className="overflow-hidden rounded-[26px] border border-white/[0.12] bg-[#0B0B0D] shadow-[0_40px_120px_-30px_rgba(0,113,227,0.22)]">
-            <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#111114]/90 px-4 py-2.5 text-[11px] font-medium text-[#86868B]">
+          <div className="overflow-hidden rounded-[22px] border border-white/[0.12] bg-[#0B0B0D] shadow-[0_40px_120px_-30px_rgba(0,113,227,0.22)]">
+            <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#111114]/90 px-4 py-2 text-[11px] font-medium text-[#86868B]">
               <span>16:9 Rigged Vector Stage</span>
               <div className="flex items-center gap-2">
                 {heroBeats.map((b, i) => (
@@ -769,7 +779,7 @@ export function IntroLandingScreen({
         {/* Floating Bottom Glass Pill Dock */}
         <div
           ref={heroDockRef}
-          className="inline-flex flex-wrap items-center justify-center gap-4 rounded-full border border-white/[0.12] bg-[#111114]/85 px-5 py-2.5 backdrop-blur-xl"
+          className="inline-flex flex-wrap items-center justify-center gap-3 rounded-full border border-white/[0.12] bg-[#111114]/85 px-4 py-2 backdrop-blur-xl"
         >
           <span className="text-[12px] font-medium text-[#86868B] sm:text-[13px]">
             No credit card required · Offline or free API
@@ -777,7 +787,7 @@ export function IntroLandingScreen({
           <button
             type="button"
             onClick={onEnterStudio}
-            className="studio-btn inline-flex items-center gap-1.5 rounded-full bg-[#0071E3] px-5 py-2 text-[13px] font-medium text-white hover:bg-[#0077ED]"
+            className="studio-btn inline-flex items-center gap-1.5 rounded-full bg-[#0071E3] px-5 py-1.5 text-[13px] font-medium text-white hover:bg-[#0077ED]"
           >
             <span>Launch Studio</span>
             <ArrowRight className="h-3.5 w-3.5 stroke-[1.5]" />
@@ -930,6 +940,7 @@ export function IntroLandingScreen({
                   >
                     <button
                       type="button"
+                      aria-expanded={isOpen}
                       onClick={() => setActiveFeatureId(feat.id)}
                       className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left"
                     >
@@ -1047,13 +1058,19 @@ export function IntroLandingScreen({
           </div>
 
           <div className="mt-10 flex justify-center">
-            <div className="inline-flex flex-wrap justify-center gap-1 rounded-full border border-white/[0.12] bg-[#111114] p-1.5">
+            <div
+              role="tablist"
+              aria-label="Workflow modes"
+              className="inline-flex flex-wrap justify-center gap-1 rounded-full border border-white/[0.12] bg-[#111114] p-1.5"
+            >
               {MODE_TABS.map((tab) => {
                 const selected = tab.id === modeTab;
                 return (
                   <button
                     key={tab.id}
                     type="button"
+                    role="tab"
+                    aria-selected={selected}
                     onClick={() => setModeTab(tab.id)}
                     className={`rounded-full px-4 py-2 text-[13px] font-medium transition-colors duration-200 ${
                       selected
@@ -1182,6 +1199,7 @@ export function IntroLandingScreen({
                 <div key={item.q} className="border-b border-white/[0.12]">
                   <button
                     type="button"
+                    aria-expanded={isOpen}
                     onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
                     className="flex w-full items-center justify-between gap-4 py-5 text-left"
                   >

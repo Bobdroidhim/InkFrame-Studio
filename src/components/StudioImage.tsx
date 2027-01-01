@@ -9,16 +9,13 @@ import {
 const decodedImageCache = new Set<string>();
 let starterPredecodePromise: Promise<void> | null = null;
 
-export function predecodeStarterImages(): Promise<void> {
-  if (starterPredecodePromise) return starterPredecodePromise;
-  const urls = [
-    STARTER_BG_NIGHT_ROOFTOP,
-    STARTER_BG_HALLWAY,
-    STARTER_BG_SUBURBAN,
-    STARTER_BG_STORMY,
-  ];
-  starterPredecodePromise = Promise.all(
-    urls.map(
+export function predecodeImageUrls(urls: Array<string | undefined | null>): Promise<void> {
+  const pending = urls.filter(
+    (u): u is string => Boolean(u) && !decodedImageCache.has(u as string)
+  );
+  if (pending.length === 0) return Promise.resolve();
+  return Promise.all(
+    pending.map(
       (url) =>
         new Promise<void>((resolve) => {
           const img = new Image();
@@ -32,7 +29,6 @@ export function predecodeStarterImages(): Promise<void> {
                 resolve();
               })
               .catch(() => {
-                decodedImageCache.add(url);
                 resolve();
               });
           } else {
@@ -45,7 +41,17 @@ export function predecodeStarterImages(): Promise<void> {
         })
     )
   ).then(() => undefined);
+}
 
+export function predecodeStarterImages(): Promise<void> {
+  if (starterPredecodePromise) return starterPredecodePromise;
+  const urls = [
+    STARTER_BG_NIGHT_ROOFTOP,
+    STARTER_BG_HALLWAY,
+    STARTER_BG_SUBURBAN,
+    STARTER_BG_STORMY,
+  ];
+  starterPredecodePromise = predecodeImageUrls(urls);
   return starterPredecodePromise;
 }
 
@@ -64,57 +70,36 @@ export function StudioImage({
   imgClassName = '',
   ...rest
 }: StudioImageProps) {
-  const [displayedSrc, setDisplayedSrc] = useState<string | undefined>(() =>
-    src && decodedImageCache.has(src) ? src : src
+  const [loadedSrc, setLoadedSrc] = useState<string | undefined>(() =>
+    src && decodedImageCache.has(src) ? src : undefined
   );
-  const [loaded, setLoaded] = useState<boolean>(() =>
-    Boolean(src && decodedImageCache.has(src))
-  );
+  const isLoaded = Boolean(src && (decodedImageCache.has(src) || loadedSrc === src));
 
   useEffect(() => {
     if (!src) {
-      setDisplayedSrc(undefined);
-      setLoaded(false);
+      setLoadedSrc(undefined);
       return;
     }
     if (decodedImageCache.has(src)) {
-      setDisplayedSrc(src);
-      setLoaded(true);
+      setLoadedSrc(src);
       return;
     }
     let alive = true;
     const probe = new Image();
     probe.decoding = 'async';
     probe.src = src;
+    const markReady = () => {
+      decodedImageCache.add(src);
+      if (alive) setLoadedSrc(src);
+    };
     if (typeof probe.decode === 'function') {
-      probe
-        .decode()
-        .then(() => {
-          decodedImageCache.add(src);
-          if (alive) {
-            setDisplayedSrc(src);
-            setLoaded(true);
-          }
-        })
-        .catch(() => {
-          if (alive) {
-            setDisplayedSrc(src);
-            setLoaded(true);
-          }
-        });
+      probe.decode().then(markReady).catch(() => {
+        if (alive) setLoadedSrc(src);
+      });
     } else {
-      probe.onload = () => {
-        decodedImageCache.add(src);
-        if (alive) {
-          setDisplayedSrc(src);
-          setLoaded(true);
-        }
-      };
+      probe.onload = markReady;
       probe.onerror = () => {
-        if (alive) {
-          setDisplayedSrc(src);
-          setLoaded(true);
-        }
+        if (alive) setLoadedSrc(src);
       };
     }
     return () => {
@@ -122,28 +107,29 @@ export function StudioImage({
     };
   }, [src]);
 
-  const activeSrc = displayedSrc ?? src;
-
   return (
-    <div className={`relative h-full w-full overflow-hidden bg-zinc-900 ${wrapperClassName}`}>
-      {!loaded && !displayedSrc && (
+    <div className={`relative h-full w-full overflow-hidden bg-[#111114] ${wrapperClassName}`}>
+      {!isLoaded && (
         <div
           aria-hidden="true"
           className="studio-shimmer absolute inset-0 bg-gradient-to-br from-[#181c25] via-[#12151c] to-[#0b0d11]"
         />
       )}
-      {activeSrc && (
+      {src && (
         <img
-          src={activeSrc}
+          src={src}
           alt={alt}
           decoding="async"
           referrerPolicy="no-referrer"
           onLoad={() => {
-            decodedImageCache.add(activeSrc);
-            setLoaded(true);
+            decodedImageCache.add(src);
+            setLoadedSrc(src);
           }}
-          className={`${className} ${imgClassName} transition-opacity duration-150 ${
-            loaded || displayedSrc ? 'opacity-100' : 'opacity-0'
+          onError={() => {
+            setLoadedSrc(src);
+          }}
+          className={`${className} ${imgClassName} transition-opacity duration-300 ease-out ${
+            isLoaded ? 'opacity-100' : 'opacity-0'
           }`}
           {...rest}
         />

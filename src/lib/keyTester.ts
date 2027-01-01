@@ -1,4 +1,8 @@
 import { KeyProviderId, KeyTestStatus } from '../types/vault';
+import {
+  DEFAULT_OPENROUTER_FREE_MODEL,
+  sanitizeGeminiTextModel,
+} from './modelDirectory';
 
 export interface KeyTestResult {
   status: KeyTestStatus;
@@ -25,12 +29,16 @@ export async function testProviderApiKey(
 
   try {
     if (provider === 'gemini') {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`
-      );
-      if (res.ok) return { status: 'valid', message: 'Connected · Gemini key valid' };
+      const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
+        method: 'GET',
+        headers: { 'x-goog-api-key': key },
+      });
+      if (res.ok) return { status: 'valid', message: 'Connected · Gemini key valid (AQ. / AIza)' };
       if (res.status === 429) {
-        return { status: 'quota', message: 'Rate limit / try OpenRouter free fallback' };
+        return { status: 'quota', message: 'Rate limit reached — wait or switch to OpenRouter free' };
+      }
+      if (res.status === 402) {
+        return { status: 'quota', message: 'Billing or credits required (HTTP 402)' };
       }
       const err = await res.json().catch(() => ({}));
       return {
@@ -140,12 +148,15 @@ export async function testKeyAndModelPing(
 
   try {
     if (provider === 'gemini') {
-      const targetModel = cleanModel || 'gemini-2.5-flash';
+      const targetModel = sanitizeGeminiTextModel(cleanModel);
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent?key=${encodeURIComponent(key)}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': key,
+          },
           body: JSON.stringify({
             contents: [{ parts: [{ text: 'Reply with OK' }] }],
             generationConfig: { maxOutputTokens: 8, temperature: 0 },
@@ -156,24 +167,27 @@ export async function testKeyAndModelPing(
         return { status: 'valid', message: `Connected (${targetModel})` };
       }
       if (res.status === 429) {
-        return { status: 'quota', message: 'Rate limit / try OpenRouter free fallback' };
+        return { status: 'quota', message: 'Rate limit / quota reached — try a free fallback model' };
+      }
+      if (res.status === 402) {
+        return { status: 'quota', message: `${targetModel} requires paid billing credits (HTTP 402)` };
       }
       if (res.status === 404 || res.status === 400) {
         const err = await res.json().catch(() => ({}));
         const detail = String(err?.error?.message || '');
         if (/not found|not supported|deprecated|retired/i.test(detail) || res.status === 404) {
-          return { status: 'invalid', message: `Model unavailable: ${targetModel}` };
+          return { status: 'invalid', message: `Model unavailable or retired: ${targetModel}` };
         }
         return { status: 'invalid', message: detail || `Invalid key (${res.status})` };
       }
       if (res.status === 401 || res.status === 403) {
-        return { status: 'invalid', message: 'Invalid key' };
+        return { status: 'invalid', message: 'Permission denied or invalid key (HTTP ' + res.status + ')' };
       }
       return { status: 'invalid', message: `Model ping failed (${res.status})` };
     }
 
     if (provider === 'openrouter') {
-      const targetModel = cleanModel || 'z-ai/glm-5.3:free';
+      const targetModel = cleanModel || DEFAULT_OPENROUTER_FREE_MODEL;
       const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
         method: 'POST',
         headers: {
@@ -192,11 +206,14 @@ export async function testKeyAndModelPing(
       if (res.ok) {
         return { status: 'valid', message: `Connected (${targetModel})` };
       }
+      if (res.status === 402) {
+        return { status: 'quota', message: `${targetModel} requires paid OpenRouter credits (HTTP 402)` };
+      }
       if (res.status === 429) {
         return { status: 'quota', message: 'Rate limit / try OpenRouter free fallback (openrouter/free)' };
       }
       if (res.status === 401 || res.status === 403) {
-        return { status: 'invalid', message: 'Invalid key' };
+        return { status: 'invalid', message: 'Permission denied or invalid key (HTTP ' + res.status + ')' };
       }
       if (res.status === 404 || res.status === 400) {
         return { status: 'invalid', message: `Model unavailable: ${targetModel}` };

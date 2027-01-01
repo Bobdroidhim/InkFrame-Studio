@@ -2,6 +2,7 @@ import { DragEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Download,
+  ExternalLink,
   Film,
   KeyRound,
   Layers,
@@ -38,15 +39,17 @@ import {
   isQuotaOrLimitZeroError,
   shouldUseTextOnlyFreeTier,
 } from '../lib/providers';
-import { StudioImage } from './StudioImage';
+import { StudioImage, predecodeImageUrls } from './StudioImage';
 import { ACCEPTED_MEDIA_ACCEPT, importLocalMediaFile } from '../lib/mediaImport';
 import { ToastVariant } from './ToastHost';
+import { describeVideoApiError } from './VideoGeneratorsPanel';
 
 interface TabBackgroundGeneratorProps {
   settings: ApiSettings;
   onSaveAsset: (asset: StudioAsset) => void;
   onSendBackgroundToStage: (url: string, label: string, videoUrl?: string) => void;
   onOpenApiKeys: () => void;
+  onSwitchToFreeVideoEngine?: () => void;
   onToast?: (message: string, variant?: ToastVariant) => void;
 }
 
@@ -76,6 +79,7 @@ export function TabBackgroundGenerator({
   onSaveAsset,
   onSendBackgroundToStage,
   onOpenApiKeys,
+  onSwitchToFreeVideoEngine,
   onToast,
 }: TabBackgroundGeneratorProps) {
   const [selectedPreset, setSelectedPreset] = useState<BackgroundPreset>(BACKGROUND_PRESETS[0]);
@@ -99,6 +103,7 @@ export function TabBackgroundGenerator({
     message: null,
   });
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorIsVideo, setErrorIsVideo] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [importingMedia, setImportingMedia] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
@@ -110,12 +115,7 @@ export function TabBackgroundGenerator({
   }, []);
 
   useEffect(() => {
-    BACKGROUND_PRESETS.forEach((preset) => {
-      if (preset.starterImage) {
-        const img = new Image();
-        img.src = preset.starterImage;
-      }
-    });
+    void predecodeImageUrls(BACKGROUND_PRESETS.map((preset) => preset.starterImage));
   }, []);
 
   const handleImportMediaFiles = async (fileList: FileList | null) => {
@@ -296,6 +296,7 @@ export function TabBackgroundGenerator({
         err instanceof Error
           ? err.message
           : 'Paid video clip request failed. Verify provider key or network access.';
+      setErrorIsVideo(true);
       setErrorMsg(errMsg);
       onToast?.(errMsg, 'error');
     } finally {
@@ -654,22 +655,62 @@ export function TabBackgroundGenerator({
               </button>
             </div>
 
-            {errorMsg && (
-              <div className="flex items-start justify-between gap-2 rounded-md border border-amber-500/30 bg-[#1a1612] px-3 py-2 text-xs text-amber-200">
-                <span className="flex items-start gap-1.5">
-                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" strokeWidth={1.5} />
-                  {errorMsg}
-                </span>
-                <button
-                  type="button"
-                  disabled={generating}
-                  onClick={() => void handleGenerate()}
-                  className="shrink-0 rounded border border-amber-400/40 px-2 py-0.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/15"
-                >
-                  Retry
-                </button>
-              </div>
-            )}
+            {errorMsg && (() => {
+              if (errorIsVideo && settings.activeVideoProvider !== 'none') {
+                const friendly = describeVideoApiError(errorMsg, settings.activeVideoProvider);
+                return (
+                  <div className="space-y-2 rounded-xl border border-white/[0.14] bg-[#0B0B0D] px-3.5 py-3 text-xs text-[#F5F5F7]">
+                    <span className="flex items-start gap-2">
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" strokeWidth={1.5} />
+                      <span className="text-[11px] leading-snug text-[#F5F5F7]">{friendly.reason}</span>
+                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {onSwitchToFreeVideoEngine && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSwitchToFreeVideoEngine();
+                            setErrorMsg(null);
+                            setErrorIsVideo(false);
+                          }}
+                          className="inline-flex h-7 items-center rounded-full bg-[#0071E3] px-3 text-[11px] font-medium text-white hover:bg-[#0077ED]"
+                        >
+                          Switch Back to Free Local Engine
+                        </button>
+                      )}
+                      <a
+                        href={friendly.billingUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex h-7 items-center gap-1 rounded-full border border-white/[0.14] bg-[#111114] px-3 text-[11px] font-medium text-[#F5F5F7] hover:border-white/[0.28]"
+                      >
+                        {friendly.billingLabel}
+                        <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
+                      </a>
+                    </div>
+                  </div>
+                );
+              }
+              return (
+                <div className="flex items-start justify-between gap-2 rounded-md border border-amber-500/30 bg-[#1a1612] px-3 py-2 text-xs text-amber-200">
+                  <span className="flex items-start gap-1.5">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" strokeWidth={1.5} />
+                    {errorMsg}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={generating}
+                    onClick={() => {
+                      setErrorIsVideo(false);
+                      void handleGenerate();
+                    }}
+                    className="shrink-0 rounded border border-amber-400/40 px-2 py-0.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/15"
+                  >
+                    Retry
+                  </button>
+                </div>
+              );
+            })()}
           </div>
 
           {/* Unified + Import Media Drop Zone */}

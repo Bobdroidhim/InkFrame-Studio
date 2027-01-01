@@ -9,6 +9,9 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(', ');
 
+let openModalLockCount = 0;
+let savedBodyOverflow = '';
+
 export function useModalAccessibility(
   isOpen: boolean,
   onClose: () => void,
@@ -21,6 +24,12 @@ export function useModalAccessibility(
 
   useEffect(() => {
     if (!isOpen) return;
+
+    if (openModalLockCount === 0) {
+      savedBodyOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+    }
+    openModalLockCount += 1;
 
     previousFocusRef.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -83,6 +92,10 @@ export function useModalAccessibility(
 
     document.addEventListener('keydown', handleKeyDown, true);
     return () => {
+      openModalLockCount = Math.max(0, openModalLockCount - 1);
+      if (openModalLockCount === 0) {
+        document.body.style.overflow = savedBodyOverflow;
+      }
       window.cancelAnimationFrame(rafId);
       document.removeEventListener('keydown', handleKeyDown, true);
       if (previousFocusRef.current && document.contains(previousFocusRef.current)) {

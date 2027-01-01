@@ -369,7 +369,8 @@ export function ExportVideoModal({
 
   return (
     <div
-      className="studio-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+      data-lenis-prevent
+      className="studio-backdrop-enter fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-black/75 p-4"
       onClick={() => !rendering && onClose()}
     >
       <div
@@ -382,7 +383,7 @@ export function ExportVideoModal({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#26272c] px-6 py-4">
+        <div className="flex shrink-0 items-center justify-between border-b border-[#26272c] px-6 py-4">
           <div className="flex items-center gap-2.5">
             <Film className="h-5 w-5 text-[#e4e4e7]" strokeWidth={1.5} />
             <div>
@@ -406,7 +407,7 @@ export function ExportVideoModal({
         </div>
 
         {/* Tab Switcher */}
-        <div role="tablist" aria-label="Export mode" className="flex gap-1 border-b border-[#26272c] bg-[#0d0e11] px-6 py-2">
+        <div role="tablist" aria-label="Export mode" className="flex shrink-0 gap-1 border-b border-[#26272c] bg-[#0d0e11] px-6 py-2">
           <button
             type="button"
             role="tab"
@@ -439,7 +440,7 @@ export function ExportVideoModal({
 
         {/* Body */}
         {modalTab === 'youtube' ? (
-          <div className="space-y-4 overflow-y-auto px-6 py-5">
+          <div data-lenis-prevent className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-6 py-5">
             <div className="space-y-3 rounded-lg border border-[#26272c] bg-[#0d0e11] p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-[#f4f4f5]">
@@ -550,7 +551,7 @@ export function ExportVideoModal({
             </div>
           </div>
         ) : (
-        <div className="space-y-5 overflow-y-auto px-6 py-5">
+        <div data-lenis-prevent className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-6 py-5">
           {/* Resolution, Aspect & Format */}
           <div className="space-y-2">
             <span className="text-xs font-medium text-[#a1a1aa]">Aspect Ratio &amp; Resolution</span>
@@ -746,7 +747,7 @@ export function ExportVideoModal({
         )}
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#26272c] px-6 py-3.5">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[#26272c] bg-[#141519] px-6 py-3.5">
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"

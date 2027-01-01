@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import JSZip from 'jszip';
 import {
   Archive,
@@ -13,6 +13,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { SavedProjectRecord } from '../types/vault';
+import { StudioImage, predecodeImageUrls } from './StudioImage';
 
 interface ProjectsHubProps {
   projects: SavedProjectRecord[];
@@ -54,6 +55,10 @@ export function ProjectsHub({
   const [zippingId, setZippingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const importInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    void predecodeImageUrls(projects.map((p) => p.thumbnailUrl));
+  }, [projects]);
 
   const handleExportJson = (record: SavedProjectRecord) => {
     const payload = {
@@ -255,11 +260,11 @@ export function ProjectsHub({
                   className="relative aspect-video w-full overflow-hidden bg-[#0d0e11] text-left"
                 >
                   {rec.thumbnailUrl ? (
-                    <img
+                    <StudioImage
                       src={rec.thumbnailUrl}
                       alt={rec.title}
-                      referrerPolicy="no-referrer"
-                      className="h-full w-full object-cover"
+                      className="h-full w-full"
+                      imgClassName="object-cover"
                     />
                   ) : (
                     <div className="flex h-full w-full items-center justify-center text-xs text-[#71717a]">

@@ -143,20 +143,11 @@ export function StudioStage({
       const top =
         spaceBelow >= panelH
           ? rect.bottom + 8
-          : Math.max(12, Math.min(window.innerHeight - panelH - 12, rect.bottom + 8));
+          : Math.max(12, rect.top - panelH - 8);
       setVoicePopoverPos({ top, left });
     }
     setVoiceMenuOpen(true);
   };
-
-  useEffect(() => {
-    if (!voiceMenuOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setVoiceMenuOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [voiceMenuOpen]);
 
   const toggleMicRecord = async () => {
     setMicError(null);
@@ -770,7 +761,8 @@ export function StudioStage({
                     ? { top: `${voicePopoverPos.top}px`, left: `${voicePopoverPos.left}px` }
                     : { bottom: '16px', right: '16px' }
                 }
-                className="studio-modal-enter fixed z-50 max-h-[320px] w-72 max-w-[calc(100vw-2rem)] space-y-3 overflow-y-auto rounded-xl border border-white/[0.14] bg-[#0B0B0D] p-3.5 shadow-2xl"
+                data-lenis-prevent
+                className="studio-modal-enter fixed z-50 max-h-[320px] w-72 max-w-[calc(100vw-2rem)] space-y-3 overflow-y-auto overscroll-contain rounded-xl border border-white/[0.14] bg-[#0B0B0D] p-3.5 shadow-2xl"
               >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-[#f4f4f5]">Natural Voice Picker</span>

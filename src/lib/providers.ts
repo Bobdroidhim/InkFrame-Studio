@@ -21,6 +21,10 @@ import {
   resolveBackgroundUrl,
 } from './constants';
 import {
+  DEFAULT_OPENROUTER_FREE_MODEL,
+  sanitizeGeminiTextModel,
+} from './modelDirectory';
+import {
   buildCharacterAnchor,
   CLEAN_2D_NEGATIVE_PROMPT,
   computeStorySeed,
@@ -109,8 +113,8 @@ export async function fetchOpenRouterModels(apiKey?: string): Promise<OpenRouter
       idLower.includes('imagen') ||
       idLower.includes('image-gen') ||
       idLower.includes('gpt-image') ||
-      idLower.includes('gemini-2.5-flash-image') ||
-      idLower.includes('gemini-2.0-flash-exp-image');
+      (idLower.includes('gemini') && idLower.includes('image')) ||
+      idLower.includes('nano-banana');
 
     return {
       id: m.id,
@@ -151,13 +155,16 @@ export async function generateTextWithProvider(
     if (!settings.geminiKey.trim()) {
       throw new Error('Add your Google AI Studio (Gemini) API key in API Keys & Models.');
     }
-    const model = settings.geminiTextModel.trim() || 'gemini-2.5-flash';
+    const model = sanitizeGeminiTextModel(settings.geminiTextModel);
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
       model
-    )}:generateContent?key=${encodeURIComponent(settings.geminiKey.trim())}`;
+    )}:generateContent`;
     const res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': settings.geminiKey.trim(),
+      },
       body: JSON.stringify({
         system_instruction: { parts: [{ text: systemPrompt }] },
         contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
@@ -180,9 +187,11 @@ export async function generateTextWithProvider(
     if (!settings.openrouterKey.trim()) {
       throw new Error('Add your OpenRouter API key in API Keys & Models.');
     }
-    const primaryModel = settings.openrouterTextModel.trim() || 'z-ai/glm-5.3:free';
+    const primaryModel = settings.openrouterTextModel.trim() || DEFAULT_OPENROUTER_FREE_MODEL;
     const candidateModels =
-      primaryModel === 'openrouter/free' ? [primaryModel] : [primaryModel, 'openrouter/free'];
+      primaryModel === DEFAULT_OPENROUTER_FREE_MODEL
+        ? [primaryModel]
+        : [primaryModel, DEFAULT_OPENROUTER_FREE_MODEL];
     let lastError: Error | null = null;
     for (const model of candidateModels) {
       try {
@@ -304,15 +313,18 @@ export async function generateImageWithProvider(
     if (!settings.geminiKey.trim()) {
       throw new Error('Add your Google AI Studio (Gemini) API key in API Keys & Models.');
     }
-    const model = settings.geminiImageModel.trim() || 'gemini-2.5-flash-image';
+    const model = settings.geminiImageModel.trim() || 'gemini-nano-banana-3';
 
     if (model.toLowerCase().startsWith('imagen')) {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
         model
-      )}:predict?key=${encodeURIComponent(settings.geminiKey.trim())}`;
+      )}:predict`;
       const res = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': settings.geminiKey.trim(),
+        },
         body: JSON.stringify({
           instances: [{ prompt: promptWithAvoid }],
           parameters: { sampleCount: 1, aspectRatio },
@@ -341,7 +353,7 @@ export async function generateImageWithProvider(
 
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
       model
-    )}:generateContent?key=${encodeURIComponent(settings.geminiKey.trim())}`;
+    )}:generateContent`;
     const generationConfig: Record<string, unknown> = {
       responseModalities: ['IMAGE', 'TEXT'],
     };
@@ -353,7 +365,10 @@ export async function generateImageWithProvider(
     }
     const res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': settings.geminiKey.trim(),
+      },
       body: JSON.stringify({
         contents: [{ role: 'user', parts }],
         generationConfig,
@@ -574,12 +589,13 @@ export async function generateVideoClipWithProvider(
     }
     const key = settings.geminiKey.trim();
     const submit = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/veo-2.0-generate-001:predictLongRunning?key=${encodeURIComponent(
-        key
-      )}`,
+      'https://generativelanguage.googleapis.com/v1beta/models/veo-2.0-generate-001:predictLongRunning',
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': key,
+        },
         body: JSON.stringify({
           instances: [{ prompt }],
           parameters: { aspectRatio: '16:9', personGeneration: 'allow_adult' },
@@ -594,9 +610,9 @@ export async function generateVideoClipWithProvider(
     if (!opName) throw new Error('Veo did not return a long-running operation name.');
 
     return await pollUntil(async () => {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/${opName}?key=${encodeURIComponent(key)}`
-      );
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/${opName}`, {
+        headers: { 'x-goog-api-key': key },
+      });
       const json = await res.json();
       if (json?.error) return { done: true, error: json.error.message || 'Veo failed.' };
       if (json?.done) {
@@ -1031,7 +1047,7 @@ export function buildLocalStoryBlueprint(
       transition: 'crossfade',
       cameraNote: 'Slow Push-In establishing dusk atmosphere',
       visualPrompt: `walking alone down a quiet dusk street beneath glowing power lines, streetlamps flaring faintly brighter as he passes, moody low-angle wide shot`,
-      text: `You grow up believing you are completely ordinary. Every morning looks identical—cold air, buzzing power lines, and a town that never asks questions. They call you ${name}, and nobody notices the streetlamps burning brighter whenever you walk past.`,
+      text: `You grow up believing you are completely ordinary. Every sunrise looks identical—cold air, buzzing power lines, and a town that never asks questions. They call you ${name}, and nobody notices the streetlamps burning brighter whenever you walk past.`,
     },
     {
       chapterTitle: 'Something Is Wrong',
@@ -1836,7 +1852,9 @@ export function buildLocalStoryBlueprint(
     let customNarration = compactBeat;
     const fullHook = hookCore.trim() || cleanTitle.replace(/[?.!]+$/, '').trim();
     if (idx === 0) {
-      customNarration = `Imagine this: ${fullHook}. Everyone overlooked ${name}—until right now.`;
+      customNarration = /sunrise/i.test(fullHook)
+        ? `Imagine this: ${fullHook}. Everyone overlooked ${name}—until right now.`
+        : `Imagine this: ${fullHook}. Every sunrise felt ordinary to ${name}—until right now.`;
     } else if (idx === 2 && clampedMin > 1) {
       customNarration = `${compactBeat} One question hangs in the air: "${safeTitleQuote}"`;
     } else if (idx === Math.floor(targetScenes * 0.55) && clampedMin > 1) {

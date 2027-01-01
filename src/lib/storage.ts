@@ -6,6 +6,10 @@ import {
   STARTER_ASSETS,
 } from './constants';
 import {
+  DEFAULT_GEMINI_TEXT_MODEL,
+  isRetiredGeminiModel,
+} from './modelDirectory';
+import {
   ApiSettings,
   AvatarConfig,
   StoryProject,
@@ -33,7 +37,11 @@ export function loadApiSettings(): ApiSettings {
       model === 'meta-llama/llama-3.3-70b-instruct:free' ||
       model === 'deepseek/deepseek-r1:free'
     ) {
-      merged.openrouterTextModel = 'z-ai/glm-5.3:free';
+      merged.openrouterTextModel = 'openrouter/free';
+    }
+    const gModel = (merged.geminiTextModel || '').trim();
+    if (!gModel || isRetiredGeminiModel(gModel)) {
+      merged.geminiTextModel = DEFAULT_GEMINI_TEXT_MODEL;
     }
     return merged;
   } catch {

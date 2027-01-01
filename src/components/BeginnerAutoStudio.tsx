@@ -8,7 +8,9 @@ import {
   Clock,
   Dices,
   Download,
+  ExternalLink,
   Film,
+  Info,
   KeyRound,
   Layers,
   Loader2,
@@ -78,6 +80,14 @@ import {
   renderYouTubeThumbnailDataUrl,
 } from '../lib/thumbnailGenerator';
 import { applyIFNationDirectorPreset } from '../lib/autoDirector';
+import {
+  DEFAULT_GEMINI_TEXT_MODEL,
+  DEFAULT_OPENROUTER_FREE_MODEL,
+  ModelDirectoryCache,
+  describeApiError,
+  isModelPaidInDirectory,
+  loadCachedModelDirectory,
+} from '../lib/modelDirectory';
 
 import { AnimeHeroSprite } from './AnimeHeroSprite';
 import { StudioImage } from './StudioImage';
@@ -97,6 +107,8 @@ interface BeginnerAutoStudioProps {
   apiKeys?: VaultApiKey[];
   onUpdateKeyStatus?: (keyId: string, status: VaultApiKey['status'], statusMessage: string) => void;
   onOpenApiKeys?: () => void;
+  onSettingsChange?: (next: ApiSettings) => void;
+  onSwitchToFreeModel?: (provider: 'openrouter' | 'gemini', modelId: string) => void;
   onSwitchCreatorMode?: (freeOffline: boolean) => void;
   onToast?: (toast: { title: string; detail?: string; variant?: ToastVariant }) => void;
 }
@@ -194,6 +206,8 @@ export function BeginnerAutoStudio({
   apiKeys = [],
   onUpdateKeyStatus,
   onOpenApiKeys,
+  onSettingsChange,
+  onSwitchToFreeModel,
   onSwitchCreatorMode,
   onToast,
 }: BeginnerAutoStudioProps) {
@@ -308,7 +322,23 @@ export function BeginnerAutoStudio({
     !settings.freeBrowserMode && settings.activeVideoProvider !== 'none';
 
   // Active key & connection status calculation for top pill
+  const [directoryCache] = useState<ModelDirectoryCache>(() => loadCachedModelDirectory());
   const activeTextProvider = settings.activeTextProvider;
+  const activeTextModelId = useMemo(() => {
+    if (activeTextProvider === 'gemini') {
+      return settings.geminiTextModel || DEFAULT_GEMINI_TEXT_MODEL;
+    }
+    if (activeTextProvider === 'openrouter') {
+      return settings.openrouterTextModel || DEFAULT_OPENROUTER_FREE_MODEL;
+    }
+    return undefined;
+  }, [activeTextProvider, settings.geminiTextModel, settings.openrouterTextModel]);
+
+  const activeModelIsPaid = useMemo(() => {
+    if (settings.freeBrowserMode || activeTextProvider === 'browser') return false;
+    return isModelPaidInDirectory(activeTextProvider, activeTextModelId, directoryCache.models);
+  }, [settings.freeBrowserMode, activeTextProvider, activeTextModelId, directoryCache.models]);
+
   const activeTextKeyRecord = useMemo(() => {
     if (settings.freeBrowserMode || activeTextProvider === 'browser') return null;
     return (
@@ -925,6 +955,13 @@ export function BeginnerAutoStudio({
             <span className={`h-2 w-2 shrink-0 rounded-full ${keyStatusPill.dot}`} aria-hidden="true" />
             <span>{keyStatusPill.label}</span>
           </div>
+
+          {activeModelIsPaid && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.12] bg-[#111114] px-2.5 py-1 text-[11px] text-[#86868B]">
+              <Info className="h-3 w-3 shrink-0 text-[#0071E3]" strokeWidth={1.5} />
+              Paid model: uses your API billing credits.
+            </span>
+          )}
 
           {keyStatusPill.errorDetail && (
             <span className="text-xs font-medium text-rose-300">
@@ -1826,41 +1863,77 @@ export function BeginnerAutoStudio({
           ))}
         </div>
 
-        {/* Exact API Error + Retry & 1-Click Finish in Offline Mode */}
-        {errorMsg && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-500/40 bg-rose-950/30 px-4 py-3 text-xs text-rose-100">
-            <div className="flex items-start gap-2.5">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" strokeWidth={1.5} />
-              <div className="space-y-0.5">
-                <p className="font-semibold text-rose-200">Generation Error</p>
-                <p className="text-[11px] text-rose-100/90">{errorMsg}</p>
+        {/* Plain-English API Error + Free Model Fallback, Provider Dashboard, Retry & Offline Mode */}
+        {errorMsg && (() => {
+          const friendly = describeApiError(errorMsg, activeTextProvider, activeTextModelId);
+          return (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.14] bg-[#0B0B0D] px-4 py-3 text-xs text-[#F5F5F7]">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" strokeWidth={1.5} />
+                <div className="space-y-0.5">
+                  <p className="font-semibold text-[#F5F5F7]">Generation Error</p>
+                  <p className="text-[11px] text-[#86868B]">{friendly.reason}</p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={building}
+                  onClick={() => {
+                    if (onSwitchToFreeModel) {
+                      onSwitchToFreeModel(friendly.freeFallbackProvider, friendly.freeFallbackModel);
+                    } else if (onSettingsChange) {
+                      onSettingsChange(
+                        friendly.freeFallbackProvider === 'gemini'
+                          ? { ...settings, geminiTextModel: friendly.freeFallbackModel }
+                          : { ...settings, openrouterTextModel: friendly.freeFallbackModel }
+                      );
+                    }
+                    onToast?.({
+                      title: 'Switched to Free Model',
+                      detail: friendly.freeFallbackModel,
+                      variant: 'success',
+                    });
+                    setErrorMsg(null);
+                  }}
+                  className="studio-btn inline-flex items-center gap-1.5 rounded-full bg-[#0071E3] px-3 py-1.5 text-[11px] font-medium text-white whitespace-nowrap hover:bg-[#0077ED]"
+                >
+                  {friendly.freeButtonLabel}
+                </button>
+                <a
+                  href={friendly.dashboardUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="studio-btn inline-flex items-center gap-1 rounded-full border border-white/[0.14] bg-[#111114] px-3 py-1.5 text-[11px] font-medium text-[#F5F5F7] whitespace-nowrap hover:border-white/[0.28]"
+                >
+                  {friendly.dashboardLabel}
+                  <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
+                </a>
+                <button
+                  type="button"
+                  disabled={building}
+                  onClick={() => void handleBuildEntireVideo(Boolean(resumeCheckpoint))}
+                  className="studio-btn flex items-center gap-1.5 rounded-full border border-white/[0.14] bg-[#111114] px-3 py-1.5 text-[11px] font-medium text-[#F5F5F7] whitespace-nowrap hover:border-white/[0.28]"
+                >
+                  <RotateCcw className="h-3 w-3" strokeWidth={1.5} />
+                  Retry
+                </button>
+                <button
+                  type="button"
+                  disabled={building}
+                  onClick={() => {
+                    onSwitchCreatorMode?.(true);
+                    void handleBuildEntireVideo(Boolean(resumeCheckpoint), false, true);
+                  }}
+                  className="studio-btn flex items-center gap-1.5 rounded-full bg-[#F5F5F7] px-3.5 py-1.5 text-[11px] font-semibold text-[#000000] whitespace-nowrap hover:bg-white"
+                >
+                  <Clapperboard className="h-3 w-3" strokeWidth={1.5} />
+                  Finish in Offline Mode
+                </button>
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={building}
-                onClick={() => void handleBuildEntireVideo(Boolean(resumeCheckpoint))}
-                className="studio-btn flex items-center gap-1.5 rounded-lg border border-rose-400/45 bg-rose-500/15 px-3 py-1.5 text-[11px] font-semibold text-rose-100 whitespace-nowrap hover:bg-rose-500/30"
-              >
-                <RotateCcw className="h-3 w-3" strokeWidth={1.5} />
-                Retry
-              </button>
-              <button
-                type="button"
-                disabled={building}
-                onClick={() => {
-                  onSwitchCreatorMode?.(true);
-                  void handleBuildEntireVideo(Boolean(resumeCheckpoint), false, true);
-                }}
-                className="studio-btn flex items-center gap-1.5 rounded-lg bg-[#f4f4f5] px-3.5 py-1.5 text-[11px] font-bold text-[#0d0e11] whitespace-nowrap hover:bg-white"
-              >
-                <Clapperboard className="h-3 w-3" strokeWidth={1.5} />
-                Finish in Offline Mode
-              </button>
-            </div>
-          </div>
-        )}
+          );
+        })()}
 
         {(building || hasAnyPoseThumbs) && (
           <div className="space-y-2 border-t border-[#222328] pt-4">

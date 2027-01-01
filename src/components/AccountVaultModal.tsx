@@ -13,7 +13,9 @@ import {
   Film,
   FolderOpen,
   Image as ImageIcon,
+  Info,
   KeyRound,
+  Layers,
   Loader2,
   Lock,
   Mic,
@@ -50,15 +52,27 @@ import {
 import { maskApiKey, testKeyAndModelPing } from '../lib/keyTester';
 import { fetchOpenRouterModels } from '../lib/providers';
 import { FEATURED_OPENROUTER_FREE_MODELS } from '../lib/constants';
+import {
+  DEFAULT_GEMINI_TEXT_MODEL,
+  DEFAULT_OPENROUTER_FREE_MODEL,
+  ModelDirectoryCache,
+  UnifiedModelEntry,
+  describeApiError,
+  isModelPaidInDirectory,
+  loadCachedModelDirectory,
+  refreshModelDirectory,
+} from '../lib/modelDirectory';
 import { User } from 'firebase/auth';
 import { ProfileAvatarIcon } from './ProfileAvatarIcon';
 import { FirebaseAuthTab } from './FirebaseAuthTab';
+import { ModelDirectoryPanel } from './ModelDirectoryPanel';
+import { VideoGeneratorEntry, VideoGeneratorsPanel } from './VideoGeneratorsPanel';
 import { useModalAccessibility } from '../hooks/useModalAccessibility';
 import { ToastVariant } from './ToastHost';
 
 interface AccountVaultModalProps {
   isOpen: boolean;
-  initialTab: 'cloud' | 'keys' | 'profile';
+  initialTab: 'cloud' | 'keys' | 'models' | 'video' | 'profile';
   onClose: () => void;
   profiles: CreatorProfile[];
   activeProfile: CreatorProfile;
@@ -88,15 +102,15 @@ const PROVIDER_META: Record<
 > = {
   gemini: {
     name: 'Google AI Studio (Gemini + Veo 4K)',
-    placeholder: 'Paste Gemini API key',
-    defaultText: 'gemini-2.5-flash',
+    placeholder: 'Paste Gemini API key (AQ. or AIza)',
+    defaultText: DEFAULT_GEMINI_TEXT_MODEL,
     defaultImage: 'gemini-nano-banana-3',
     defaultVideo: 'veo-2.0-generate-001',
   },
   openrouter: {
     name: 'OpenRouter',
     placeholder: 'Paste OpenRouter API key',
-    defaultText: 'z-ai/glm-5.3:free',
+    defaultText: DEFAULT_OPENROUTER_FREE_MODEL,
   },
   openai: {
     name: 'OpenAI (GPT + 4K Image + TTS)',
@@ -155,16 +169,107 @@ export function AccountVaultModal({
   onAuthUserRefreshed,
   onToast,
 }: AccountVaultModalProps) {
-  const [tab, setTab] = useState<'cloud' | 'keys' | 'profile'>(initialTab);
+  const [tab, setTab] = useState<'cloud' | 'keys' | 'models' | 'video' | 'profile'>(initialTab);
   useEffect(() => {
     if (isOpen) setTab(initialTab);
   }, [isOpen, initialTab]);
+
+  // Live Auto-Updating Model Directory (cached 24h in localStorage)
+  const [directory, setDirectory] = useState<ModelDirectoryCache>(() => loadCachedModelDirectory());
+  const [directoryRefreshing, setDirectoryRefreshing] = useState(false);
+
+  const savedGeminiKey =
+    activeProfile.apiKeys.find((k) => k.provider === 'gemini' && k.isDefault)?.key ||
+    activeProfile.apiKeys.find((k) => k.provider === 'gemini')?.key ||
+    settings.geminiKey ||
+    '';
+  const savedOpenRouterKey =
+    activeProfile.apiKeys.find((k) => k.provider === 'openrouter' && k.isDefault)?.key ||
+    activeProfile.apiKeys.find((k) => k.provider === 'openrouter')?.key ||
+    settings.openrouterKey ||
+    '';
+  const savedOpenAIKey =
+    activeProfile.apiKeys.find((k) => k.provider === 'openai' && k.isDefault)?.key ||
+    activeProfile.apiKeys.find((k) => k.provider === 'openai')?.key ||
+    settings.openaiKey ||
+    '';
+  const savedAnthropicKey =
+    activeProfile.apiKeys.find((k) => k.provider === 'anthropic' && k.isDefault)?.key ||
+    activeProfile.apiKeys.find((k) => k.provider === 'anthropic')?.key ||
+    settings.anthropicKey ||
+    '';
+
+  const savedFalKey =
+    activeProfile.apiKeys.find((k) => k.provider === 'fal' && k.isDefault)?.key ||
+    activeProfile.apiKeys.find((k) => k.provider === 'fal')?.key ||
+    settings.falKey ||
+    '';
+  const savedRunwayKey =
+    activeProfile.apiKeys.find((k) => k.provider === 'runway' && k.isDefault)?.key ||
+    activeProfile.apiKeys.find((k) => k.provider === 'runway')?.key ||
+    settings.runwayKey ||
+    '';
+  const savedLumaKey =
+    activeProfile.apiKeys.find((k) => k.provider === 'luma' && k.isDefault)?.key ||
+    activeProfile.apiKeys.find((k) => k.provider === 'luma')?.key ||
+    settings.lumaKey ||
+    '';
+
+  const savedProviders = {
+    gemini: Boolean(savedGeminiKey.trim()),
+    openrouter: Boolean(savedOpenRouterKey.trim()),
+    openai: Boolean(savedOpenAIKey.trim()),
+    anthropic: Boolean(savedAnthropicKey.trim()),
+  };
+
+  const savedVideoKeyFlags = {
+    gemini: Boolean(savedGeminiKey.trim()),
+    runway: Boolean(savedRunwayKey.trim()),
+    fal: Boolean(savedFalKey.trim()),
+    luma: Boolean(savedLumaKey.trim()),
+  };
+
+  const handleRefreshDirectory = async (force = false) => {
+    setDirectoryRefreshing(true);
+    try {
+      const next = await refreshModelDirectory({
+        force,
+        geminiKey: savedGeminiKey,
+        openrouterKey: savedOpenRouterKey,
+        openaiKey: savedOpenAIKey,
+        anthropicKey: savedAnthropicKey,
+      });
+      setDirectory(next);
+      if (force) {
+        onToast?.(
+          `Model Directory refreshed (${next.models.length} models)`,
+          'success'
+        );
+      }
+    } catch {
+      if (force) {
+        onToast?.('Could not refresh live models. Showing cached defaults.', 'warning');
+      }
+    } finally {
+      setDirectoryRefreshing(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    void handleRefreshDirectory(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
 
   // Add Key Form State
   const [newProvider, setNewProvider] = useState<KeyProviderId>('gemini');
   const [newLabel, setNewLabel] = useState('');
   const [newKeyValue, setNewKeyValue] = useState('');
   const [newTextModel, setNewTextModel] = useState(PROVIDER_META.gemini.defaultText);
+  const [pendingModelSelection, setPendingModelSelection] = useState<{
+    provider: KeyProviderId;
+    modelId: string;
+  } | null>(null);
 
   // Per-key UI state
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
@@ -193,6 +298,7 @@ export function AccountVaultModal({
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
   const [confirmDeleteProfileId, setConfirmDeleteProfileId] = useState<string | null>(null);
   const backupInputRef = useRef<HTMLInputElement | null>(null);
+  const addKeyFormRef = useRef<HTMLDivElement | null>(null);
   const keyInputRef = useRef<HTMLInputElement | null>(null);
   const modalRef = useRef<HTMLDivElement | null>(null);
 
@@ -222,14 +328,105 @@ export function AccountVaultModal({
 
   if (!isOpen) return null;
 
+  const handleSelectDirectoryModel = (model: UnifiedModelEntry) => {
+    if (!savedProviders[model.provider]) {
+      focusAddKeyFor(model.provider);
+      return;
+    }
+    if (model.provider === 'gemini') {
+      onSettingsChange({ ...settings, geminiTextModel: model.id });
+    } else if (model.provider === 'openrouter') {
+      onSettingsChange({ ...settings, openrouterTextModel: model.id });
+    } else if (model.provider === 'openai') {
+      onSettingsChange({ ...settings, openaiTextModel: model.id });
+    } else if (model.provider === 'anthropic') {
+      onSettingsChange({ ...settings, anthropicTextModel: model.id });
+    }
+    onUpdateProfile({
+      ...activeProfile,
+      freeBrowserMode: false,
+      activeTextProvider: model.provider,
+    });
+    onToast?.(`Active model set to ${model.id}`, 'success');
+  };
+
+  const handleSelectLocalFreeVideo = () => {
+    onUpdateProfile({
+      ...activeProfile,
+      activeVideoProvider: 'none',
+      freeBrowserMode:
+        activeProfile.activeTextProvider === 'browser' &&
+        activeProfile.activeImageProvider === 'browser',
+    });
+    onToast?.('Switched back to free 60fps Local Motion Engine', 'success');
+  };
+
+  const handleSelectPaidVideoProvider = (entry: VideoGeneratorEntry) => {
+    if (!entry.keyProvider) {
+      handleSelectLocalFreeVideo();
+      return;
+    }
+    const flagKey = entry.keyProvider as 'gemini' | 'runway' | 'fal' | 'luma';
+    if (!savedVideoKeyFlags[flagKey]) {
+      focusAddKeyFor(entry.keyProvider);
+      return;
+    }
+    if (entry.id === 'kling') {
+      onSettingsChange({
+        ...settings,
+        falVideoModel: 'fal-ai/kling-video/v2/master/text-to-video',
+      });
+    } else if (entry.id === 'fal' && settings.falVideoModel.toLowerCase().includes('kling')) {
+      onSettingsChange({
+        ...settings,
+        falVideoModel: 'fal-ai/veo2',
+      });
+    }
+    onUpdateProfile({
+      ...activeProfile,
+      freeBrowserMode: false,
+      activeVideoProvider: entry.provider,
+    });
+    onToast?.(`Video generator set to ${entry.name} (separate paid billing)`, 'info');
+  };
+
+  const handleSwitchToFreeFallback = (provider: 'openrouter' | 'gemini', modelId: string) => {
+    if (provider === 'gemini') {
+      onSettingsChange({ ...settings, geminiTextModel: modelId });
+      onUpdateProfile({
+        ...activeProfile,
+        freeBrowserMode: false,
+        activeTextProvider: 'gemini',
+      });
+    } else {
+      onSettingsChange({ ...settings, openrouterTextModel: modelId });
+      onUpdateProfile({
+        ...activeProfile,
+        freeBrowserMode: false,
+        activeTextProvider: 'openrouter',
+      });
+    }
+    onToast?.(`Switched to free model ${modelId}`, 'success');
+  };
+
+  const activeTextModelId =
+    activeProfile.activeTextProvider === 'gemini'
+      ? settings.geminiTextModel || DEFAULT_GEMINI_TEXT_MODEL
+      : activeProfile.activeTextProvider === 'openrouter'
+      ? settings.openrouterTextModel || DEFAULT_OPENROUTER_FREE_MODEL
+      : undefined;
+
+  const activeTextIsPaid =
+    !activeProfile.freeBrowserMode &&
+    isModelPaidInDirectory(activeProfile.activeTextProvider, activeTextModelId, directory.models);
+
   const handleFetchOpenRouter = async () => {
     setOrLoading(true);
     try {
-      const key =
-        activeProfile.apiKeys.find((k) => k.provider === 'openrouter' && k.isDefault)?.key ||
-        newKeyValue;
+      const key = savedOpenRouterKey || newKeyValue;
       const list = await fetchOpenRouterModels(key);
       setOrModels(list);
+      void handleRefreshDirectory(true);
     } catch {
       // Keep featured defaults silently if fetch blocked
     } finally {
@@ -274,22 +471,47 @@ export function AccountVaultModal({
         ? 'luma'
         : activeProfile.activeVideoProvider ?? 'none';
 
+    const targetModel = newTextModel.trim() || PROVIDER_META[newProvider].defaultText;
     onUpdateProfile({
       ...activeProfile,
       apiKeys: nextKeys,
       freeBrowserMode: false,
-      activeTextProvider:
-        activeProfile.freeBrowserMode && isTextCapable
-          ? newProvider
-          : activeProfile.activeTextProvider,
+      activeTextProvider: isTextCapable
+        ? newProvider
+        : activeProfile.activeTextProvider,
       activeImageProvider:
         activeProfile.freeBrowserMode && isImageCapable
           ? newProvider
           : activeProfile.activeImageProvider,
       activeVideoProvider: nextVideo,
     });
+    if (isTextCapable) {
+      if (newProvider === 'gemini') {
+        onSettingsChange({ ...settings, geminiKey: cleanKey, geminiTextModel: targetModel });
+      } else if (newProvider === 'openrouter') {
+        onSettingsChange({ ...settings, openrouterKey: cleanKey, openrouterTextModel: targetModel });
+      } else if (newProvider === 'openai') {
+        onSettingsChange({ ...settings, openaiKey: cleanKey, openaiTextModel: targetModel });
+      } else if (newProvider === 'anthropic') {
+        onSettingsChange({ ...settings, anthropicKey: cleanKey, anthropicTextModel: targetModel });
+      }
+      onToast?.(`Key saved & activated ${targetModel}`, 'success');
+    } else {
+      onToast?.(`${PROVIDER_META[newProvider].name} key saved`, 'success');
+    }
+    setPendingModelSelection(null);
     setNewLabel('');
     setNewKeyValue('');
+    // Immediately refresh live model catalog using the newly saved key
+    void refreshModelDirectory({
+      force: true,
+      geminiKey: newProvider === 'gemini' ? cleanKey : savedGeminiKey,
+      openrouterKey: newProvider === 'openrouter' ? cleanKey : savedOpenRouterKey,
+      openaiKey: newProvider === 'openai' ? cleanKey : savedOpenAIKey,
+      anthropicKey: newProvider === 'anthropic' ? cleanKey : savedAnthropicKey,
+    })
+      .then((next) => setDirectory(next))
+      .catch(() => {});
   };
 
   const handleSetDefault = (keyItem: VaultApiKey) => {
@@ -456,13 +678,20 @@ export function AccountVaultModal({
     );
   };
 
-  const focusAddKeyFor = (provider: KeyProviderId) => {
+  const focusAddKeyFor = (provider: KeyProviderId, modelId?: string) => {
+    setTab('keys');
     setNewProvider(provider);
-    setNewTextModel(PROVIDER_META[provider].defaultText);
+    const chosenModel = modelId?.trim() || PROVIDER_META[provider].defaultText;
+    setNewTextModel(chosenModel);
+    if (modelId?.trim()) {
+      setPendingModelSelection({ provider, modelId: modelId.trim() });
+    } else {
+      setPendingModelSelection(null);
+    }
     window.setTimeout(() => {
-      keyInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      addKeyFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       keyInputRef.current?.focus();
-    }, 60);
+    }, 80);
   };
 
   const handleCreateProfileSubmit = async () => {
@@ -527,7 +756,8 @@ export function AccountVaultModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+      data-lenis-prevent
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-black/75 p-4"
       onClick={onClose}
     >
       <div
@@ -536,11 +766,11 @@ export function AccountVaultModal({
         aria-modal="true"
         aria-labelledby="vault-modal-title"
         tabIndex={-1}
-        className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[#26272c] bg-[#141519] shadow-2xl focus:outline-none"
+        className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-[#26272c] bg-[#141519] shadow-2xl focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#26272c] px-6 py-4">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-4 border-b border-[#26272c] px-6 py-4">
           <div className="flex items-center gap-3">
             <ProfileAvatarIcon avatarId={activeProfile.avatarId} size={36} />
             <div>
@@ -583,7 +813,7 @@ export function AccountVaultModal({
         <div
           role="tablist"
           aria-label="Account and API vault tabs"
-          className="flex items-center gap-6 overflow-x-auto border-b border-[#26272c] bg-[#0d0e11] px-6"
+          className="flex shrink-0 items-center gap-6 overflow-x-auto border-b border-[#26272c] bg-[#0d0e11] px-6"
         >
           <button
             type="button"
@@ -623,6 +853,38 @@ export function AccountVaultModal({
           <button
             type="button"
             role="tab"
+            aria-selected={tab === 'models'}
+            onClick={() => setTab('models')}
+            className={`relative flex shrink-0 items-center gap-1.5 py-3 text-xs font-semibold ${
+              tab === 'models' ? 'text-[#f4f4f5]' : 'text-[#a1a1aa] hover:text-white'
+            }`}
+          >
+            <Layers className="h-3.5 w-3.5" strokeWidth={1.5} />
+            Text &amp; Directing Models ({directory.models.length})
+            {tab === 'models' && (
+              <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#f4f4f5]" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'video'}
+            onClick={() => setTab('video')}
+            className={`relative flex shrink-0 items-center gap-1.5 py-3 text-xs font-semibold ${
+              tab === 'video' ? 'text-[#f4f4f5]' : 'text-[#a1a1aa] hover:text-white'
+            }`}
+          >
+            <Film className="h-3.5 w-3.5" strokeWidth={1.5} />
+            Video Generators
+            {tab === 'video' && (
+              <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#f4f4f5]" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            role="tab"
             aria-selected={tab === 'profile'}
             onClick={() => setTab('profile')}
             className={`relative flex shrink-0 items-center gap-1.5 py-3 text-xs font-semibold ${
@@ -638,7 +900,10 @@ export function AccountVaultModal({
         </div>
 
         {/* Body */}
-        <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+        <div
+          data-lenis-prevent
+          className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-6 py-5"
+        >
           {tab === 'cloud' ? (
             <FirebaseAuthTab
               user={authUser}
@@ -655,6 +920,40 @@ export function AccountVaultModal({
                 onOpenProjects();
               }}
               onUserRefreshed={onAuthUserRefreshed}
+            />
+          ) : tab === 'models' ? (
+            <ModelDirectoryPanel
+              directory={directory}
+              refreshing={directoryRefreshing}
+              onRefresh={() => void handleRefreshDirectory(true)}
+              activeTextProvider={
+                activeProfile.freeBrowserMode ? 'browser' : activeProfile.activeTextProvider
+              }
+              activeGeminiModel={settings.geminiTextModel || DEFAULT_GEMINI_TEXT_MODEL}
+              activeOpenRouterModel={
+                settings.openrouterTextModel || DEFAULT_OPENROUTER_FREE_MODEL
+              }
+              activeOpenAIModel={settings.openaiTextModel || 'gpt-4o-mini'}
+              activeAnthropicModel={
+                settings.anthropicTextModel || 'claude-3-5-sonnet-20241022'
+              }
+              savedProviders={savedProviders}
+              onSelectModel={handleSelectDirectoryModel}
+              onRequestAddKey={(provider, modelId) => focusAddKeyFor(provider, modelId)}
+            />
+          ) : tab === 'video' ? (
+            <VideoGeneratorsPanel
+              activeVideoProvider={
+                activeProfile.freeBrowserMode
+                  ? 'none'
+                  : activeProfile.activeVideoProvider || 'none'
+              }
+              activeFalVideoModel={settings.falVideoModel || 'fal-ai/kling-video/v2/master/text-to-video'}
+              apiKeys={activeProfile.apiKeys}
+              savedKeyFlags={savedVideoKeyFlags}
+              onSelectLocalFree={handleSelectLocalFreeVideo}
+              onSelectPaidProvider={handleSelectPaidVideoProvider}
+              onRequestAddKey={(provider) => focusAddKeyFor(provider)}
             />
           ) : tab === 'keys' ? (
             <>
@@ -916,18 +1215,24 @@ export function AccountVaultModal({
                     className="h-9 rounded-lg border border-[#26272c] bg-[#0d0e11] px-3 text-xs text-[#f4f4f5]"
                   >
                     <option value="browser">Story Blueprints [Free]</option>
-                    <option value="gemini">Gemini Flash [Free Tier]</option>
+                    <option value="gemini">
+                      {`Google Gemini · ${settings.geminiTextModel || DEFAULT_GEMINI_TEXT_MODEL}`}
+                    </option>
                     <option value="openrouter">
                       {`OpenRouter · ${
                         !settings.openrouterTextModel ||
                         settings.openrouterTextModel.includes('llama-3.3') ||
                         settings.openrouterTextModel.includes('deepseek-r1')
-                          ? 'z-ai/glm-5.3:free'
+                          ? DEFAULT_OPENROUTER_FREE_MODEL
                           : settings.openrouterTextModel
                       }`}
                     </option>
-                    <option value="openai">OpenAI GPT [Paid]</option>
-                    <option value="anthropic">Claude [Paid]</option>
+                    <option value="openai">
+                      {`OpenAI · ${settings.openaiTextModel || 'gpt-4o-mini'} [Paid]`}
+                    </option>
+                    <option value="anthropic">
+                      {`Claude · ${settings.anthropicTextModel || 'claude-3-5-sonnet-20241022'} [Paid]`}
+                    </option>
                   </select>
                 </label>
 
@@ -1004,8 +1309,31 @@ export function AccountVaultModal({
                 </label>
               </div>
 
+              {/* Subtle Paid-Model Guardrail + Quick Jump to Live Model Directory */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.12] bg-[#0B0B0D] px-3.5 py-2.5 text-[11px] text-[#86868B]">
+                <span className="flex items-center gap-2">
+                  <Info className="h-3.5 w-3.5 shrink-0 text-[#0071E3]" strokeWidth={1.5} />
+                  <span>
+                    {activeTextIsPaid
+                      ? 'Paid model: uses your API billing credits.'
+                      : 'Gemini accepts both AQ. and AIza keys. Browse live free & paid pricing in the Model Directory.'}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setTab('models')}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/[0.14] bg-[#111114] px-3 py-1 text-[11px] font-medium text-[#F5F5F7] transition-colors hover:border-white/[0.28]"
+                >
+                  <Layers className="h-3 w-3" strokeWidth={1.5} />
+                  Browse Model Directory
+                </button>
+              </div>
+
               {/* Add New API Key Form */}
-              <div className="space-y-3 rounded-xl border border-[#26272c] bg-[#1b1c21] p-4">
+              <div
+                ref={addKeyFormRef}
+                className="space-y-3 rounded-xl border border-[#26272c] bg-[#1b1c21] p-4"
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-xs font-bold text-[#f4f4f5]">Add API Key to Vault</h3>
                   {newProvider === 'openrouter' && (
@@ -1025,13 +1353,31 @@ export function AccountVaultModal({
                   )}
                 </div>
 
+                {pendingModelSelection && pendingModelSelection.provider === newProvider && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#0071E3]/40 bg-[#0071E3]/[0.1] px-3 py-2 text-[11px] text-[#F5F5F7]">
+                    <span>
+                      Paste your key and click <strong>Save Key</strong> to automatically activate{' '}
+                      <span className="font-mono text-[#2997ff]">{pendingModelSelection.modelId}</span>.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setPendingModelSelection(null)}
+                      className="text-[10px] text-[#86868B] hover:text-[#F5F5F7]"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
                   <select
+                    aria-label="API provider"
                     value={newProvider}
                     onChange={(e) => {
                       const p = e.target.value as KeyProviderId;
                       setNewProvider(p);
                       setNewTextModel(PROVIDER_META[p].defaultText);
+                      setPendingModelSelection(null);
                     }}
                     className="h-9 rounded-lg border border-[#26272c] bg-[#0d0e11] px-2.5 text-xs text-[#f4f4f5] sm:col-span-3"
                   >
@@ -1046,6 +1392,7 @@ export function AccountVaultModal({
 
                   <input
                     type="text"
+                    aria-label="API key label"
                     value={newLabel}
                     onChange={(e) => setNewLabel(e.target.value)}
                     placeholder="Label (e.g. My Free Key)"
@@ -1055,6 +1402,7 @@ export function AccountVaultModal({
                   <input
                     ref={keyInputRef}
                     type="password"
+                    aria-label="API key value"
                     value={newKeyValue}
                     onChange={(e) => setNewKeyValue(e.target.value)}
                     placeholder={PROVIDER_META[newProvider].placeholder}
@@ -1113,7 +1461,10 @@ export function AccountVaultModal({
                               </button>
                             ))}
                           </div>
-                          <div className="max-h-36 space-y-0.5 overflow-y-auto">
+                          <div
+                            data-lenis-prevent
+                            className="max-h-36 space-y-0.5 overflow-y-auto overscroll-contain"
+                          >
                             {(orModels.length === 0
                               ? FEATURED_OPENROUTER_FREE_MODELS.map((id) => ({
                                   id,
@@ -1157,7 +1508,7 @@ export function AccountVaultModal({
                           setNewTextModel(val);
                           onSettingsChange({ ...settings, openrouterTextModel: val });
                         }}
-                        placeholder="e.g. z-ai/glm-5.3:free (falls back to openrouter/free)"
+                        placeholder={`e.g. ${DEFAULT_OPENROUTER_FREE_MODEL} or z-ai/glm-5.3:free`}
                         className="h-8 rounded-md border border-[#26272c] bg-[#0d0e11] px-2.5 font-mono text-[11px] text-[#f4f4f5] placeholder-[#71717a] focus:border-[#52525b] focus:outline-none"
                       />
                     </div>
@@ -1280,6 +1631,45 @@ export function AccountVaultModal({
                               {k.statusMessage && (
                                 <p className="mt-0.5 text-[10px] text-[#a1a1aa]">{k.statusMessage}</p>
                               )}
+                              {(k.status === 'invalid' || k.status === 'quota') && (() => {
+                                const friendly = describeApiError(
+                                  k.statusMessage || '',
+                                  k.provider,
+                                  k.provider === 'gemini'
+                                    ? settings.geminiTextModel || DEFAULT_GEMINI_TEXT_MODEL
+                                    : k.provider === 'openrouter'
+                                    ? settings.openrouterTextModel || DEFAULT_OPENROUTER_FREE_MODEL
+                                    : k.textModel
+                                );
+                                return (
+                                  <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-white/[0.1] bg-[#0B0B0D] px-3 py-2">
+                                    <p className="w-full text-[11px] leading-snug text-[#F5F5F7]">
+                                      {friendly.reason}
+                                    </p>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleSwitchToFreeFallback(
+                                          friendly.freeFallbackProvider,
+                                          friendly.freeFallbackModel
+                                        )
+                                      }
+                                      className="inline-flex h-7 items-center rounded-full bg-[#0071E3] px-3 text-[11px] font-medium text-white hover:bg-[#0077ED]"
+                                    >
+                                      {friendly.freeButtonLabel}
+                                    </button>
+                                    <a
+                                      href={friendly.dashboardUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex h-7 items-center gap-1 rounded-full border border-white/[0.14] bg-[#111114] px-3 text-[11px] font-medium text-[#F5F5F7] hover:border-white/[0.28]"
+                                    >
+                                      {friendly.dashboardLabel}
+                                      <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
+                                    </a>
+                                  </div>
+                                );
+                              })()}
                             </div>
 
                             <div className="flex flex-wrap items-center gap-1.5">
@@ -1570,6 +1960,52 @@ export function AccountVaultModal({
               </div>
             </div>
           )}
+        </div>
+
+        {/* Pinned Footer */}
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[#26272c] bg-[#141519] px-6 py-3">
+          <span className="text-[11px] text-[#a1a1aa]">
+            API keys stay stored locally in your browser.
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {tab === 'keys' && (
+              <>
+                <button
+                  type="button"
+                  disabled={!newKeyValue.trim()}
+                  onClick={handleAddKey}
+                  className="flex h-8 items-center gap-1.5 rounded-lg border border-[#26272c] bg-[#1b1c21] px-3 text-xs font-medium text-[#e4e4e7] transition-colors hover:border-[#3f4048] hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  Save Key
+                </button>
+                <button
+                  type="button"
+                  disabled={activeProfile.apiKeys.length === 0 || Boolean(testingId)}
+                  onClick={() => {
+                    const targetKey =
+                      activeProfile.apiKeys.find((k) => k.isDefault) ?? activeProfile.apiKeys[0];
+                    if (targetKey) void handleTestKey(targetKey);
+                  }}
+                  className="flex h-8 items-center gap-1.5 rounded-lg border border-[#26272c] bg-[#1b1c21] px-3 text-xs font-medium text-[#e4e4e7] transition-colors hover:border-[#3f4048] hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {testingId ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.5} />
+                  ) : (
+                    <Check className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  )}
+                  Test Key &amp; Model
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="h-8 rounded-lg bg-[#f4f4f5] px-4 text-xs font-semibold text-[#0d0e11] transition-colors hover:bg-white"
+            >
+              Close
+            </button>
+          </div>
         </div>
       </div>
     </div>

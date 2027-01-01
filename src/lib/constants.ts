@@ -131,10 +131,10 @@ export const NARRATOR_PRESETS: NarratorPreset[] = [
 export const DEFAULT_API_SETTINGS: ApiSettings = {
   freeBrowserMode: true,
   geminiKey: '',
-  geminiTextModel: 'gemini-2.5-flash',
+  geminiTextModel: 'gemini-3.5-flash-lite',
   geminiImageModel: 'gemini-nano-banana-3',
   openrouterKey: '',
-  openrouterTextModel: 'z-ai/glm-5.3:free',
+  openrouterTextModel: 'openrouter/free',
   openrouterImageModel: '',
   openaiKey: '',
   openaiTextModel: 'gpt-4o-mini',
@@ -543,9 +543,9 @@ export const STORY_IDEA_SEEDS = [
 ];
 
 export const FEATURED_OPENROUTER_FREE_MODELS = [
+  'openrouter/free',
   'z-ai/glm-5.3:free',
   'google/gemma-4-31b-it:free',
-  'openrouter/free',
 ];
 
 export function buildCharacterPrompt(

@@ -4,6 +4,7 @@ import {
   Check,
   Copy,
   Download,
+  ExternalLink,
   Film,
   Image as ImageIcon,
   KeyRound,
@@ -22,6 +23,7 @@ import {
 } from '../types/studio';
 import { generateImageWithProvider, generateVideoClipWithProvider } from '../lib/providers';
 import { chromaKeyRemoveBackground } from '../lib/voiceEngine';
+import { describeVideoApiError } from './VideoGeneratorsPanel';
 
 interface TabMediaStudioProps {
   settings: ApiSettings;
@@ -31,6 +33,7 @@ interface TabMediaStudioProps {
   onSaveAsset: (asset: StudioAsset) => void;
   onApplyToScene: (url: string, label: string, target: 'sprite' | 'background', videoUrl?: string) => void;
   onOpenApiKeys: () => void;
+  onSwitchToFreeVideoEngine?: () => void;
   onToast?: (message: string, variant?: 'success' | 'info' | 'warning' | 'error') => void;
 }
 
@@ -102,6 +105,7 @@ export function TabMediaStudio({
   onSaveAsset,
   onApplyToScene,
   onOpenApiKeys,
+  onSwitchToFreeVideoEngine,
   onToast,
 }: TabMediaStudioProps) {
   const [subMode, setSubMode] = useState<'photo' | 'video'>('photo');
@@ -120,6 +124,7 @@ export function TabMediaStudio({
   const [generating, setGenerating] = useState(false);
   const [cuttingOut, setCuttingOut] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorIsVideo, setErrorIsVideo] = useState(false);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [history, setHistory] = useState<GeneratedItem[]>([]);
   const [activeItem, setActiveItem] = useState<GeneratedItem | null>(null);
@@ -274,6 +279,7 @@ export function TabMediaStudio({
       onToast?.('AI video clip generated!', 'success');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Video generation failed.';
+      setErrorIsVideo(true);
       setErrorMsg(msg);
       onToast?.(msg, 'error');
     } finally {
@@ -650,11 +656,45 @@ export function TabMediaStudio({
               : 'Generate AI Video Clip'}
           </button>
 
-          {errorMsg && (
-            <p className="rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-[11px] text-rose-200">
-              {errorMsg}
-            </p>
-          )}
+          {errorMsg && (() => {
+            if (errorIsVideo && activeVidProvider) {
+              const friendly = describeVideoApiError(errorMsg, activeVidProvider);
+              return (
+                <div className="space-y-2 rounded-xl border border-white/[0.14] bg-[#0B0B0D] px-3.5 py-3 text-[11px] text-[#F5F5F7]">
+                  <p className="leading-snug text-[#F5F5F7]">{friendly.reason}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {onSwitchToFreeVideoEngine && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSwitchToFreeVideoEngine();
+                          setErrorMsg(null);
+                          setErrorIsVideo(false);
+                        }}
+                        className="inline-flex h-7 items-center rounded-full bg-[#0071E3] px-3 text-[11px] font-medium text-white hover:bg-[#0077ED]"
+                      >
+                        Switch Back to Free Local Engine
+                      </button>
+                    )}
+                    <a
+                      href={friendly.billingUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex h-7 items-center gap-1 rounded-full border border-white/[0.14] bg-[#111114] px-3 text-[11px] font-medium text-[#F5F5F7] hover:border-white/[0.28]"
+                    >
+                      {friendly.billingLabel}
+                      <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
+                    </a>
+                  </div>
+                </div>
+              );
+            }
+            return (
+              <p className="rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-[11px] text-rose-200">
+                {errorMsg}
+              </p>
+            );
+          })()}
         </div>
 
         {/* Right: Preview Stage & One-Click Actions */}

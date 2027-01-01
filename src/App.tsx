@@ -202,7 +202,7 @@ function createInitialStory(avatar: AvatarConfig): StoryProject {
 export default function App() {
   const [mode, setMode] = useState<StudioMode>(() => loadCreatorPrefs().mode ?? 'beginner');
   const [vaultModalOpen, setVaultModalOpen] = useState(false);
-  const [vaultInitialTab, setVaultInitialTab] = useState<'cloud' | 'keys' | 'profile'>('cloud');
+  const [vaultInitialTab, setVaultInitialTab] = useState<'cloud' | 'keys' | 'models' | 'video' | 'profile'>('cloud');
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
@@ -305,7 +305,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [mobileInspectorOpen]);
 
-  const openVault = (tab: 'cloud' | 'keys' | 'profile') => {
+  const openVault = (tab: 'cloud' | 'keys' | 'models' | 'video' | 'profile') => {
     setVaultInitialTab(tab);
     setVaultModalOpen(true);
   };
@@ -1241,6 +1241,9 @@ export default function App() {
     pushToast({ title: 'Redid last change', variant: 'info' });
   }, [pushToast]);
 
+  const isMobileInspectorBlocking =
+    mobileInspectorOpen && (typeof window === 'undefined' || window.innerWidth < 1024);
+
   const modeRef = useRef(mode);
   const scenesRef = useRef(story.scenes);
   const activeSceneIdRef = useRef(activeSceneId);
@@ -1249,7 +1252,7 @@ export default function App() {
     exportModalOpen ||
       vaultModalOpen ||
       settingsModalOpen ||
-      mobileInspectorOpen ||
+      isMobileInspectorBlocking ||
       introOpen
   );
   modeRef.current = mode;
@@ -1260,15 +1263,25 @@ export default function App() {
     exportModalOpen ||
     vaultModalOpen ||
     settingsModalOpen ||
-    mobileInspectorOpen ||
+    isMobileInspectorBlocking ||
     introOpen;
+
+  useEffect(() => {
+    if (!mobileInspectorOpen) return;
+    const onResize = () => {
+      if (window.innerWidth >= 1024) setMobileInspectorOpen(false);
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [mobileInspectorOpen]);
 
   // Global keyboard shortcuts (Ctrl+Z / Ctrl+Shift+Z Undo/Redo, plus Timeline Space & ArrowLeft/Right)
   useEffect(() => {
-    const isTextInputElement = (el: Element | null): boolean => {
+    const isTextInputElement = (el: EventTarget | null): boolean => {
       if (!el || !(el instanceof HTMLElement)) return false;
-      if (el.isContentEditable) return true;
       const tag = el.tagName?.toLowerCase();
+      if (tag === 'body' || tag === 'html') return false;
+      if (el.isContentEditable) return true;
       if (tag === 'textarea' || tag === 'select') return true;
       if (tag === 'input') {
         const inputType = ((el as HTMLInputElement).type || 'text').toLowerCase();
@@ -1279,13 +1292,13 @@ export default function App() {
       );
     };
 
-    const isRangeInputElement = (el: Element | null): boolean =>
+    const isRangeInputElement = (el: EventTarget | null): boolean =>
       Boolean(
         el instanceof HTMLInputElement && (el.type || '').toLowerCase() === 'range'
       );
 
     const onKeyDown = (e: KeyboardEvent) => {
-      const targetEl = e.target as Element | null;
+      const targetEl = e.target;
       const activeEl = document.activeElement;
       const isTextFocused = isTextInputElement(targetEl) || isTextInputElement(activeEl);
 
@@ -1307,7 +1320,12 @@ export default function App() {
       const scenesList = scenesRef.current;
       if (scenesList.length === 0) return;
 
-      if (e.code === 'Space' || e.key === ' ' || e.key === 'Spacebar') {
+      const isSpace =
+        e.code === 'Space' || e.key === ' ' || e.key === 'Spacebar' || e.key === 'Space';
+      const isArrowLeft = e.code === 'ArrowLeft' || e.key === 'ArrowLeft';
+      const isArrowRight = e.code === 'ArrowRight' || e.key === 'ArrowRight';
+
+      if (isSpace) {
         e.preventDefault();
         e.stopPropagation();
         if (e.repeat) return;
@@ -1320,19 +1338,15 @@ export default function App() {
         }
         const totalDur = scenesList.reduce((acc, s) => acc + Math.max(1, s.durationSec), 0);
         if (currentTimeRef.current >= Math.max(0, totalDur - 0.1)) {
+          currentTimeRef.current = 0;
           setCurrentTimeSec(0);
         }
         setIsPlaying((prev) => !prev);
-      } else if (
-        e.code === 'ArrowLeft' ||
-        e.key === 'ArrowLeft' ||
-        e.code === 'ArrowRight' ||
-        e.key === 'ArrowRight'
-      ) {
+      } else if (isArrowLeft || isArrowRight) {
         if (isRangeInputElement(targetEl) || isRangeInputElement(activeEl)) return;
         e.preventDefault();
         e.stopPropagation();
-        const dir = e.code === 'ArrowLeft' || e.key === 'ArrowLeft' ? -1 : 1;
+        const dir = isArrowLeft ? -1 : 1;
         if (e.shiftKey) {
           const foundIdx = scenesList.findIndex((s) => s.id === activeSceneIdRef.current);
           const idx = foundIdx >= 0 ? foundIdx : 0;
@@ -1342,6 +1356,8 @@ export default function App() {
           let start = 0;
           for (let i = 0; i < nextIdx; i++) start += Math.max(1, scenesList[i].durationSec);
           setIsPlaying(false);
+          activeSceneIdRef.current = target.id;
+          currentTimeRef.current = start;
           setActiveSceneId(target.id);
           setCurrentTimeSec(start);
         } else {
@@ -1350,11 +1366,13 @@ export default function App() {
             0,
             Math.min(Math.max(0, totalDur - 0.05), currentTimeRef.current + dir * 2)
           );
+          currentTimeRef.current = nextSec;
           setCurrentTimeSec(nextSec);
           let cursor = 0;
           for (let i = 0; i < scenesList.length; i++) {
             const dur = Math.max(1, scenesList[i].durationSec);
             if (nextSec < cursor + dur || i === scenesList.length - 1) {
+              activeSceneIdRef.current = scenesList[i].id;
               setActiveSceneId(scenesList[i].id);
               break;
             }
@@ -1366,20 +1384,25 @@ export default function App() {
 
     const onKeyUp = (e: KeyboardEvent) => {
       if (modeRef.current !== 'timeline' || anyModalOpenRef.current) return;
-      if (isTextInputElement(e.target as Element | null) || isTextInputElement(document.activeElement)) {
+      if (isTextInputElement(e.target) || isTextInputElement(document.activeElement)) {
         return;
       }
-      if (e.code === 'Space' || e.key === ' ' || e.key === 'Spacebar') {
+      if (
+        e.code === 'Space' ||
+        e.key === ' ' ||
+        e.key === 'Spacebar' ||
+        e.key === 'Space'
+      ) {
         e.preventDefault();
         e.stopPropagation();
       }
     };
 
-    document.addEventListener('keydown', onKeyDown, true);
-    document.addEventListener('keyup', onKeyUp, true);
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('keyup', onKeyUp, true);
     return () => {
-      document.removeEventListener('keydown', onKeyDown, true);
-      document.removeEventListener('keyup', onKeyUp, true);
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('keyup', onKeyUp, true);
     };
   }, [handleUndo, handleRedo]);
 
@@ -1775,6 +1798,19 @@ export default function App() {
                     handleUpdateProfile({ ...activeProfile, apiKeys: nextKeys });
                   }}
                   onOpenApiKeys={() => openVault('keys')}
+                  onSettingsChange={handleSettingsChange}
+                  onSwitchToFreeModel={(provider, modelId) => {
+                    handleSettingsChange(
+                      provider === 'gemini'
+                        ? { ...settings, geminiTextModel: modelId }
+                        : { ...settings, openrouterTextModel: modelId }
+                    );
+                    handleUpdateProfile({
+                      ...activeProfile,
+                      freeBrowserMode: false,
+                      activeTextProvider: provider,
+                    });
+                  }}
                   onSwitchCreatorMode={handleSwitchCreatorMode}
                   onToast={pushToast}
                 />
@@ -1834,7 +1870,14 @@ export default function App() {
                       }
                       setMode('timeline');
                     }}
-                    onOpenApiKeys={() => openVault('keys')}
+                    onOpenApiKeys={() => openVault('video')}
+                    onSwitchToFreeVideoEngine={() => {
+                      handleUpdateProfile({
+                        ...activeProfile,
+                        activeVideoProvider: 'none',
+                      });
+                      pushSimpleToast('Switched back to free 60fps Local Motion Engine', 'success');
+                    }}
                     onToast={pushSimpleToast}
                   />
                 </div>
@@ -1864,7 +1907,14 @@ export default function App() {
                     }
                     setMode('timeline');
                   }}
-                  onOpenApiKeys={() => openVault('keys')}
+                  onOpenApiKeys={() => openVault('video')}
+                  onSwitchToFreeVideoEngine={() => {
+                    handleUpdateProfile({
+                      ...activeProfile,
+                      activeVideoProvider: 'none',
+                    });
+                    pushSimpleToast('Switched back to free 60fps Local Motion Engine', 'success');
+                  }}
                   onToast={pushSimpleToast}
                 />
               )}
@@ -1961,7 +2011,8 @@ export default function App() {
       {/* Mobile Inspector Slide-Over */}
       {mobileInspectorOpen && (
         <div
-          className="studio-backdrop-enter fixed inset-0 z-40 flex justify-end bg-black/70 lg:hidden"
+          data-lenis-prevent
+          className="studio-backdrop-enter fixed inset-0 z-40 flex justify-end overscroll-contain bg-black/70 lg:hidden"
           onClick={() => setMobileInspectorOpen(false)}
         >
           <div

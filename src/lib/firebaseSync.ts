@@ -45,7 +45,16 @@ const VALID_TEXT_PROVIDERS: TextProvider[] = [
   'anthropic',
 ];
 
-const VALID_IMAGE_PROVIDERS: ImageProvider[] = ['browser', 'gemini', 'openrouter', 'openai'];
+const VALID_IMAGE_PROVIDERS: ImageProvider[] = ['browser', 'gemini', 'openrouter', 'openai', 'fal'];
+const VALID_LENGTH_MINUTES = [1, 5, 10, 20, 30, 60, 80] as const;
+type ValidCloudLengthMinutes = (typeof VALID_LENGTH_MINUTES)[number];
+
+function normalizeLengthMinutes(raw: number | undefined): ValidCloudLengthMinutes {
+  if (typeof raw === 'number' && (VALID_LENGTH_MINUTES as readonly number[]).includes(raw)) {
+    return raw as ValidCloudLengthMinutes;
+  }
+  return 5;
+}
 
 export interface CloudUserProfileDoc {
   ownerId: string;
@@ -83,7 +92,7 @@ export interface CloudProjectDoc {
   protagonistName: string;
   mode: 'offline' | 'api';
   styleId: HandDrawnStyleId;
-  lengthMinutes: 1 | 5 | 10 | 20;
+  lengthMinutes: ValidCloudLengthMinutes;
   narratorPreset: NarratorPresetId;
   subtitleStyle: SubtitleStyleId;
   sceneCount: number;
@@ -237,6 +246,8 @@ export async function upsertCloudProject(
       ? record.project.styleId
       : 'manhwa';
 
+  const safeLengthMinutes = normalizeLengthMinutes(record.project.lengthMinutes);
+
   try {
     const existingSnap = await getDoc(ref);
     if (existingSnap.exists()) {
@@ -245,7 +256,7 @@ export async function upsertCloudProject(
         protagonistName: safeProtagonist,
         mode: safeMode,
         styleId: normalizedStyle,
-        lengthMinutes: record.project.lengthMinutes || 5,
+        lengthMinutes: safeLengthMinutes,
         narratorPreset: record.project.narratorPreset || 'storyteller',
         subtitleStyle: record.project.subtitleStyle || 'youtube',
         sceneCount: compactScenes.length,
@@ -261,7 +272,7 @@ export async function upsertCloudProject(
         protagonistName: safeProtagonist,
         mode: safeMode,
         styleId: normalizedStyle,
-        lengthMinutes: record.project.lengthMinutes || 5,
+        lengthMinutes: safeLengthMinutes,
         narratorPreset: record.project.narratorPreset || 'storyteller',
         subtitleStyle: record.project.subtitleStyle || 'youtube',
         sceneCount: compactScenes.length,
@@ -299,11 +310,9 @@ export async function fetchCloudProjects(user: User): Promise<CloudProjectDoc[]>
           styleId: (data.styleId === 'webcomic' || data.styleId === 'flash'
             ? data.styleId
             : 'manhwa') as HandDrawnStyleId,
-          lengthMinutes: ([1, 5, 10, 20].includes(data.lengthMinutes) ? data.lengthMinutes : 5) as
-            | 1
-            | 5
-            | 10
-            | 20,
+          lengthMinutes: normalizeLengthMinutes(
+            typeof data.lengthMinutes === 'number' ? data.lengthMinutes : undefined
+          ),
           narratorPreset: (data.narratorPreset || 'storyteller') as NarratorPresetId,
           subtitleStyle: (data.subtitleStyle || 'youtube') as SubtitleStyleId,
           sceneCount: typeof data.sceneCount === 'number' ? data.sceneCount : 0,

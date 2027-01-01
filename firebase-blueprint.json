@@ -48,7 +48,7 @@
         },
         "activeImageProvider": {
           "type": "string",
-          "enum": ["browser", "gemini", "openrouter", "openai"],
+          "enum": ["browser", "gemini", "openrouter", "openai", "fal"],
           "description": "Active artwork generation provider preference."
         },
         "createdAt": {
@@ -110,7 +110,7 @@
         },
         "lengthMinutes": {
           "type": "number",
-          "enum": [1, 5, 10, 20],
+          "enum": [1, 5, 10, 20, 30, 60, 80],
           "description": "Target episode length in minutes."
         },
         "narratorPreset": {
