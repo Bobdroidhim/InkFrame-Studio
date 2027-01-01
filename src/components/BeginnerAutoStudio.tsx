@@ -621,7 +621,8 @@ export function BeginnerAutoStudio({
         const renderedThumb = await renderYouTubeThumbnailDataUrl(
           finalProject,
           autoHook,
-          thumbStyle
+          thumbStyle,
+          avatarConfig
         );
         setThumbUrl(renderedThumb);
       } catch {
@@ -1822,7 +1823,8 @@ export function BeginnerAutoStudio({
                           const next = await renderYouTubeThumbnailDataUrl(
                             builtProjectRef,
                             thumbHook,
-                            thumbStyle
+                            thumbStyle,
+                            avatarConfig
                           );
                           setThumbUrl(next);
                         } finally {

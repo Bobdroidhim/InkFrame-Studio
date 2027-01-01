@@ -97,6 +97,10 @@ import { applyIFNationDirectorPreset } from './lib/autoDirector';
 import { regenerateSingleVectorScene } from './lib/vectorDirectorPipeline';
 import { TabMediaStudio } from './components/TabMediaStudio';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import {
+  IntroLandingScreen,
+  IntroShowcasePreset,
+} from './components/IntroLandingScreen';
 
 const RAIL_ITEMS: Array<{
   id: StudioMode;
@@ -204,6 +208,15 @@ export default function App() {
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
 
+  // Pillowfort-inspired first-visit intro persistence
+  const [introOpen, setIntroOpen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('inkframe_skip_intro_v1') !== 'true';
+    } catch {
+      return false;
+    }
+  });
+
   // First-visit animated tutorial persistence
   const [tutorialDismissed, setTutorialDismissed] = useState<boolean>(() => {
     try {
@@ -214,7 +227,8 @@ export default function App() {
   });
   const [tutorialOpen, setTutorialOpen] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('inkframe_tutorial_dismissed_v1') !== 'true';
+      const skipIntro = localStorage.getItem('inkframe_skip_intro_v1') === 'true';
+      return skipIntro && localStorage.getItem('inkframe_tutorial_dismissed_v1') !== 'true';
     } catch {
       return false;
     }
@@ -1278,19 +1292,30 @@ export default function App() {
   const activeSceneIdRef = useRef(activeSceneId);
   const currentTimeRef = useRef(currentTimeSec);
   const anyModalOpenRef = useRef(
-    exportModalOpen || vaultModalOpen || settingsModalOpen || tutorialOpen
+    exportModalOpen ||
+      vaultModalOpen ||
+      settingsModalOpen ||
+      tutorialOpen ||
+      mobileInspectorOpen ||
+      introOpen
   );
   modeRef.current = mode;
   scenesRef.current = story.scenes;
   activeSceneIdRef.current = activeSceneId;
   currentTimeRef.current = currentTimeSec;
   anyModalOpenRef.current =
-    exportModalOpen || vaultModalOpen || settingsModalOpen || tutorialOpen;
+    exportModalOpen ||
+    vaultModalOpen ||
+    settingsModalOpen ||
+    tutorialOpen ||
+    mobileInspectorOpen ||
+    introOpen;
 
   // Global keyboard shortcuts (Ctrl+Z / Ctrl+Shift+Z Undo/Redo, plus Timeline Space & ArrowLeft/Right)
   useEffect(() => {
-    const isEditableElement = (el: HTMLElement | null): boolean => {
-      if (!el) return false;
+    const isEditableElement = (el: Element | null): boolean => {
+      if (!el || !(el instanceof HTMLElement)) return false;
+      if (el.isContentEditable) return true;
       const tag = el.tagName?.toLowerCase();
       if (tag === 'input' || tag === 'textarea' || tag === 'select') return true;
       return Boolean(
@@ -1299,8 +1324,9 @@ export default function App() {
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
-      const targetEl = (e.target as HTMLElement | null) ?? (document.activeElement as HTMLElement | null);
-      const isEditable = isEditableElement(targetEl);
+      const targetEl = e.target as Element | null;
+      const activeEl = document.activeElement;
+      const isEditable = isEditableElement(targetEl) || isEditableElement(activeEl);
 
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !isEditable) {
         if (e.shiftKey) {
@@ -1323,14 +1349,27 @@ export default function App() {
       if (e.code === 'Space' || e.key === ' ') {
         e.preventDefault();
         e.stopPropagation();
-        if (targetEl?.tagName?.toLowerCase() === 'button') {
-          targetEl.blur();
-        }
-        setIsPlaying((prev) => !prev);
-      } else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+        if (e.repeat) return;
+        const btnTarget = targetEl instanceof HTMLElement ? targetEl.closest('button') : null;
+        const btnActive = activeEl instanceof HTMLElement ? activeEl.closest('button') : null;
+        btnTarget?.blur();
+        btnActive?.blur();
+        const totalDur = scenesList.reduce((acc, s) => acc + Math.max(1, s.durationSec), 0);
+        setIsPlaying((prev) => {
+          if (!prev && currentTimeRef.current >= Math.max(0, totalDur - 0.1)) {
+            setCurrentTimeSec(0);
+          }
+          return !prev;
+        });
+      } else if (
+        e.code === 'ArrowLeft' ||
+        e.key === 'ArrowLeft' ||
+        e.code === 'ArrowRight' ||
+        e.key === 'ArrowRight'
+      ) {
         e.preventDefault();
         e.stopPropagation();
-        const dir = e.code === 'ArrowLeft' ? -1 : 1;
+        const dir = e.code === 'ArrowLeft' || e.key === 'ArrowLeft' ? -1 : 1;
         if (e.shiftKey) {
           const foundIdx = scenesList.findIndex((s) => s.id === activeSceneIdRef.current);
           const idx = foundIdx >= 0 ? foundIdx : 0;
@@ -1344,7 +1383,10 @@ export default function App() {
           setCurrentTimeSec(start);
         } else {
           const totalDur = scenesList.reduce((acc, s) => acc + Math.max(1, s.durationSec), 0);
-          const nextSec = Math.max(0, Math.min(Math.max(0, totalDur - 0.05), currentTimeRef.current + dir * 2));
+          const nextSec = Math.max(
+            0,
+            Math.min(Math.max(0, totalDur - 0.05), currentTimeRef.current + dir * 2)
+          );
           setCurrentTimeSec(nextSec);
           let cursor = 0;
           for (let i = 0; i < scenesList.length; i++) {
@@ -1361,8 +1403,9 @@ export default function App() {
 
     const onKeyUp = (e: KeyboardEvent) => {
       if (modeRef.current !== 'timeline' || anyModalOpenRef.current) return;
-      const targetEl = (e.target as HTMLElement | null) ?? (document.activeElement as HTMLElement | null);
-      if (isEditableElement(targetEl)) return;
+      if (isEditableElement(e.target as Element | null) || isEditableElement(document.activeElement)) {
+        return;
+      }
       if (e.code === 'Space' || e.key === ' ') {
         e.preventDefault();
         e.stopPropagation();
@@ -1376,6 +1419,61 @@ export default function App() {
       window.removeEventListener('keyup', onKeyUp, true);
     };
   }, [handleUndo, handleRedo]);
+
+  const handleEnterStudioFromIntro = () => {
+    try {
+      localStorage.setItem('inkframe_skip_intro_v1', 'true');
+    } catch {
+      // Ignore storage error
+    }
+    setIntroOpen(false);
+    setMode('beginner');
+  };
+
+  const handleRemixIntroPreset = (preset: IntroShowcasePreset) => {
+    try {
+      localStorage.setItem('inkframe_skip_intro_v1', 'true');
+    } catch {
+      // Ignore storage error
+    }
+    setIntroOpen(false);
+    setStory((prev) => ({
+      ...prev,
+      title: preset.title,
+      completeAiPrompt: preset.prompt,
+      protagonistName: preset.heroName,
+      visualRenderMode: 'vector-puppet',
+      autoBuildMode: 'complete-ai',
+      updatedAt: Date.now(),
+    }));
+    setMode('beginner');
+    pushToast({
+      title: 'Showcase story loaded into Auto-Studio',
+      detail: 'Click Build Full Film to generate this Vector Puppet episode.',
+      variant: 'info',
+    });
+  };
+
+  const handleReplayIntro = () => {
+    try {
+      localStorage.removeItem('inkframe_skip_intro_v1');
+    } catch {
+      // Ignore storage error
+    }
+    setIntroOpen(true);
+  };
+
+  if (introOpen) {
+    return (
+      <>
+        <IntroLandingScreen
+          onEnterStudio={handleEnterStudioFromIntro}
+          onRemixPreset={handleRemixIntroPreset}
+        />
+        <ToastHost toasts={toasts} onDismiss={dismissToast} />
+      </>
+    );
+  }
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-[#0b0d11] text-[#f1f5f9]">
@@ -1963,6 +2061,7 @@ export default function App() {
           setStory((prev) => ({ ...prev, subtitleStyle, updatedAt: Date.now() }))
         }
         onLaunchTutorial={() => setTutorialOpen(true)}
+        onReplayIntro={handleReplayIntro}
         onOpenApiKeys={() => openVault('keys')}
         onResetProject={handleResetProject}
       />

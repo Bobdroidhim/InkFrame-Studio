@@ -12,6 +12,7 @@ interface SettingsModalProps {
   subtitleStyle: SubtitleStyleId;
   onSubtitleStyleChange: (style: SubtitleStyleId) => void;
   onLaunchTutorial: () => void;
+  onReplayIntro?: () => void;
   onOpenApiKeys: () => void;
   onResetProject: () => void;
 }
@@ -24,6 +25,7 @@ export function SettingsModal({
   subtitleStyle,
   onSubtitleStyleChange,
   onLaunchTutorial,
+  onReplayIntro,
   onOpenApiKeys,
   onResetProject,
 }: SettingsModalProps) {
@@ -67,17 +69,32 @@ export function SettingsModal({
             <p className="text-xs leading-relaxed text-[#d4dae4]">
               Replay the animated 5-step walkthrough covering free API keys, 1-Click Beginner Mode, poses, lip-sync, and video export.
             </p>
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onLaunchTutorial();
-              }}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#6366f1] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#818cf8]"
-            >
-              <Sparkles className="h-4 w-4" />
-              View Animated Tutorial / Quick-Start Guide
-            </button>
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onLaunchTutorial();
+                }}
+                className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#6366f1] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#818cf8]"
+              >
+                <Sparkles className="h-4 w-4" />
+                View Animated Tutorial / Quick-Start Guide
+              </button>
+              {onReplayIntro && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onReplayIntro();
+                  }}
+                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#3a4254] bg-[#171a21] px-4 py-2 text-xs font-semibold text-[#e2e8f0] hover:border-indigo-400 hover:text-white"
+                >
+                  <RotateCcw className="h-3.5 w-3.5 text-indigo-300" />
+                  Replay Intro
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Startup Toggle */}

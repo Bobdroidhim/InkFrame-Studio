@@ -1,3 +1,4 @@
+import DOMPurify from 'dompurify';
 import type {
   AvatarConfig,
   ExpressionId,
@@ -11,9 +12,158 @@ import type {
 
 const INK_COLOR = '#111319';
 
+const ALLOWED_SVG_TAGS = new Set([
+  'svg',
+  'g',
+  'defs',
+  'lineargradient',
+  'radialgradient',
+  'stop',
+  'clippath',
+  'mask',
+  'rect',
+  'circle',
+  'ellipse',
+  'path',
+  'polygon',
+  'polyline',
+  'line',
+  'title',
+  'desc',
+]);
+
+const ALLOWED_SVG_ATTRS = new Set([
+  'xmlns',
+  'viewbox',
+  'id',
+  'x',
+  'y',
+  'x1',
+  'y1',
+  'x2',
+  'y2',
+  'cx',
+  'cy',
+  'r',
+  'rx',
+  'ry',
+  'width',
+  'height',
+  'd',
+  'points',
+  'fill',
+  'fill-opacity',
+  'fill-rule',
+  'stroke',
+  'stroke-width',
+  'stroke-linecap',
+  'stroke-linejoin',
+  'stroke-dasharray',
+  'stroke-opacity',
+  'opacity',
+  'transform',
+  'offset',
+  'stop-color',
+  'stop-opacity',
+  'gradientunits',
+  'gradienttransform',
+  'clip-path',
+  'clip-rule',
+  'aria-label',
+  'role',
+  'preserveaspectratio',
+]);
+
+const GRAPHIC_PRIMITIVE_RE = /<(?:[a-z0-9_-]+:)?(?:rect|circle|ellipse|path|polygon|polyline|line|g)\b/i;
+
+function isSafeAttributeValue(attrLower: string, value: string): boolean {
+  const v = value.trim();
+  const vLower = v.toLowerCase();
+  if (
+    vLower.includes('javascript:') ||
+    vLower.includes('vbscript:') ||
+    vLower.includes('data:') ||
+    vLower.includes('http://') ||
+    vLower.includes('https://') ||
+    vLower.includes('//')
+  ) {
+    return false;
+  }
+  if ((attrLower === 'fill' || attrLower === 'stroke' || attrLower === 'clip-path') && /url\(/i.test(v)) {
+    return /^url\(\s*#[a-zA-Z0-9_-]+\s*\)$/.test(v);
+  }
+  return true;
+}
+
+function scrubUnsafePatternsIteratively(input: string): string {
+  let prev = '';
+  let curr = input;
+  let guard = 0;
+  while (curr !== prev && guard < 10) {
+    prev = curr;
+    guard += 1;
+    curr = curr
+      .replace(/<\?xml[\s\S]*?\?>/gi, '')
+      .replace(/<!DOCTYPE[\s\S]*?>/gi, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      // Strip dangerous tags including namespaced variants like <svg:script> or nested reconstructions
+      .replace(
+        /<(?:[a-z0-9_-]+:)?(?:script|foreignObject|iframe|object|embed|applet|link|meta|style|animate[a-z]*|set|use|image|audio|video|a)\b[^>]*>[\s\S]*?<\/(?:[a-z0-9_-]+:)?(?:script|foreignObject|iframe|object|embed|applet|link|meta|style|animate[a-z]*|set|use|image|audio|video|a)>/gi,
+        ''
+      )
+      .replace(
+        /<\/?(?:[a-z0-9_-]+:)?(?:script|foreignObject|iframe|object|embed|applet|link|meta|style|animate[a-z]*|set|use|image|audio|video|a)\b[^>]*\/?>/gi,
+        ''
+      )
+      .replace(/\s+on[a-z0-9_-]*\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+      .replace(/\s+(?:[a-z0-9_-]+:)?(?:href|src|style)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+      .replace(/url\(\s*['"]?(?:https?:|\/\/|javascript:|vbscript:|data:)[^)]*\)/gi, 'none')
+      .replace(/(?:javascript|vbscript|data)\s*:/gi, '');
+  }
+  return curr;
+}
+
+function filterSvgDomTree(svgEl: SVGSVGElement): void {
+  const walk = (node: Element) => {
+    const children = Array.from(node.children);
+    for (const child of children) {
+      const local = (child.localName || child.tagName.replace(/^[^:]+:/, '')).toLowerCase();
+      if (!ALLOWED_SVG_TAGS.has(local)) {
+        child.remove();
+        continue;
+      }
+      // Strip non-allowlisted or dangerous attributes
+      for (const attr of Array.from(child.attributes)) {
+        const attrLower = attr.name.toLowerCase();
+        if (
+          attrLower.startsWith('on') ||
+          !ALLOWED_SVG_ATTRS.has(attrLower) ||
+          !isSafeAttributeValue(attrLower, attr.value)
+        ) {
+          child.removeAttribute(attr.name);
+        }
+      }
+      walk(child);
+    }
+  };
+
+  for (const attr of Array.from(svgEl.attributes)) {
+    const attrLower = attr.name.toLowerCase();
+    if (
+      attrLower.startsWith('on') ||
+      !ALLOWED_SVG_ATTRS.has(attrLower) ||
+      !isSafeAttributeValue(attrLower, attr.value)
+    ) {
+      svgEl.removeAttribute(attr.name);
+    }
+  }
+  walk(svgEl);
+}
+
 /**
  * Strictly sanitizes LLM-generated or user-supplied inline SVG markup before rendering.
- * Strips scripts, event handlers, foreignObject, animations, embeds, and external URLs.
+ * Uses DOMPurify SVG profile + strict DOMParser element/attribute allowlist (and iterative fallback)
+ * to strip nested tags, namespaced <svg:script>, on* handlers, <foreignObject>, and external URLs.
  */
 export function sanitizeSvgMarkup(
   rawSvg: string,
@@ -26,56 +176,112 @@ export function sanitizeSvgMarkup(
 
   if (!rawSvg || typeof rawSvg !== 'string') return fallback;
 
-  let cleaned = rawSvg
-    // Strip XML/DOCTYPE headers & comments
-    .replace(/<\?xml[\s\S]*?\?>/gi, '')
-    .replace(/<!DOCTYPE[\s\S]*?>/gi, '')
-    .replace(/<!--[\s\S]*?-->/g, '')
-    // Strip dangerous container elements completely
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
-    .replace(/<script\b[^>]*\/?>/gi, '')
-    .replace(/<foreignObject\b[^>]*>[\s\S]*?<\/foreignObject>/gi, '')
-    .replace(/<foreignObject\b[^>]*\/?>/gi, '')
-    .replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, '')
-    .replace(/<object\b[^>]*>[\s\S]*?<\/object>/gi, '')
-    .replace(/<embed\b[^>]*\/?>/gi, '')
-    .replace(/<applet\b[^>]*>[\s\S]*?<\/applet>/gi, '')
-    .replace(/<link\b[^>]*\/?>/gi, '')
-    .replace(/<meta\b[^>]*\/?>/gi, '')
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
-    .replace(/<animate[a-z]*\b[^>]*>[\s\S]*?<\/animate[a-z]*>/gi, '')
-    .replace(/<animate[a-z]*\b[^>]*\/?>/gi, '')
-    .replace(/<set\b[^>]*\/?>/gi, '')
-    // Strip any inline on* event handlers (quoted or unquoted)
-    .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    // Strip dangerous URI attributes & external links
-    .replace(/\s+(?:xlink:)?href\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, (match) => {
-      return /#[\w-]+/.test(match) && !/(?:https?:|\/\/|javascript:|vbscript:|data:)/i.test(match)
-        ? match
-        : '';
-    })
-    .replace(/\s+src\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/url\(\s*['"]?(?:https?:|\/\/|javascript:|vbscript:|data:)[^)]*\)/gi, 'none')
-    .replace(/(?:javascript|vbscript):/gi, '');
+  // Iterative pre-scrub kills nested <sc<script>ript> and namespaced tags before parsing
+  let preCleaned = scrubUnsafePatternsIteratively(rawSvg);
+  const svgStartMatch = preCleaned.match(/<(?:[a-z0-9_-]+:)?svg\b[\s\S]*<\/(?:[a-z0-9_-]+:)?svg>/i);
+  if (!svgStartMatch) return fallback;
+  preCleaned = svgStartMatch[0];
 
-  const svgMatch = cleaned.match(/<svg\b[^>]*>[\s\S]*?<\/svg>/i);
-  if (!svgMatch) return fallback;
-  cleaned = svgMatch[0];
+  // Browser path: DOMPurify (SVG profile) + strict DOMParser tag/attribute allowlist
+  if (typeof window !== 'undefined' && typeof DOMParser !== 'undefined') {
+    try {
+      const purifier = DOMPurify;
+      const purified =
+        typeof purifier?.sanitize === 'function'
+          ? purifier.sanitize(preCleaned, {
+              USE_PROFILES: { svg: true, svgFilters: false },
+              FORBID_TAGS: [
+                'script',
+                'foreignObject',
+                'iframe',
+                'object',
+                'embed',
+                'applet',
+                'link',
+                'meta',
+                'style',
+                'animate',
+                'animateTransform',
+                'animateMotion',
+                'set',
+                'use',
+                'image',
+                'audio',
+                'video',
+                'a',
+              ],
+              FORBID_ATTR: [
+                'onload',
+                'onclick',
+                'onerror',
+                'onmouseover',
+                'onfocus',
+                'onmouseenter',
+                'onbegin',
+                'onend',
+                'href',
+                'xlink:href',
+                'src',
+                'style',
+              ],
+            })
+          : preCleaned;
 
-  // Ensure safe xmlns and numeric viewBox
-  if (!/xmlns\s*=\s*["']http:\/\/www\.w3\.org\/2000\/svg["']/i.test(cleaned)) {
-    cleaned = cleaned.replace(/<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(purified, 'image/svg+xml');
+      const parserError = doc.querySelector('parsererror');
+      const root = doc.documentElement;
+      if (!parserError && root && root.localName.toLowerCase() === 'svg') {
+        const svgEl = root as unknown as SVGSVGElement;
+        filterSvgDomTree(svgEl);
+        svgEl.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+        if (!svgEl.getAttribute('viewBox')) {
+          svgEl.setAttribute('viewBox', defaultViewBox);
+        }
+        let serialized = new XMLSerializer().serializeToString(svgEl);
+        serialized = scrubUnsafePatternsIteratively(serialized);
+        if (GRAPHIC_PRIMITIVE_RE.test(serialized)) {
+          return serialized;
+        }
+      }
+    } catch {
+      // Fall through to strict iterative tag-allowlist cleaner
+    }
   }
-  if (!/viewBox\s*=/i.test(cleaned)) {
-    cleaned = cleaned.replace(/<svg\b/i, `<svg viewBox="${defaultViewBox}"`);
-  }
 
-  // Must contain at least one geometric vector primitive to avoid empty broken SVGs
-  if (!/<(?:rect|circle|ellipse|path|polygon|polyline|line|g)\b/i.test(cleaned)) {
+  // Headless / fallback path: enforce strict tag allowlist via tag-token filter
+  let strictHeadless = scrubUnsafePatternsIteratively(preCleaned).replace(
+    /<\/?([a-z0-9_-]+:)?([a-zA-Z0-9_-]+)([^>]*)>/gi,
+    (full, _ns, tagName: string, attrs: string) => {
+      const tagLower = tagName.toLowerCase();
+      if (!ALLOWED_SVG_TAGS.has(tagLower)) return '';
+      if (full.startsWith('</')) return `</${tagLower}>`;
+      const isSelfClose = full.endsWith('/>');
+      const cleanAttrs: string[] = [];
+      const attrRegex = /([a-zA-Z_:][a-zA-Z0-9_.:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+      let m: RegExpExecArray | null;
+      while ((m = attrRegex.exec(attrs)) !== null) {
+        const aName = m[1].toLowerCase();
+        const aVal = m[2] ?? m[3] ?? '';
+        if (!aName.startsWith('on') && ALLOWED_SVG_ATTRS.has(aName) && isSafeAttributeValue(aName, aVal)) {
+          cleanAttrs.push(`${m[1]}="${aVal.replace(/"/g, '&quot;')}"`);
+        }
+      }
+      const attrStr = cleanAttrs.length > 0 ? ` ${cleanAttrs.join(' ')}` : '';
+      return `<${tagLower}${attrStr}${isSelfClose ? '/>' : '>'}`;
+    }
+  );
+
+  if (!/xmlns\s*=\s*["']http:\/\/www\.w3\.org\/2000\/svg["']/i.test(strictHeadless)) {
+    strictHeadless = strictHeadless.replace(/<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+  }
+  if (!/viewBox\s*=/i.test(strictHeadless)) {
+    strictHeadless = strictHeadless.replace(/<svg\b/i, `<svg viewBox="${defaultViewBox}"`);
+  }
+  if (!GRAPHIC_PRIMITIVE_RE.test(strictHeadless)) {
     return fallback;
   }
-
-  return cleaned;
+  return strictHeadless;
 }
 
 export function svgMarkupToDataUrl(svgMarkup: string): string {
@@ -254,6 +460,45 @@ export function generateSafeVectorPropSvg(propId: string, label = ''): string {
       <rect x="78" y="58" width="164" height="90" rx="6" fill="#a5b4fc" stroke="${INK_COLOR}" stroke-width="4"/>
       <polygon points="44,164 276,164 294,194 26,194" fill="#94a3b8" stroke="${INK_COLOR}" stroke-width="6"/>
     `;
+  } else if (key === 'book') {
+    inner = `
+      <rect x="72" y="34" width="176" height="156" rx="10" fill="#4f46e5" stroke="${INK_COLOR}" stroke-width="6"/>
+      <rect x="72" y="34" width="28" height="156" rx="6" fill="#3730a3" stroke="${INK_COLOR}" stroke-width="5"/>
+      <rect x="120" y="64" width="102" height="32" rx="6" fill="#fef08a" stroke="${INK_COLOR}" stroke-width="4"/>
+      <polygon points="196,190 218,190 218,214 207,204 196,214" fill="#f43f5e" stroke="${INK_COLOR}" stroke-width="4"/>
+    `;
+  } else if (key === 'trophy') {
+    inner = `
+      <path d="M98 44 L222 44 L206 122 Q160 156 114 122 Z" fill="#facc15" stroke="${INK_COLOR}" stroke-width="6"/>
+      <rect x="146" y="138" width="28" height="36" fill="#eab308" stroke="${INK_COLOR}" stroke-width="5"/>
+      <rect x="112" y="172" width="96" height="26" rx="6" fill="#78350f" stroke="${INK_COLOR}" stroke-width="5"/>
+    `;
+  } else if (key === 'coffee-cup') {
+    inner = `
+      <path d="M92 84 L208 84 L194 176 Q150 190 106 176 Z" fill="#ffffff" stroke="${INK_COLOR}" stroke-width="6"/>
+      <path d="M204 98 Q238 98 238 128 Q238 154 198 154" fill="none" stroke="${INK_COLOR}" stroke-width="8"/>
+      <rect x="86" y="72" width="128" height="18" rx="8" fill="#cbd5e1" stroke="${INK_COLOR}" stroke-width="5"/>
+      <path d="M126 54 Q134 36 126 22 M162 54 Q170 36 162 22" fill="none" stroke="#94a3b8" stroke-width="5" stroke-linecap="round"/>
+    `;
+  } else if (key === 'megaphone') {
+    inner = `
+      <polygon points="74,98 214,44 214,172 74,126" fill="#f43f5e" stroke="${INK_COLOR}" stroke-width="6"/>
+      <rect x="94" y="128" width="28" height="58" rx="8" fill="#334155" stroke="${INK_COLOR}" stroke-width="5"/>
+      <path d="M236 82 Q256 108 236 134 M258 68 Q284 108 258 148" fill="none" stroke="#facc15" stroke-width="6" stroke-linecap="round"/>
+    `;
+  } else if (key === 'briefcase') {
+    inner = `
+      <rect x="60" y="68" width="200" height="130" rx="14" fill="#78350f" stroke="${INK_COLOR}" stroke-width="6"/>
+      <rect x="122" y="42" width="76" height="28" rx="8" fill="none" stroke="${INK_COLOR}" stroke-width="7"/>
+      <line x1="60" y1="118" x2="260" y2="118" stroke="${INK_COLOR}" stroke-width="5"/>
+      <rect x="146" y="108" width="28" height="22" rx="4" fill="#facc15" stroke="${INK_COLOR}" stroke-width="4"/>
+    `;
+  } else if (key === 'chalkboard') {
+    inner = `
+      <rect x="46" y="40" width="228" height="142" rx="8" fill="#1e3a2f" stroke="#b45309" stroke-width="9"/>
+      <line x1="80" y1="84" x2="210" y2="84" stroke="#f8fafc" stroke-width="6" stroke-linecap="round"/>
+      <line x1="80" y1="120" x2="176" y2="120" stroke="#facc15" stroke-width="6" stroke-linecap="round"/>
+    `;
   } else {
     inner = `
       <rect x="68" y="54" width="184" height="116" rx="18" fill="#facc15" stroke="${INK_COLOR}" stroke-width="6"/>
@@ -423,7 +668,7 @@ export function drawVectorPropOverlay(
     return;
   }
 
-  // Built-in Canvas fallback for note / phone / laptop / money-bag
+  // Built-in Canvas fallback for note / phone / laptop / money-bag / book / trophy / coffee-cup / megaphone / briefcase / chalkboard
   const px = W * 0.78;
   const py = H * 0.54;
   ctx.translate(px, py + (isPlaying ? Math.sin(sceneElapsed * 2.4) * 5 * S : 0));
@@ -456,8 +701,81 @@ export function drawVectorPropOverlay(
     ctx.moveTo(-42 * S, 24 * S);
     ctx.lineTo(22 * S, 24 * S);
     ctx.stroke();
+  } else if (key === 'book') {
+    ctx.fillStyle = '#4f46e5';
+    ctx.beginPath();
+    ctx.roundRect(-62 * S, -74 * S, 124 * S, 148 * S, 10 * S);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath();
+    ctx.roundRect(-36 * S, -42 * S, 74 * S, 26 * S, 4 * S);
+    ctx.fill();
+    ctx.stroke();
+  } else if (key === 'trophy') {
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath();
+    ctx.moveTo(-52 * S, -64 * S);
+    ctx.lineTo(52 * S, -64 * S);
+    ctx.lineTo(36 * S, 10 * S);
+    ctx.lineTo(-36 * S, 10 * S);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#78350f';
+    ctx.beginPath();
+    ctx.roundRect(-42 * S, 24 * S, 84 * S, 24 * S, 6 * S);
+    ctx.fill();
+    ctx.stroke();
+  } else if (key === 'coffee-cup') {
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.roundRect(-46 * S, -38 * S, 92 * S, 84 * S, 14 * S);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(48 * S, 4 * S, 20 * S, -Math.PI * 0.5, Math.PI * 0.5);
+    ctx.stroke();
+  } else if (key === 'megaphone') {
+    ctx.fillStyle = '#f43f5e';
+    ctx.beginPath();
+    ctx.moveTo(-54 * S, -14 * S);
+    ctx.lineTo(54 * S, -56 * S);
+    ctx.lineTo(54 * S, 46 * S);
+    ctx.lineTo(-54 * S, 14 * S);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (key === 'briefcase') {
+    ctx.fillStyle = '#78350f';
+    ctx.beginPath();
+    ctx.roundRect(-78 * S, -48 * S, 156 * S, 102 * S, 12 * S);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath();
+    ctx.roundRect(-14 * S, -6 * S, 28 * S, 20 * S, 4 * S);
+    ctx.fill();
+    ctx.stroke();
+  } else if (key === 'chalkboard') {
+    ctx.fillStyle = '#1e3a2f';
+    ctx.beginPath();
+    ctx.roundRect(-86 * S, -56 * S, 172 * S, 112 * S, 8 * S);
+    ctx.fill();
+    ctx.stroke();
+  } else if (key === 'money-bag') {
+    ctx.fillStyle = '#22c55e';
+    ctx.beginPath();
+    ctx.ellipse(0, 14 * S, 56 * S, 48 * S, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath();
+    ctx.roundRect(-28 * S, -40 * S, 56 * S, 14 * S, 6 * S);
+    ctx.fill();
+    ctx.stroke();
   } else {
-    ctx.fillStyle = key === 'money-bag' ? '#22c55e' : '#a5b4fc';
+    ctx.fillStyle = '#a5b4fc';
     ctx.beginPath();
     ctx.roundRect(-68 * S, -48 * S, 136 * S, 96 * S, 14 * S);
     ctx.fill();
@@ -559,6 +877,8 @@ export function drawGeometricVectorPuppet(
   options?: {
     audioAmplitude?: number;
     lipSync?: boolean;
+    speakerXPercent?: number;
+    propAnchorXPercent?: number;
   }
 ): void {
   const S = W / 1280;
@@ -570,6 +890,31 @@ export function drawGeometricVectorPuppet(
 
   const anchorX = W / 2 + ((placement.xPercent ?? 0) / 100) * W;
   const floorY = H * 0.875 + ((placement.yOffsetPercent ?? 0) / 100) * H;
+  const flipDir = placement.flip ? -1 : 1;
+
+  // Compute subtle eye gaze + head turn toward speaker, prop, or movement direction
+  let worldTargetDx = flipDir;
+  if (typeof placement.lookX === 'number') {
+    worldTargetDx = placement.lookX;
+  } else if (placement.lookAt === 'left') {
+    worldTargetDx = -1;
+  } else if (placement.lookAt === 'right') {
+    worldTargetDx = 1;
+  } else if (placement.lookAt === 'center') {
+    worldTargetDx = 0;
+  } else if (placement.lookAt === 'prop' && typeof options?.propAnchorXPercent === 'number') {
+    worldTargetDx = Math.sign(options.propAnchorXPercent - (placement.xPercent ?? 0)) || flipDir;
+  } else if (placement.lookAt === 'speaker' && typeof options?.speakerXPercent === 'number') {
+    const diff = options.speakerXPercent - (placement.xPercent ?? 0);
+    worldTargetDx = Math.abs(diff) > 2 ? Math.sign(diff) : flipDir;
+  } else if (pose === 'walking' || placement.lookAt === 'movement') {
+    worldTargetDx = flipDir;
+  } else if (!placement.talking && typeof options?.speakerXPercent === 'number') {
+    const diff = options.speakerXPercent - (placement.xPercent ?? 0);
+    if (Math.abs(diff) > 3) worldTargetDx = Math.sign(diff);
+  }
+  const localGazeSweep = isPlaying ? Math.sin(sceneElapsed * 1.45 + (placement.xPercent ?? 0) * 0.1) * 0.28 : 0;
+  const localLook = Math.max(-1.1, Math.min(1.1, worldTargetDx * flipDir * 0.72 + localGazeSweep));
 
   const amp =
     typeof options?.audioAmplitude === 'number' && options.audioAmplitude > 0.02
@@ -685,8 +1030,8 @@ export function drawGeometricVectorPuppet(
     // Eyes & mouth
     ctx.fillStyle = outline;
     ctx.beginPath();
-    ctx.arc(16, -6, 5.5, 0, Math.PI * 2);
-    ctx.arc(-8, -6, 5.5, 0, Math.PI * 2);
+    ctx.arc(16 + localLook * 2, -6, 5.5, 0, Math.PI * 2);
+    ctx.arc(-8 + localLook * 2, -6, 5.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.beginPath();
     ctx.arc(6, 20, 8 + amp * 6, 0, Math.PI * (amp > 0.1 ? 2 : 1));
@@ -706,7 +1051,6 @@ export function drawGeometricVectorPuppet(
   ctx.ellipse(0, 4 * charScale, (pose === 'sitting' ? 76 : 64) * charScale, 15 * charScale, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  const flipDir = placement.flip ? -1 : 1;
   ctx.scale(flipDir * charScale, charScale);
 
   const drawLimb = (
@@ -884,16 +1228,18 @@ export function drawGeometricVectorPuppet(
   drawLimb(24, shoulderY + 8, faElbowX, faElbowY, faHandX, faHandY, 17, member.shirtColor);
   drawBallHand(faHandX, faHandY);
 
-  // Spherical Head + Expression + Lip Flap
+  // Spherical Head + Expression + Subtle Eye Gaze & Head Turn
   const headR = 54;
   const headCenterY = shoulderY - headR + 4 + (isPlaying ? Math.sin(sceneElapsed * 2.5) * 2.5 : 0);
+  const headTurnShiftX = localLook * 3.5;
   const headTilt =
-    ((placement.headTiltDeg ?? (expr === 'shocked' ? -6 : expr === 'sad' ? 7 : Math.sin(sceneElapsed * 1.9) * 3)) *
+    ((placement.headTiltDeg ??
+      (expr === 'shocked' ? -6 : expr === 'sad' ? 7 : localLook * 2.2 + Math.sin(sceneElapsed * 1.9) * 2.6)) *
       Math.PI) /
     180;
 
   ctx.save();
-  ctx.translate(0, headCenterY);
+  ctx.translate(headTurnShiftX, headCenterY);
   ctx.rotate(headTilt);
 
   drawHairBackAndCrown(ctx, member.hairStyle, member.hairColor, outline, headR, strokeW);
@@ -911,8 +1257,8 @@ export function drawGeometricVectorPuppet(
   if (expr === 'laughing' || expr === 'shocked' || expr === 'talking') {
     ctx.fillStyle = 'rgba(244, 63, 94, 0.24)';
     ctx.beginPath();
-    ctx.ellipse(-26, 12, 10, 6, 0, 0, Math.PI * 2);
-    ctx.ellipse(30, 12, 10, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(-26 + headTurnShiftX * 0.4, 12, 10, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(30 + headTurnShiftX * 0.4, 12, 10, 6, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -920,20 +1266,23 @@ export function drawGeometricVectorPuppet(
   const blinkMod = sceneElapsed % 3.4;
   const isBlinking = isPlaying && expr !== 'shocked' && blinkMod > 3.24;
 
-  // Eyes (facing slightly toward hero right: x = -10 and +24)
+  // Eyes (pupil gaze tracks speaker, prop, or movement smoothly)
+  const gazeDx = localLook * 3.4;
+  const eyeLx = -11 + localLook * 2.2;
+  const eyeRx = 22 + localLook * 2.2;
   ctx.fillStyle = outline;
   ctx.strokeStyle = outline;
   ctx.lineWidth = Math.max(2.6, 3.6 * charScale);
 
   if (isBlinking) {
     ctx.beginPath();
-    ctx.moveTo(-20, -2);
-    ctx.lineTo(-4, -2);
-    ctx.moveTo(14, -2);
-    ctx.lineTo(30, -2);
+    ctx.moveTo(eyeLx - 8, -2);
+    ctx.lineTo(eyeLx + 8, -2);
+    ctx.moveTo(eyeRx - 8, -2);
+    ctx.lineTo(eyeRx + 8, -2);
     ctx.stroke();
   } else if (expr === 'shocked') {
-    for (const ex of [-11, 22]) {
+    for (const ex of [eyeLx, eyeRx]) {
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
       ctx.arc(ex, -4, 11.5, 0, Math.PI * 2);
@@ -941,26 +1290,26 @@ export function drawGeometricVectorPuppet(
       ctx.stroke();
       ctx.fillStyle = outline;
       ctx.beginPath();
-      ctx.arc(ex + 2, -4, 4.2, 0, Math.PI * 2);
+      ctx.arc(ex + gazeDx * 0.85, -4, 4.2, 0, Math.PI * 2);
       ctx.fill();
     }
   } else if (expr === 'laughing') {
     ctx.beginPath();
-    ctx.arc(-11, -1, 8, Math.PI, 0);
+    ctx.arc(eyeLx, -1, 8, Math.PI, 0);
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(22, -1, 8, Math.PI, 0);
+    ctx.arc(eyeRx, -1, 8, Math.PI, 0);
     ctx.stroke();
   } else {
-    for (const ex of [-11, 22]) {
+    for (const ex of [eyeLx, eyeRx]) {
       ctx.fillStyle = outline;
       ctx.beginPath();
-      ctx.ellipse(ex, -4, 5.2, 7.6, 0, 0, Math.PI * 2);
+      ctx.ellipse(ex + gazeDx * 0.55, -4, 5.2, 7.6, 0, 0, Math.PI * 2);
       ctx.fill();
-      // Crisp tiny eye highlight
+      // Crisp eye highlight shifting with gaze
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(ex - 1.5, -7, 2.0, 0, Math.PI * 2);
+      ctx.arc(ex + gazeDx * 0.72 - 1.2, -7, 2.0, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -970,31 +1319,31 @@ export function drawGeometricVectorPuppet(
   ctx.lineWidth = Math.max(2.4, 3.5 * charScale);
   if (expr === 'angry') {
     ctx.beginPath();
-    ctx.moveTo(-21, -20);
-    ctx.lineTo(-3, -13);
-    ctx.moveTo(31, -20);
-    ctx.lineTo(13, -13);
+    ctx.moveTo(eyeLx - 10, -20);
+    ctx.lineTo(eyeLx + 8, -13);
+    ctx.moveTo(eyeRx + 9, -20);
+    ctx.lineTo(eyeRx - 9, -13);
     ctx.stroke();
   } else if (expr === 'sad') {
     ctx.beginPath();
-    ctx.moveTo(-21, -14);
-    ctx.lineTo(-4, -21);
-    ctx.moveTo(31, -14);
-    ctx.lineTo(14, -21);
+    ctx.moveTo(eyeLx - 10, -14);
+    ctx.lineTo(eyeLx + 7, -21);
+    ctx.moveTo(eyeRx + 9, -14);
+    ctx.lineTo(eyeRx - 8, -21);
     ctx.stroke();
   } else if (expr === 'shocked') {
     ctx.beginPath();
-    ctx.arc(-11, -19, 10, Math.PI * 1.15, Math.PI * 1.85);
+    ctx.arc(eyeLx, -19, 10, Math.PI * 1.15, Math.PI * 1.85);
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(22, -19, 10, Math.PI * 1.15, Math.PI * 1.85);
+    ctx.arc(eyeRx, -19, 10, Math.PI * 1.15, Math.PI * 1.85);
     ctx.stroke();
   } else {
     ctx.beginPath();
-    ctx.moveTo(-20, -17);
-    ctx.lineTo(-4, -18);
-    ctx.moveTo(14, -18);
-    ctx.lineTo(30, -17);
+    ctx.moveTo(eyeLx - 9, -17);
+    ctx.lineTo(eyeLx + 7, -18);
+    ctx.moveTo(eyeRx - 8, -18);
+    ctx.lineTo(eyeRx + 8, -17);
     ctx.stroke();
   }
 

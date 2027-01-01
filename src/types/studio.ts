@@ -201,6 +201,8 @@ export interface VectorScenePlacement {
   expression?: ExpressionId;
   armAngleDeg?: number;
   headTiltDeg?: number;
+  lookAt?: 'center' | 'left' | 'right' | 'prop' | 'speaker' | 'movement';
+  lookX?: number;
 }
 
 export interface TimelineScene {
@@ -236,7 +238,7 @@ export interface TimelineScene {
   mood?: SceneMoodId;
   transitionType?: SceneTransitionId;
   locationId?: string;
-  cameraFraming?: 'wide' | 'medium' | 'close-up' | 'low-angle';
+  cameraFraming?: 'wide' | 'medium' | 'close-up' | 'over-the-shoulder' | 'low-angle';
   propOrCallout?: string;
   sfxCue?: 'whoosh' | 'boom' | 'rain' | 'spark' | 'none';
   characterMotion?: CharacterMotionId;

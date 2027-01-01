@@ -173,7 +173,8 @@ export function ExportVideoModal({
     void renderYouTubeThumbnailDataUrl(
       { ...project, title: safeTitle, scenes: safeScenes },
       hook,
-      thumbStyle
+      thumbStyle,
+      avatarConfig
     )
       .then((url) => {
         if (alive) setThumbUrl(url);
@@ -187,7 +188,7 @@ export function ExportVideoModal({
     return () => {
       alive = false;
     };
-  }, [isOpen, modalTab, project, safeTitle, safeScenes, thumbStyle]);
+  }, [isOpen, modalTab, project, safeTitle, safeScenes, thumbStyle, avatarConfig]);
 
   if (!isOpen) return null;
 
@@ -230,7 +231,7 @@ export function ExportVideoModal({
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
-    onToast?.('Subtitles (.srt) downloaded', 'success');
+    onToast?.('Captions (.srt) downloaded', 'success');
   };
 
   const handleRender = async () => {
@@ -496,7 +497,9 @@ export function ExportVideoModal({
                   onClick={async () => {
                     setThumbLoading(true);
                     try {
-                      setThumbUrl(await renderYouTubeThumbnailDataUrl(project, thumbHook, thumbStyle));
+                      setThumbUrl(
+                        await renderYouTubeThumbnailDataUrl(project, thumbHook, thumbStyle, avatarConfig)
+                      );
                     } finally {
                       setThumbLoading(false);
                     }
@@ -761,7 +764,7 @@ export function ExportVideoModal({
               className="studio-btn flex items-center gap-1.5 rounded-lg border border-[#2c313d] bg-[#181c25] px-3 py-2 text-xs font-medium text-[#e2e8f0] hover:border-indigo-400 disabled:opacity-50"
             >
               <Subtitles className="h-3.5 w-3.5 text-indigo-400" />
-              Subtitles (.srt)
+              Download Captions (.srt)
             </button>
           </div>
 

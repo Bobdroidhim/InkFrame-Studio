@@ -174,7 +174,9 @@ function getCameraTransform(
 
   const framingMult =
     scene.cameraFraming === 'close-up'
-      ? 1.18
+      ? 1.22
+      : scene.cameraFraming === 'over-the-shoulder'
+      ? 1.15
       : scene.cameraFraming === 'low-angle'
       ? 1.12
       : scene.cameraFraming === 'wide'
@@ -183,6 +185,10 @@ function getCameraTransform(
 
   if (scene.cameraFraming === 'low-angle') {
     ty += 22 * scaleFactor;
+  } else if (scene.cameraFraming === 'close-up') {
+    ty += 12 * scaleFactor;
+  } else if (scene.cameraFraming === 'over-the-shoulder') {
+    tx -= 24 * scaleFactor;
   }
 
   return { scale: scale * framingMult, tx: tx * scaleFactor, ty: ty * scaleFactor };
@@ -1234,6 +1240,58 @@ export function drawStageFrame(
     activeHeroX = placements[0]?.xPercent ?? activeHeroX;
     const propImg = options.propImg ?? getOrLoadInlineSvgImage(scene.vectorPropSvg);
     const isRearProp = scene.vectorPropId === 'exam-table' || scene.vectorPropId === 'brick-castle';
+    const propAnchorXPercent = placements.length > 1 ? 26 : placements[0]?.xPercent && placements[0].xPercent > 10 ? -24 : 26;
+    const activeSpeaker = placements.find((p) => p.talking) ?? placements[0];
+    const framing = scene.cameraFraming || 'medium';
+
+    // Apply cinematic camera framing per beat (close-up, over-the-shoulder, wide, medium, low-angle)
+    const framedPlacements = placements.map((p, idx) => {
+      const baseScale = p.scale ?? 1;
+      if (framing === 'close-up') {
+        if (idx === 0) {
+          return {
+            ...p,
+            xPercent: placements.length > 1 ? -4 : p.xPercent,
+            yOffsetPercent: (p.yOffsetPercent ?? 0) + 18,
+            scale: Math.min(1.55, baseScale * 1.42),
+          };
+        }
+        return {
+          ...p,
+          xPercent: p.xPercent >= 0 ? 34 : -34,
+          yOffsetPercent: (p.yOffsetPercent ?? 0) + 14,
+          scale: baseScale * 1.24,
+        };
+      }
+      if (framing === 'over-the-shoulder') {
+        if (idx === 0) {
+          return {
+            ...p,
+            xPercent: 10,
+            yOffsetPercent: (p.yOffsetPercent ?? 0) + 7,
+            scale: Math.min(1.38, baseScale * 1.18),
+            flip: true,
+            lookAt: 'left' as const,
+          };
+        }
+        return {
+          ...p,
+          xPercent: -31,
+          yOffsetPercent: (p.yOffsetPercent ?? 0) + 28,
+          scale: Math.min(1.85, baseScale * 1.62),
+          flip: false,
+          lookAt: 'right' as const,
+        };
+      }
+      if (framing === 'wide') {
+        return {
+          ...p,
+          yOffsetPercent: (p.yOffsetPercent ?? 0) - 2,
+          scale: Math.max(0.74, baseScale * 0.84),
+        };
+      }
+      return p;
+    });
 
     if (isRearProp && scene.vectorPropId) {
       drawVectorPropOverlay(
@@ -1243,18 +1301,50 @@ export function drawStageFrame(
         H,
         sceneElapsed,
         options.isPlaying,
-        placements[0]?.xPercent ?? 0,
+        framedPlacements[0]?.xPercent ?? 0,
         propImg
       );
     }
 
-    for (let pi = 0; pi < placements.length; pi++) {
-      const placement = placements[pi];
-      const member = castList.find((c) => c.id === placement.castId) ?? castList[pi % castList.length];
-      drawGeometricVectorPuppet(ctx, placement, member, W, H, sceneElapsed, options.isPlaying, {
+    // Draw speaking subject behind foreground OTS shoulder if over-the-shoulder with 2+ characters
+    const drawOrder =
+      framing === 'over-the-shoulder' && framedPlacements.length >= 2
+        ? framedPlacements.map((pl, idx) => ({ pl, idx }))
+        : framedPlacements.map((pl, idx) => ({ pl, idx }));
+
+    for (const { pl, idx } of drawOrder) {
+      const member = castList.find((c) => c.id === pl.castId) ?? castList[idx % castList.length];
+      const isOtsForeground = framing === 'over-the-shoulder' && framedPlacements.length >= 2 && idx > 0;
+      if (isOtsForeground) {
+        ctx.save();
+        ctx.globalAlpha = 0.88;
+      }
+      drawGeometricVectorPuppet(ctx, pl, member, W, H, sceneElapsed, options.isPlaying, {
         audioAmplitude: options.audioAmplitude,
-        lipSync: scene.lipSync || placement.talking,
+        lipSync: scene.lipSync || pl.talking,
+        speakerXPercent: activeSpeaker?.xPercent,
+        propAnchorXPercent,
       });
+      if (isOtsForeground) {
+        ctx.restore();
+      }
+    }
+
+    // Single-character over-the-shoulder beat: add subtle dark foreground shoulder silhouette on opposite lower corner
+    if (framing === 'over-the-shoulder' && framedPlacements.length === 1) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(13, 16, 24, 0.86)';
+      ctx.strokeStyle = '#07080c';
+      ctx.lineWidth = 6 * S;
+      ctx.beginPath();
+      ctx.arc(W * 0.12, H * 1.06, 235 * S, Math.PI, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(W * 0.14, H * 0.72, 92 * S, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
     }
 
     if (!isRearProp && scene.vectorPropId && scene.vectorPropId !== 'none') {
@@ -1265,7 +1355,7 @@ export function drawStageFrame(
         H,
         sceneElapsed,
         options.isPlaying,
-        placements[0]?.xPercent ?? 0,
+        framedPlacements[0]?.xPercent ?? 0,
         propImg
       );
     }

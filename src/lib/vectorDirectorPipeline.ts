@@ -17,7 +17,7 @@ import {
   VectorRoomAsset,
   VectorScenePlacement,
 } from '../types/studio';
-import { NARRATOR_PRESETS, estimateSceneDuration } from './constants';
+import { NARRATOR_PRESETS } from './constants';
 import {
   AutoBuildCheckpoint,
   VectorStoryBible,
@@ -79,10 +79,11 @@ const VALID_POSES: VectorCharacterPose[] = [
   'low-angle-feet',
 ];
 
-const VALID_FRAMING: Array<'wide' | 'medium' | 'close-up' | 'low-angle'> = [
+const VALID_FRAMING: Array<'wide' | 'medium' | 'close-up' | 'over-the-shoulder' | 'low-angle'> = [
   'wide',
   'medium',
   'close-up',
+  'over-the-shoulder',
   'low-angle',
 ];
 
@@ -128,7 +129,7 @@ function computeVectorSceneCount(lengthMinutes: number): number {
 
 function durationFrom145Wpm(narration: string): number {
   const words = narration.trim().split(/\s+/).filter(Boolean).length;
-  return Math.max(3.6, Math.round(((words / 145) * 60) * 10) / 10);
+  return Math.max(2.8, Math.round(((words / 145) * 60) * 10) / 10);
 }
 
 function normalizeHairStyle(val: string | undefined): HairStyle {
@@ -262,6 +263,48 @@ function buildLocalVectorBible(
   };
 }
 
+function inferTopicProfile(prompt: string): {
+  kind: 'school' | 'money' | 'power' | 'tech' | 'everyday';
+  keyProp: string;
+  secondaryProp: string;
+  actionNoun: string;
+} {
+  const lower = prompt.toLowerCase();
+  if (/school|class|exam|teacher|homework|grade|college|test/.test(lower)) {
+    return { kind: 'school', keyProp: 'book', secondaryProp: 'chalkboard', actionNoun: 'pop quiz' };
+  }
+  if (/money|rich|billion|million|bank|job|boss|office|work|rent/.test(lower)) {
+    return { kind: 'money', keyProp: 'money-bag', secondaryProp: 'briefcase', actionNoun: 'wire transfer' };
+  }
+  if (/superpower|doctor|clinic|sleep|dream|fly|invisible|mind|hear|lie/.test(lower)) {
+    return { kind: 'power', keyProp: 'exam-table', secondaryProp: 'megaphone', actionNoun: 'wild side effect' };
+  }
+  if (/phone|app|ai|robot|game|screen|hacker|wifi|internet|video/.test(lower)) {
+    return { kind: 'tech', keyProp: 'laptop', secondaryProp: 'phone', actionNoun: 'glitch alert' };
+  }
+  return { kind: 'everyday', keyProp: 'coffee-cup', secondaryProp: 'trophy', actionNoun: 'strange twist' };
+}
+
+function inferSmartFraming(params: {
+  rawFraming?: string;
+  expression: ExpressionId;
+  pose: VectorCharacterPose;
+  hasPartner: boolean;
+  index: number;
+}): 'wide' | 'medium' | 'close-up' | 'over-the-shoulder' | 'low-angle' {
+  if (
+    params.rawFraming &&
+    VALID_FRAMING.includes(params.rawFraming as 'wide' | 'medium' | 'close-up' | 'over-the-shoulder' | 'low-angle')
+  ) {
+    return params.rawFraming as 'wide' | 'medium' | 'close-up' | 'over-the-shoulder' | 'low-angle';
+  }
+  if (params.pose === 'low-angle-feet') return 'low-angle';
+  if (params.expression === 'shocked' || params.expression === 'angry') return 'close-up';
+  if (params.hasPartner && params.index % 3 === 1) return 'over-the-shoulder';
+  if (params.index % 4 === 0 || params.pose === 'walking') return 'wide';
+  return 'medium';
+}
+
 function buildLocalVectorBatch(params: {
   bible: VectorStoryBible;
   startIndex: number;
@@ -271,119 +314,230 @@ function buildLocalVectorBatch(params: {
 }): RawVectorSceneSpec[] {
   const { bible, startIndex, count, totalScenes, prompt } = params;
   const cleanHook = prompt.replace(/^what if\s+/i, '').replace(/[?.!]+$/, '').trim();
+  const shortTopic =
+    cleanHook.length <= 54 ? cleanHook : `${cleanHook.slice(0, 48).replace(/\s+\S*$/, '')}`;
   const hero = bible.cast[0]?.id || 'hero';
   const friend = bible.cast[1]?.id || hero;
-  const authority = bible.cast[2]?.id || hero;
+  const authority = bible.cast[2]?.id || friend;
+  const friendName = bible.cast[1]?.name || 'your friend';
+  const authorityName = bible.cast[2]?.name || 'the boss';
   const heroName = bible.protagonistName || 'Kai';
+  const topic = inferTopicProfile(prompt);
 
-  const gags: Array<{
+  const beats: Array<{
     title: string;
     narration: string;
     pose: VectorCharacterPose;
     otherPose?: VectorCharacterPose;
     otherCast?: string;
     prop: string;
-    framing: 'wide' | 'medium' | 'close-up' | 'low-angle';
+    framing: 'wide' | 'medium' | 'close-up' | 'over-the-shoulder' | 'low-angle';
     camera: CameraMotionId;
     expr: ExpressionId;
+    lookAt: VectorScenePlacement['lookAt'];
     callout?: string;
     sfx: 'whoosh' | 'boom' | 'rain' | 'spark' | 'none';
   }> = [
     {
-      title: 'Wait—Did That Just Happen?',
-      narration: `You wake up expecting a completely normal morning, until "${cleanHook}" hits your life out of nowhere.`,
+      title: 'Morning Gone Sideways',
+      narration: `You wake up expecting zero drama, right before ${shortTopic} hits your morning.`,
       pose: 'shocked',
-      otherPose: 'standing',
-      otherCast: friend,
-      prop: 'phone',
-      framing: 'medium',
+      prop: topic.secondaryProp,
+      framing: 'wide',
       camera: 'crash-zoom',
       expr: 'shocked',
+      lookAt: 'prop',
       callout: 'WAIT WHAT?!',
       sfx: 'boom',
     },
     {
-      title: 'Trying to Play It Cool',
-      narration: `At first you try acting totally casual in front of ${bible.cast[1]?.name || 'your friend'}, even though your brain is spinning.`,
-      pose: 'walking',
-      otherPose: 'pointing',
+      title: 'Quick Reality Check',
+      narration: `You blink twice and grab your notes, praying nobody else notices yet.`,
+      pose: 'pointing',
+      otherPose: 'standing',
       otherCast: friend,
-      prop: 'radio-notes',
-      framing: 'wide',
-      camera: 'pan-right',
+      prop: topic.keyProp,
+      framing: 'medium',
+      camera: 'zoom-in',
       expr: 'talking',
+      lookAt: 'prop',
       sfx: 'whoosh',
     },
     {
-      title: 'The Awkward Checkup',
-      narration: `You hop onto the crinkly paper exam table hoping for a quick fix—and ${bible.cast[2]?.name || 'the expert'} just stares at the chart.`,
+      title: 'Overhearing the Rumor',
+      narration: `${friendName} leans over and whispers that everyone saw the whole thing happen.`,
+      pose: 'standing',
+      otherPose: 'pointing',
+      otherCast: friend,
+      prop: 'coffee-cup',
+      framing: 'over-the-shoulder',
+      camera: 'pan-right',
+      expr: 'shocked',
+      lookAt: 'speaker',
+      callout: 'SERIOUSLY?!',
+      sfx: 'whoosh',
+    },
+    {
+      title: 'Sneaking Down the Hall',
+      narration: `Every step squeaks across the floor while you race to beat the clock.`,
+      pose: 'low-angle-feet',
+      prop: 'none',
+      framing: 'low-angle',
+      camera: 'zoom-in',
+      expr: 'neutral',
+      lookAt: 'movement',
+      sfx: 'whoosh',
+    },
+    {
+      title: 'Emergency Checkup Table',
+      narration: `${authorityName} points straight at the chart and asks what triggered the ${topic.actionNoun}.`,
       pose: 'lying-down',
       otherPose: 'pointing',
       otherCast: authority,
       prop: 'exam-table',
       framing: 'medium',
-      camera: 'zoom-in',
+      camera: 'pull-out',
       expr: 'talking',
-      callout: 'HUH?!',
-      sfx: 'whoosh',
-    },
-    {
-      title: 'Stepping Into Trouble',
-      narration: `One wrong step down the corridor and every sneaker squeak echoes like a spotlight aimed directly at you, ${heroName}.`,
-      pose: 'low-angle-feet',
-      prop: 'note',
-      framing: 'low-angle',
-      camera: 'zoom-in',
-      expr: 'neutral',
-      sfx: 'whoosh',
-    },
-    {
-      title: 'Building the Wild Backup Plan',
-      narration: `So you grab whatever scraps are nearby and start mapping out the wildest, most absurd workaround anyone has ever tried.`,
-      pose: 'pointing',
-      otherPose: 'sitting',
-      otherCast: friend,
-      prop: 'brick-castle',
-      framing: 'wide',
-      camera: 'pan-left',
-      expr: 'pointing',
-      callout: 'GENIUS IDEA',
+      lookAt: 'speaker',
+      callout: 'EXPLAIN THIS',
       sfx: 'spark',
     },
     {
-      title: 'Caught Red-Handed',
-      narration: `Right when you think the coast is finally clear, a glowing notification pops up on screen and ruins your poker face.`,
+      title: 'Sudden Close Call',
+      narration: `Your heart drops when a giant red alert pops right across your screen.`,
       pose: 'shocked',
-      otherPose: 'standing',
-      otherCast: authority,
       prop: 'laptop',
       framing: 'close-up',
       camera: 'shake',
       expr: 'angry',
-      callout: 'BUSTED!',
+      lookAt: 'prop',
+      callout: 'RED ALERT!',
       sfx: 'boom',
     },
     {
-      title: 'Two Braincells Working Overtime',
-      narration: `You sit down on the stool, staring at the sticky note on the desk, realizing there is zero turning back now.`,
+      title: 'Sketching Plan B',
+      narration: `You huddle behind the desk and sketch out a ridiculous last-minute backup plan.`,
       pose: 'sitting',
+      otherPose: 'standing',
+      otherCast: friend,
       prop: 'note',
-      framing: 'medium',
-      camera: 'pull-out',
-      expr: 'sad',
-      sfx: 'none',
+      framing: 'wide',
+      camera: 'pan-left',
+      expr: 'pointing',
+      lookAt: 'prop',
+      callout: 'GENIUS PLAN',
+      sfx: 'spark',
     },
     {
-      title: 'The Unexpected Payoff',
-      narration: `Against every single odd stacked against you, the whole plan actually clicks into place right at the last second.`,
+      title: 'Testing the Volume',
+      narration: `One tiny test goes sideways and echoes straight through the whole building.`,
+      pose: 'pointing',
+      prop: topic.kind === 'school' ? 'chalkboard' : 'megaphone',
+      framing: 'close-up',
+      camera: 'crash-zoom',
+      expr: 'shocked',
+      lookAt: 'prop',
+      callout: 'TOO LOUD!',
+      sfx: 'boom',
+    },
+    {
+      title: 'Face-to-Face Standoff',
+      narration: `${authorityName} locks eyes with you across the desk, waiting for one honest answer.`,
+      pose: 'standing',
+      otherPose: 'pointing',
+      otherCast: authority,
+      prop: topic.kind === 'money' ? 'briefcase' : 'book',
+      framing: 'over-the-shoulder',
+      camera: 'zoom-in',
+      expr: 'talking',
+      lookAt: 'speaker',
+      sfx: 'whoosh',
+    },
+    {
+      title: 'Racing Out the Door',
+      narration: `Instead of freezing up, ${heroName} sprints toward the exit with seconds left.`,
+      pose: 'walking',
+      prop: 'radio-notes',
+      framing: 'wide',
+      camera: 'pan-right',
+      expr: 'pointing',
+      lookAt: 'movement',
+      sfx: 'whoosh',
+    },
+    {
+      title: 'Unlikely Breakthrough',
+      narration: `Right when everything should crash, the weirdest detail flips in your favor.`,
       pose: 'pointing',
       otherPose: 'shocked',
-      otherCast: authority,
-      prop: 'money-bag',
+      otherCast: friend,
+      prop: 'trophy',
       framing: 'medium',
       camera: 'crash-zoom',
       expr: 'laughing',
-      callout: 'IT WORKED!',
+      lookAt: 'prop',
+      callout: 'CLUTCH WIN!',
+      sfx: 'spark',
+    },
+    {
+      title: 'The Honest Aftermath',
+      narration: `You catch your breath and realize ${shortTopic} actually taught you something real.`,
+      pose: 'standing',
+      otherPose: 'standing',
+      otherCast: friend,
+      prop: 'coffee-cup',
+      framing: 'wide',
+      camera: 'pull-out',
+      expr: 'talking',
+      lookAt: 'speaker',
+      sfx: 'none',
+    },
+    {
+      title: 'Group Chat Blowup',
+      narration: `Before dinner even hits, forty messages stack up asking how you survived today.`,
+      pose: 'sitting',
+      prop: 'phone',
+      framing: 'close-up',
+      camera: 'zoom-in',
+      expr: 'laughing',
+      lookAt: 'prop',
+      callout: '40 NEW MSGS',
+      sfx: 'spark',
+    },
+    {
+      title: 'Plot Twist on the Steps',
+      narration: `Walking back outside, you spot one last clue waiting right beside your shoes.`,
+      pose: 'low-angle-feet',
+      prop: 'note',
+      framing: 'low-angle',
+      camera: 'zoom-in',
+      expr: 'shocked',
+      lookAt: 'prop',
+      callout: 'WAIT A SEC',
+      sfx: 'whoosh',
+    },
+    {
+      title: 'Counting the Damage',
+      narration: `Between the bill and the cleanup, tomorrow definitely needs a smarter rulebook.`,
+      pose: 'sitting',
+      otherPose: 'standing',
+      otherCast: authority,
+      prop: 'money-bag',
+      framing: 'over-the-shoulder',
+      camera: 'pull-out',
+      expr: 'sad',
+      lookAt: 'speaker',
+      sfx: 'none',
+    },
+    {
+      title: 'Rule Number One',
+      narration: `From now on you double-check the fine print before saying yes to anything.`,
+      pose: 'pointing',
+      prop: 'briefcase',
+      framing: 'medium',
+      camera: 'zoom-in',
+      expr: 'talking',
+      lookAt: 'center',
+      callout: 'LESSON LEARNED',
       sfx: 'spark',
     },
   ];
@@ -393,53 +547,64 @@ function buildLocalVectorBatch(params: {
     const globalIdx = startIndex + i;
     const isFirst = globalIdx === 0;
     const isLast = globalIdx === totalScenes - 1;
-    const template = gags[(globalIdx * 3 + i) % gags.length];
-    const room = bible.rooms[globalIdx % bible.rooms.length];
+    const cycle = Math.floor(globalIdx / beats.length);
+    const template = beats[globalIdx % beats.length];
+    const room = bible.rooms[(globalIdx + cycle) % Math.max(1, bible.rooms.length)];
 
     let narration = template.narration;
     if (isFirst) {
-      narration = `What if ${cleanHook}? On day one, you think it's a harmless joke—until everything spirals out of control.`;
+      narration = `What if ${shortTopic}? On day one you laugh it off—until noon.`;
     } else if (isLast) {
-      narration = `By the end of it all, you finally master the chaos—and promise yourself you'll never underestimate day one again.`;
+      narration = `By the final bell, you master the chaos and never take normal mornings lightly.`;
+    } else if (cycle > 0) {
+      narration = `Round ${cycle + 1} raises the stakes: ${narration.charAt(0).toLowerCase()}${narration.slice(1)}`;
     }
+
+    const heroPose: VectorCharacterPose = isLast ? 'standing' : template.pose;
+    const heroExpr: ExpressionId = isLast ? 'talking' : template.expr;
+    const framing = isLast ? 'wide' : template.framing;
 
     const placements: VectorScenePlacement[] = [
       {
         castId: hero,
-        pose: isLast ? 'standing' : template.pose,
+        pose: heroPose,
         xPercent: template.otherCast ? -16 : 0,
-        scale: template.framing === 'low-angle' ? 1.15 : 1,
+        scale: framing === 'low-angle' ? 1.15 : 1,
         flip: false,
         talking: true,
-        expression: isLast ? 'talking' : template.expr,
+        expression: heroExpr,
+        lookAt: isLast ? 'center' : template.lookAt,
       },
     ];
-    if (template.otherCast && template.framing !== 'low-angle') {
+    if (template.otherCast && framing !== 'low-angle' && framing !== 'close-up') {
       placements.push({
         castId: template.otherCast,
         pose: template.otherPose || 'standing',
         xPercent: 22,
         scale: 0.96,
         flip: true,
-        talking: false,
-        expression: template.expr === 'laughing' ? 'shocked' : 'talking',
+        talking: template.lookAt === 'speaker',
+        expression: heroExpr === 'laughing' ? 'shocked' : 'talking',
+        lookAt: 'speaker',
       });
     }
 
     out.push({
       chapterTitle: isFirst
-        ? 'The Day Everything Changed'
+        ? 'The Day Everything Flipped'
         : isLast
-        ? 'The New Normal'
-        : `${template.title} #${globalIdx + 1}`,
+        ? 'A Whole New Normal'
+        : cycle > 0
+        ? `${template.title} · Pt ${cycle + 1}`
+        : template.title,
       narration,
       roomId: room.id,
-      cameraFraming: template.framing,
-      cameraMotion: template.camera,
+      cameraFraming: framing,
+      cameraMotion: isLast ? 'pull-out' : template.camera,
       propId: template.prop,
       propLabel: template.prop.replace(/-/g, ' '),
-      callout: template.callout,
-      sfxCue: template.sfx,
+      callout: isLast ? undefined : template.callout,
+      sfxCue: isLast ? 'spark' : template.sfx,
       placements,
     });
   }
@@ -450,7 +615,7 @@ interface RawVectorSceneSpec {
   chapterTitle: string;
   narration: string;
   roomId: string;
-  cameraFraming?: 'wide' | 'medium' | 'close-up' | 'low-angle';
+  cameraFraming?: 'wide' | 'medium' | 'close-up' | 'over-the-shoulder' | 'low-angle';
   cameraMotion?: CameraMotionId;
   propId?: string;
   propLabel?: string;
@@ -467,7 +632,7 @@ function hydrateVectorScene(
   bible: VectorStoryBible,
   rooms: VectorRoomAsset[]
 ): TimelineScene {
-  const narration = (raw.narration || 'You stare at the scene in front of you, wondering what comes next.').trim();
+  const narration = (raw.narration || 'You stare at the room in front of you, wondering what comes next.').trim();
   const durationSec = durationFrom145Wpm(narration);
   const room =
     rooms.find((r) => r.id === raw.roomId) ?? rooms[index % Math.max(1, rooms.length)];
@@ -478,25 +643,43 @@ function hydrateVectorScene(
     ? raw.placements
     : [{ castId: bible.cast[0]?.id || 'hero', pose: 'standing' as VectorCharacterPose, xPercent: 0, talking: true, expression: 'talking' as ExpressionId }];
 
-  const placements: VectorScenePlacement[] = rawPlacements.slice(0, 3).map((p, idx) => ({
-    castId: validCastIds.has(p.castId) ? p.castId : bible.cast[0]?.id || 'hero',
-    pose: VALID_POSES.includes(p.pose) ? p.pose : 'standing',
-    xPercent: typeof p.xPercent === 'number' ? Math.max(-34, Math.min(34, p.xPercent)) : idx === 0 ? -14 : 20,
-    yOffsetPercent: typeof p.yOffsetPercent === 'number' ? p.yOffsetPercent : 0,
-    scale: typeof p.scale === 'number' ? Math.max(0.65, Math.min(1.3, p.scale)) : 1,
-    flip: Boolean(p.flip ?? idx > 0),
-    talking: p.talking !== undefined ? Boolean(p.talking) : idx === 0,
-    expression: VALID_EXPRESSIONS.includes(p.expression as ExpressionId) ? p.expression : 'talking',
-    armAngleDeg: p.armAngleDeg,
-    headTiltDeg: p.headTiltDeg,
-  }));
+  const propId = (raw.propId || 'none').trim().toLowerCase();
+  const hasPartner = rawPlacements.length > 1;
+  const placements: VectorScenePlacement[] = rawPlacements.slice(0, 3).map((p, idx) => {
+    const pose = VALID_POSES.includes(p.pose) ? p.pose : 'standing';
+    const lookAt: VectorScenePlacement['lookAt'] =
+      p.lookAt ||
+      (pose === 'walking'
+        ? 'movement'
+        : idx === 0 && propId !== 'none' && index % 2 === 0
+        ? 'prop'
+        : hasPartner
+        ? 'speaker'
+        : 'center');
+    return {
+      castId: validCastIds.has(p.castId) ? p.castId : bible.cast[0]?.id || 'hero',
+      pose,
+      xPercent: typeof p.xPercent === 'number' ? Math.max(-34, Math.min(34, p.xPercent)) : idx === 0 ? -14 : 20,
+      yOffsetPercent: typeof p.yOffsetPercent === 'number' ? p.yOffsetPercent : 0,
+      scale: typeof p.scale === 'number' ? Math.max(0.65, Math.min(1.3, p.scale)) : 1,
+      flip: Boolean(p.flip ?? idx > 0),
+      talking: p.talking !== undefined ? Boolean(p.talking) : idx === 0,
+      expression: VALID_EXPRESSIONS.includes(p.expression as ExpressionId) ? p.expression : 'talking',
+      armAngleDeg: p.armAngleDeg,
+      headTiltDeg: p.headTiltDeg,
+      lookAt,
+      lookX: p.lookX,
+    };
+  });
 
   const primaryExpr = placements[0]?.expression || 'talking';
-  const framing = VALID_FRAMING.includes(raw.cameraFraming as 'wide' | 'medium' | 'close-up' | 'low-angle')
-    ? raw.cameraFraming!
-    : placements[0]?.pose === 'low-angle-feet'
-    ? 'low-angle'
-    : 'medium';
+  const framing = inferSmartFraming({
+    rawFraming: raw.cameraFraming,
+    expression: primaryExpr,
+    pose: placements[0]?.pose || 'standing',
+    hasPartner,
+    index,
+  });
   const camMotion = VALID_CAMERAS.includes(raw.cameraMotion as CameraMotionId)
     ? raw.cameraMotion!
     : 'zoom-in';
@@ -504,7 +687,6 @@ function hydrateVectorScene(
     ? raw.sfxCue!
     : 'whoosh';
 
-  const propId = (raw.propId || 'none').trim().toLowerCase();
   const safePropSvg = raw.propSvg
     ? sanitizeSvgMarkup(raw.propSvg, { defaultViewBox: '0 0 320 220', transparentBg: true })
     : propId !== 'none'
@@ -823,23 +1005,23 @@ Keep cast to 3-4 distinct characters and rooms to 4-6 unique reusable locations.
           const castList = bible.cast.map((c) => `${c.id} (${c.name}, ${c.role})`).join(', ');
           const roomList = rooms.map((r) => `${r.id} (${r.name})`).join(', ');
           const lastBeat = existingScenes[existingScenes.length - 1]?.narration || 'Story beginning.';
-          const batchSys = `You are a viral storytime vector animation director. Return ONLY a JSON array of exactly ${batchCount} scenes:
+          const batchSys = `You are a viral storytime vector animation director. Return ONLY a JSON array of exactly ${batchCount} distinct scenes:
 [
   {
     "chapterTitle": "3-5 word scene title",
-    "narration": "punchy second-person 'you...' narration, 18-32 words (~145 wpm)",
+    "narration": "punchy second-person 'you...' narration, 11-18 words (~145 wpm)",
     "roomId": "one of: ${roomList}",
-    "cameraFraming": "wide"|"medium"|"close-up"|"low-angle",
+    "cameraFraming": "wide"|"medium"|"close-up"|"over-the-shoulder"|"low-angle",
     "cameraMotion": "zoom-in"|"pull-out"|"crash-zoom"|"pan-left"|"pan-right"|"shake"|"static",
-    "propId": "exam-table"|"radio-notes"|"brick-castle"|"note"|"phone"|"money-bag"|"laptop"|"none",
+    "propId": "exam-table"|"radio-notes"|"brick-castle"|"note"|"phone"|"money-bag"|"laptop"|"book"|"trophy"|"coffee-cup"|"megaphone"|"briefcase"|"chalkboard"|"none",
     "callout": "optional 2-3 word comic stamp or empty",
     "sfxCue": "whoosh"|"boom"|"rain"|"spark"|"none",
     "placements": [
-      {"castId":"${bible.cast[0]?.id || 'hero'}","pose":"standing"|"sitting"|"lying-down"|"pointing"|"shocked"|"walking"|"low-angle-feet","xPercent":-16,"flip":false,"talking":true,"expression":"talking"|"shocked"|"angry"|"sad"|"pointing"|"laughing"|"neutral"}
+      {"castId":"${bible.cast[0]?.id || 'hero'}","pose":"standing"|"sitting"|"lying-down"|"pointing"|"shocked"|"walking"|"low-angle-feet","xPercent":-16,"flip":false,"talking":true,"expression":"talking"|"shocked"|"angry"|"sad"|"pointing"|"laughing"|"neutral","lookAt":"center"|"left"|"right"|"prop"|"speaker"|"movement"}
     ]
   }
 ]
-Cast available: ${castList}. Vary poses and camera framing across every beat.`;
+Cast available: ${castList}. Never repeat consecutive cameraFraming—alternate wide, medium, close-up, over-the-shoulder, and low-angle cuts naturally.`;
           const raw = await callFreeAiWithBackoff(
             settings,
             batchSys,
@@ -1059,17 +1241,17 @@ export async function regenerateSingleVectorScene(params: {
     try {
       const castList = cast.map((c) => `${c.id} (${c.name})`).join(', ');
       const roomList = rooms.map((r) => `${r.id} (${r.name})`).join(', ');
-      const sys = `Re-roll ONE fresh storytime scene JSON (no markdown) with a DIFFERENT pose, camera angle, and punchy gag:
+      const sys = `Re-roll ONE fresh storytime scene JSON (no markdown) with a DIFFERENT pose, camera framing, and punchy gag:
 {
   "chapterTitle": "3-5 word title",
-  "narration": "punchy second-person 'you...' beat (18-30 words)",
+  "narration": "punchy second-person 'you...' beat (12-20 words)",
   "roomId": "one of: ${roomList}",
-  "cameraFraming": "wide"|"medium"|"close-up"|"low-angle",
+  "cameraFraming": "wide"|"medium"|"close-up"|"over-the-shoulder"|"low-angle",
   "cameraMotion": "zoom-in"|"pull-out"|"crash-zoom"|"pan-left"|"pan-right"|"shake",
-  "propId": "exam-table"|"radio-notes"|"brick-castle"|"note"|"phone"|"money-bag"|"laptop"|"none",
+  "propId": "exam-table"|"radio-notes"|"brick-castle"|"note"|"phone"|"money-bag"|"laptop"|"book"|"trophy"|"coffee-cup"|"megaphone"|"briefcase"|"chalkboard"|"none",
   "callout": "optional 2-3 word comic stamp",
   "sfxCue": "whoosh"|"boom"|"rain"|"spark"|"none",
-  "placements": [{"castId":"${cast[0]?.id || 'hero'}","pose":"standing"|"sitting"|"lying-down"|"pointing"|"shocked"|"walking"|"low-angle-feet","xPercent":-12,"flip":false,"talking":true,"expression":"talking"|"shocked"|"angry"|"sad"|"pointing"|"laughing"}]
+  "placements": [{"castId":"${cast[0]?.id || 'hero'}","pose":"standing"|"sitting"|"lying-down"|"pointing"|"shocked"|"walking"|"low-angle-feet","xPercent":-12,"flip":false,"talking":true,"expression":"talking"|"shocked"|"angry"|"sad"|"pointing"|"laughing","lookAt":"speaker"|"prop"|"movement"|"center"}]
 }
 Cast: ${castList}`;
       const raw = await callFreeAiWithBackoff(
@@ -1101,11 +1283,11 @@ Cast: ${castList}`;
   }
 
   // Deterministic re-roll cycling through poses, props, and framings
-  const rollSeed = (Date.now() + scene.chapterNumber * 7) % 8;
+  const rollSeed = (Date.now() + scene.chapterNumber * 7) % 13;
   const pose = VALID_POSES[(VALID_POSES.indexOf(scene.vectorPlacements?.[0]?.pose || 'standing') + 1 + (rollSeed % 3)) % VALID_POSES.length];
   const framing = VALID_FRAMING[(VALID_FRAMING.indexOf(scene.cameraFraming || 'medium') + 1) % VALID_FRAMING.length];
-  const propCycle = ['exam-table', 'radio-notes', 'brick-castle', 'note', 'phone', 'money-bag', 'laptop'];
-  const nextProp = propCycle[(propCycle.indexOf(scene.vectorPropId || 'note') + 1) % propCycle.length];
+  const propCycle = ['exam-table', 'radio-notes', 'note', 'phone', 'money-bag', 'laptop', 'book', 'trophy', 'coffee-cup', 'megaphone', 'briefcase', 'chalkboard', 'brick-castle'];
+  const nextProp = propCycle[(propCycle.indexOf(scene.vectorPropId || 'note') + 1 + (rollSeed % 4)) % propCycle.length];
   const nextCam = VALID_CAMERAS[(VALID_CAMERAS.indexOf(scene.cameraMotion) + 1) % VALID_CAMERAS.length];
   const nextExpr = VALID_EXPRESSIONS[(VALID_EXPRESSIONS.indexOf(scene.expression) + 1) % VALID_EXPRESSIONS.length];
 
@@ -1115,7 +1297,13 @@ Cast: ${castList}`;
     scene.vectorPlacements && scene.vectorPlacements.length > 0
       ? scene.vectorPlacements.map((p, idx) =>
           idx === 0
-            ? { ...p, pose, expression: nextExpr, xPercent: pose === 'low-angle-feet' ? 0 : p.xPercent }
+            ? {
+                ...p,
+                pose,
+                expression: nextExpr,
+                xPercent: pose === 'low-angle-feet' ? 0 : p.xPercent,
+                lookAt: pose === 'walking' ? 'movement' : 'prop',
+              }
             : p
         )
       : [
@@ -1125,6 +1313,7 @@ Cast: ${castList}`;
             xPercent: 0,
             talking: true,
             expression: nextExpr,
+            lookAt: 'prop',
           },
         ];
 
@@ -1138,7 +1327,7 @@ Cast: ${castList}`;
     vectorPropId: nextProp,
     vectorPropSvg: nextPropSvg,
     vectorPlacements: placements,
-    durationSec: estimateSceneDuration(nextNarration),
-    propOrCallout: nextExpr === 'shocked' ? 'NO WAY!' : nextProp === 'brick-castle' ? 'PLAN B' : scene.propOrCallout,
+    durationSec: durationFrom145Wpm(nextNarration),
+    propOrCallout: nextExpr === 'shocked' ? 'NO WAY!' : nextProp === 'trophy' ? 'CLUTCH WIN!' : scene.propOrCallout,
   };
 }

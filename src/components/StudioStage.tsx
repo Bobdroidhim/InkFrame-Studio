@@ -220,6 +220,7 @@ export function StudioStage({
   const sfxRef = useRef<LiveSfxController | null>(null);
   const playStartWallRef = useRef<number>(0);
   const playStartOffsetRef = useRef<number>(0);
+  const lastRafTimeRef = useRef<number>(currentTimeSec);
 
   const hasBakedAudio = scenes.some((s) => Boolean(s.audioUrl));
   const totalDuration = scenes.reduce((sum, s) => sum + Math.max(1, s.durationSec), 0);
@@ -465,6 +466,19 @@ export function StudioStage({
     }
   }, [sfxVolume, muted]);
 
+  // Keep RAF anchor aligned if playhead is stepped externally (keyboard arrows / scrubber / jump) while playing
+  useEffect(() => {
+    if (!isPlaying) {
+      lastRafTimeRef.current = currentTimeSec;
+      return;
+    }
+    if (Math.abs(currentTimeSec - lastRafTimeRef.current) > 0.2) {
+      playStartOffsetRef.current = currentTimeSec;
+      playStartWallRef.current = performance.now();
+      lastRafTimeRef.current = currentTimeSec;
+    }
+  }, [currentTimeSec, isPlaying]);
+
   // Playback 60fps RAF clock
   useEffect(() => {
     if (!isPlaying) {
@@ -485,6 +499,7 @@ export function StudioStage({
 
     playStartWallRef.current = performance.now();
     playStartOffsetRef.current = currentTimeSec >= totalDuration - 0.1 ? 0 : currentTimeSec;
+    lastRafTimeRef.current = playStartOffsetRef.current;
 
     let rafId = 0;
     const loop = () => {
@@ -492,12 +507,14 @@ export function StudioStage({
       const nextTime = playStartOffsetRef.current + elapsed;
 
       if (nextTime >= totalDuration) {
+        lastRafTimeRef.current = 0;
         onTimeChange(0);
         onPlayToggle(false);
         stopAudio();
         return;
       }
 
+      lastRafTimeRef.current = nextTime;
       onTimeChange(nextTime);
       const hit = resolveSceneAtTime(nextTime);
       if (hit && hit.scene.id !== lastSpokenSceneRef.current) {

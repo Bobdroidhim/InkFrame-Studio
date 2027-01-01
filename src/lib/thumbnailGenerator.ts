@@ -1,5 +1,10 @@
-import { StoryProject, TimelineScene } from '../types/studio';
+import { AvatarConfig, ExpressionId, StoryProject, TimelineScene } from '../types/studio';
 import { preloadImageWithCors } from './animeImageEngine';
+import {
+  createDefaultVectorCast,
+  drawGeometricVectorPuppet,
+  drawVectorPropOverlay,
+} from './vectorPuppetEngine';
 
 export type ThumbnailStyleId = 'gold' | 'crimson' | 'ice';
 
@@ -141,7 +146,8 @@ export function buildYouTubeUploadKit(project: StoryProject): {
 export async function renderYouTubeThumbnailDataUrl(
   project: StoryProject,
   hookOverride?: string,
-  style: ThumbnailStyleId = 'gold'
+  style: ThumbnailStyleId = 'gold',
+  avatarConfig?: AvatarConfig
 ): Promise<string> {
   const bestScene = pickBestThumbnailScene(project.scenes) ?? project.scenes[0];
   const W = 1280;
@@ -201,6 +207,77 @@ export async function renderYouTubeThumbnailDataUrl(
     ctx.stroke();
   }
   ctx.restore();
+
+  // Composite expressive Hero Vector Puppet (+ scene prop) into the right focal zone
+  const castList =
+    Array.isArray(project.vectorCast) && project.vectorCast.length > 0
+      ? project.vectorCast
+      : createDefaultVectorCast(project.protagonistName || 'Kai', avatarConfig);
+  const heroCast = castList[0];
+  const thumbExpr: ExpressionId =
+    bestScene?.expression === 'angry' ||
+    bestScene?.expression === 'laughing' ||
+    bestScene?.expression === 'shocked'
+      ? bestScene.expression
+      : 'shocked';
+  const thumbPose =
+    bestScene?.expression === 'laughing'
+      ? 'pointing'
+      : bestScene?.vectorPlacements?.[0]?.pose &&
+        bestScene.vectorPlacements[0].pose !== 'lying-down' &&
+        bestScene.vectorPlacements[0].pose !== 'low-angle-feet'
+      ? bestScene.vectorPlacements[0].pose
+      : 'shocked';
+
+  // Glow halo behind hero puppet for crisp thumbnail pop
+  ctx.save();
+  const puppetGlow = ctx.createRadialGradient(W * 0.75, H * 0.56, 30, W * 0.75, H * 0.56, 290);
+  puppetGlow.addColorStop(
+    0,
+    style === 'crimson'
+      ? 'rgba(239,68,68,0.45)'
+      : style === 'ice'
+      ? 'rgba(56,189,248,0.45)'
+      : 'rgba(250,204,21,0.45)'
+  );
+  puppetGlow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = puppetGlow;
+  ctx.beginPath();
+  ctx.arc(W * 0.75, H * 0.56, 290, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  const thumbPropId =
+    bestScene?.vectorPropId && bestScene.vectorPropId !== 'none'
+      ? bestScene.vectorPropId
+      : 'megaphone';
+  ctx.save();
+  ctx.translate(W * 0.14, H * 0.04);
+  drawVectorPropOverlay(ctx, thumbPropId, W, H, 0.35, true, undefined);
+  ctx.restore();
+
+  drawGeometricVectorPuppet(
+    ctx,
+    {
+      castId: heroCast.id,
+      pose: thumbPose,
+      xPercent: 24,
+      yOffsetPercent: 18,
+      scale: 1.54,
+      flip: true,
+      talking: true,
+      expression: thumbExpr,
+      lookAt: 'left',
+      armAngleDeg: -18,
+      headTiltDeg: -6,
+    },
+    heroCast,
+    W,
+    H,
+    0.45,
+    false,
+    { audioAmplitude: 0.75, lipSync: true }
+  );
 
   // Outer thumbnail power border
   ctx.save();

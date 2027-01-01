@@ -36,7 +36,29 @@ import {
   ExpressionId,
   StoryProject,
   TimelineScene,
+  VectorCharacterPose,
 } from '../types/studio';
+
+const CAMERA_FRAMING_OPTIONS: Array<{
+  id: NonNullable<TimelineScene['cameraFraming']>;
+  label: string;
+}> = [
+  { id: 'wide', label: 'Wide Shot' },
+  { id: 'medium', label: 'Medium Shot' },
+  { id: 'close-up', label: 'Close-Up' },
+  { id: 'over-the-shoulder', label: 'Over Shoulder' },
+  { id: 'low-angle', label: 'Low Angle' },
+];
+
+const VECTOR_POSE_OPTIONS: Array<{ id: VectorCharacterPose; label: string }> = [
+  { id: 'standing', label: 'Standing' },
+  { id: 'pointing', label: 'Pointing' },
+  { id: 'shocked', label: 'Shocked' },
+  { id: 'walking', label: 'Walking' },
+  { id: 'sitting', label: 'Sitting' },
+  { id: 'lying-down', label: 'Lying Down' },
+  { id: 'low-angle-feet', label: 'Low-Angle Feet' },
+];
 import {
   generateCompleteAnimationScript,
   generateOpenAITTS,
@@ -193,6 +215,23 @@ export function TabStoryWriter({
 
   const handleSwapExpression = (sceneId: string, expr: ExpressionId) => {
     const target = story.scenes.find((s) => s.id === sceneId);
+    const isVector =
+      target?.renderMode === 'vector-puppet' || story.visualRenderMode === 'vector-puppet';
+    if (isVector) {
+      const nextPlacements =
+        target?.vectorPlacements && target.vectorPlacements.length > 0
+          ? target.vectorPlacements.map((p, idx) =>
+              idx === 0 ? { ...p, expression: expr } : p
+            )
+          : undefined;
+      updateScene(sceneId, {
+        expression: expr,
+        useVectorArt: true,
+        renderMode: 'vector-puppet',
+        vectorPlacements: nextPlacements,
+      });
+      return;
+    }
     const isGod = expr === 'god-mode';
     const fallbackBg = resolveBackgroundUrl(target?.backgroundPreset || 'night-rooftop');
     updateScene(sceneId, {
@@ -736,24 +775,130 @@ export function TabStoryWriter({
                   ))}
                 </select>
 
-                <select
-                  value={scene.backgroundPreset}
-                  title={`Background: ${BACKGROUND_PRESETS.find((b) => b.id === scene.backgroundPreset)?.name ?? scene.backgroundPreset}`}
-                  onChange={(e) => {
-                    const bgId = e.target.value;
-                    updateScene(scene.id, {
-                      backgroundPreset: bgId,
-                      backgroundUrl: resolveBackgroundUrl(bgId),
-                    });
-                  }}
-                  className="h-8 min-w-[140px] max-w-[205px] flex-1 rounded-md border border-[#2a2f3c] bg-[#0b0d11] px-2 text-xs text-[#e2e6ed]"
-                >
-                  {BACKGROUND_PRESETS.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
+                {(() => {
+                  const isVector =
+                    scene.renderMode === 'vector-puppet' || story.visualRenderMode === 'vector-puppet';
+                  const rooms = story.vectorRooms ?? [];
+                  if (isVector && rooms.length > 0) {
+                    const currentRoomId =
+                      scene.locationId && rooms.some((r) => r.id === scene.locationId)
+                        ? scene.locationId
+                        : rooms[0].id;
+                    const currentRoom = rooms.find((r) => r.id === currentRoomId) ?? rooms[0];
+                    return (
+                      <select
+                        value={currentRoomId}
+                        aria-label={`Scene ${scene.chapterNumber} room`}
+                        title={`Room: ${currentRoom?.name || currentRoomId}`}
+                        onChange={(e) => {
+                          const nextRoom = rooms.find((r) => r.id === e.target.value);
+                          if (!nextRoom) return;
+                          updateScene(scene.id, {
+                            locationId: nextRoom.id,
+                            vectorRoomSvg: nextRoom.svgMarkup,
+                            backgroundUrl: nextRoom.dataUrl,
+                            spriteUrl: nextRoom.dataUrl,
+                            spriteOpenUrl: nextRoom.dataUrl,
+                            useVectorArt: true,
+                          });
+                        }}
+                        className="h-8 min-w-[130px] max-w-[185px] flex-1 rounded-md border border-[#2a2f3c] bg-[#0b0d11] px-2 text-xs text-[#e2e6ed]"
+                      >
+                        {rooms.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            Room: {r.name}
+                          </option>
+                        ))}
+                      </select>
+                    );
+                  }
+                  return (
+                    <select
+                      value={scene.backgroundPreset}
+                      title={`Background: ${BACKGROUND_PRESETS.find((b) => b.id === scene.backgroundPreset)?.name ?? scene.backgroundPreset}`}
+                      onChange={(e) => {
+                        const bgId = e.target.value;
+                        updateScene(scene.id, {
+                          backgroundPreset: bgId,
+                          backgroundUrl: resolveBackgroundUrl(bgId),
+                        });
+                      }}
+                      className="h-8 min-w-[140px] max-w-[205px] flex-1 rounded-md border border-[#2a2f3c] bg-[#0b0d11] px-2 text-xs text-[#e2e6ed]"
+                    >
+                      {BACKGROUND_PRESETS.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </select>
+                  );
+                })()}
+
+                {(scene.renderMode === 'vector-puppet' || story.visualRenderMode === 'vector-puppet') && (
+                  <>
+                    <select
+                      value={scene.cameraFraming || 'medium'}
+                      aria-label={`Scene ${scene.chapterNumber} camera framing`}
+                      title="Camera Framing (synced with Timeline)"
+                      onChange={(e) => {
+                        const nextFraming = e.target.value as NonNullable<TimelineScene['cameraFraming']>;
+                        updateScene(scene.id, {
+                          cameraFraming: nextFraming,
+                          cameraNote: `Vector Puppet (${nextFraming})`,
+                        });
+                      }}
+                      className="h-8 min-w-[118px] max-w-[155px] flex-1 rounded-md border border-[#2a2f3c] bg-[#0b0d11] px-2 text-xs text-[#e2e6ed]"
+                    >
+                      {CAMERA_FRAMING_OPTIONS.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          Cam: {f.label}
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      value={scene.vectorPlacements?.[0]?.pose || 'standing'}
+                      aria-label={`Scene ${scene.chapterNumber} puppet pose`}
+                      title="Hero Puppet Pose (synced with Timeline)"
+                      onChange={(e) => {
+                        const nextPose = e.target.value as VectorCharacterPose;
+                        const existing = scene.vectorPlacements ?? [];
+                        const updated =
+                          existing.length > 0
+                            ? existing.map((p, idx) =>
+                                idx === 0
+                                  ? {
+                                      ...p,
+                                      pose: nextPose,
+                                      lookAt: nextPose === 'walking' ? ('movement' as const) : p.lookAt,
+                                    }
+                                  : p
+                              )
+                            : [
+                                {
+                                  castId: story.vectorCast?.[0]?.id || 'hero',
+                                  pose: nextPose,
+                                  xPercent: 0,
+                                  talking: true,
+                                  expression: scene.expression,
+                                },
+                              ];
+                        updateScene(scene.id, {
+                          vectorPlacements: updated,
+                          renderMode: 'vector-puppet',
+                          useVectorArt: true,
+                        });
+                      }}
+                      className="h-8 min-w-[115px] max-w-[155px] flex-1 rounded-md border border-[#2a2f3c] bg-[#0b0d11] px-2 text-xs text-[#e2e6ed]"
+                    >
+                      {VECTOR_POSE_OPTIONS.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          Pose: {p.label}
+                        </option>
+                      ))}
+                    </select>
+                  </>
+                )}
 
                 <select
                   value={scene.characterMotion || 'stand-idle'}

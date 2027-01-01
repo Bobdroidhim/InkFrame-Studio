@@ -3,6 +3,7 @@
 
 @theme {
   --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-condensed: "Barlow Condensed", "Plus Jakarta Sans", ui-sans-serif, sans-serif;
   --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
@@ -301,6 +302,27 @@
   animation: hero-gesture-lift 1.4s ease-in-out infinite;
 }
 
+.intro-graph-paper {
+  background-color: #07080a;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+@keyframes intro-sticker-bob {
+  0%, 100% {
+    transform: translateY(0px) rotate(var(--sticker-rot, 0deg));
+  }
+  50% {
+    transform: translateY(-7px) rotate(var(--sticker-rot, 0deg));
+  }
+}
+
+.intro-sticker-float {
+  animation: intro-sticker-bob 4.8s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-talking-bob,
   .studio-view-enter,
@@ -313,7 +335,8 @@
   .hero-part-torso,
   .hero-part-head,
   .hero-part-eyes,
-  .hero-part-arm {
+  .hero-part-arm,
+  .intro-sticker-float {
     animation: none !important;
   }
   .studio-card:hover,
