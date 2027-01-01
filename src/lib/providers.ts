@@ -285,6 +285,94 @@ export async function generateTextWithProvider(
     return text;
   }
 
+  if (provider === 'groq') {
+    if (!settings.groqKey.trim()) {
+      throw new Error('Add your Groq API key in Account & API Vault.');
+    }
+    const model = settings.groqTextModel.trim() || 'llama-3.3-70b-versatile';
+    // Omit unsupported Groq params (logprobs, logit_bias, top_logprobs, messages[].name); keep n = 1
+    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${settings.groqKey.trim()}`,
+      },
+      body: JSON.stringify({
+        model,
+        n: 1,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.error?.message || `Groq API error (${res.status})`);
+    }
+    const text = data?.choices?.[0]?.message?.content;
+    if (!text) throw new Error('Groq returned an empty response.');
+    return text;
+  }
+
+  if (provider === 'requesty') {
+    if (!settings.requestyKey.trim()) {
+      throw new Error('Add your Requesty API key in Account & API Vault.');
+    }
+    const model = settings.requestyTextModel.trim() || 'openai/gpt-4o-mini';
+    const res = await fetch('https://router.requesty.ai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${settings.requestyKey.trim()}`,
+      },
+      body: JSON.stringify({
+        model,
+        n: 1,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.error?.message || `Requesty API error (${res.status})`);
+    }
+    const text = data?.choices?.[0]?.message?.content;
+    if (!text) throw new Error('Requesty returned an empty response.');
+    return text;
+  }
+
+  if (provider === 'nvidia') {
+    if (!settings.nvidiaKey.trim()) {
+      throw new Error('Add your NVIDIA NIM API key in Account & API Vault.');
+    }
+    const model = settings.nvidiaTextModel.trim() || 'meta/llama-3.3-70b-instruct';
+    const res = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${settings.nvidiaKey.trim()}`,
+      },
+      body: JSON.stringify({
+        model,
+        n: 1,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.error?.message || `NVIDIA NIM API error (${res.status})`);
+    }
+    const text = data?.choices?.[0]?.message?.content;
+    if (!text) throw new Error('NVIDIA NIM returned an empty response.');
+    return text;
+  }
+
   throw new Error('Select an AI text provider or switch off Free Browser Mode.');
 }
 

@@ -331,8 +331,24 @@ export function BeginnerAutoStudio({
     if (activeTextProvider === 'openrouter') {
       return settings.openrouterTextModel || DEFAULT_OPENROUTER_FREE_MODEL;
     }
+    if (activeTextProvider === 'groq') {
+      return settings.groqTextModel || 'llama-3.3-70b-versatile';
+    }
+    if (activeTextProvider === 'requesty') {
+      return settings.requestyTextModel || 'openai/gpt-4o-mini';
+    }
+    if (activeTextProvider === 'nvidia') {
+      return settings.nvidiaTextModel || 'meta/llama-3.3-70b-instruct';
+    }
     return undefined;
-  }, [activeTextProvider, settings.geminiTextModel, settings.openrouterTextModel]);
+  }, [
+    activeTextProvider,
+    settings.geminiTextModel,
+    settings.openrouterTextModel,
+    settings.groqTextModel,
+    settings.requestyTextModel,
+    settings.nvidiaTextModel,
+  ]);
 
   const activeModelIsPaid = useMemo(() => {
     if (settings.freeBrowserMode || activeTextProvider === 'browser') return false;
@@ -354,6 +370,9 @@ export function BeginnerAutoStudio({
     if (activeTextProvider === 'openrouter') return settings.openrouterKey.trim();
     if (activeTextProvider === 'openai') return settings.openaiKey.trim();
     if (activeTextProvider === 'anthropic') return settings.anthropicKey.trim();
+    if (activeTextProvider === 'groq') return settings.groqKey.trim();
+    if (activeTextProvider === 'requesty') return settings.requestyKey.trim();
+    if (activeTextProvider === 'nvidia') return settings.nvidiaKey.trim();
     return '';
   }, [activeTextKeyRecord, activeTextProvider, settings]);
 
@@ -373,6 +392,12 @@ export function BeginnerAutoStudio({
         ? 'Gemini'
         : activeTextProvider === 'openrouter'
         ? 'OpenRouter'
+        : activeTextProvider === 'groq'
+        ? 'Groq'
+        : activeTextProvider === 'requesty'
+        ? 'Requesty'
+        : activeTextProvider === 'nvidia'
+        ? 'NVIDIA NIM'
         : activeTextProvider.toUpperCase();
 
     if (!activeRawKey) {
@@ -434,7 +459,15 @@ export function BeginnerAutoStudio({
 
   useEffect(() => {
     setLiveKeyTestResult(null);
-  }, [activeTextProvider, activeRawKey, settings.openrouterTextModel, settings.geminiTextModel]);
+  }, [
+    activeTextProvider,
+    activeRawKey,
+    settings.openrouterTextModel,
+    settings.geminiTextModel,
+    settings.groqTextModel,
+    settings.requestyTextModel,
+    settings.nvidiaTextModel,
+  ]);
 
   useEffect(() => {
     return subscribePollinationsQueue(setQueueStatus);
@@ -469,9 +502,22 @@ export function BeginnerAutoStudio({
         ? settings.openrouterTextModel
         : activeTextProvider === 'gemini'
         ? settings.geminiTextModel
+        : activeTextProvider === 'groq'
+        ? settings.groqTextModel
+        : activeTextProvider === 'requesty'
+        ? settings.requestyTextModel
+        : activeTextProvider === 'nvidia'
+        ? settings.nvidiaTextModel
         : undefined;
     const result = await testKeyAndModelPing(
-      activeTextProvider as 'gemini' | 'openrouter' | 'openai' | 'anthropic',
+      activeTextProvider as
+        | 'gemini'
+        | 'openrouter'
+        | 'openai'
+        | 'anthropic'
+        | 'groq'
+        | 'requesty'
+        | 'nvidia',
       activeRawKey,
       modelId
     );

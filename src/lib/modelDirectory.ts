@@ -1,7 +1,14 @@
 import { TextProvider } from '../types/studio';
 import { KeyProviderId } from '../types/vault';
 
-export type ModelDirectoryProvider = 'openrouter' | 'gemini' | 'openai' | 'anthropic';
+export type ModelDirectoryProvider =
+  | 'openrouter'
+  | 'gemini'
+  | 'openai'
+  | 'anthropic'
+  | 'groq'
+  | 'requesty'
+  | 'nvidia';
 
 export interface UnifiedModelEntry {
   id: string;
@@ -23,11 +30,17 @@ export interface ModelDirectoryCache {
   geminiFetchedAt: number | null;
   openAiFetchedAt: number | null;
   anthropicFetchedAt: number | null;
+  groqFetchedAt: number | null;
+  requestyFetchedAt: number | null;
+  nvidiaFetchedAt: number | null;
   sourceStatus: {
     openrouter: 'live' | 'cached' | 'default';
     gemini: 'live' | 'cached' | 'default';
     openai: 'live' | 'cached' | 'default';
     anthropic: 'live' | 'cached' | 'default';
+    groq: 'live' | 'cached' | 'default';
+    requesty: 'live' | 'cached' | 'default';
+    nvidia: 'live' | 'cached' | 'default';
   };
 }
 
@@ -275,6 +288,132 @@ export const DEFAULT_ANTHROPIC_MODELS: UnifiedModelEntry[] = [
   },
 ];
 
+export const DEFAULT_GROQ_MODELS: UnifiedModelEntry[] = [
+  {
+    id: 'llama-3.3-70b-versatile',
+    name: 'Llama 3.3 70B Versatile',
+    provider: 'groq',
+    contextLength: 131_072,
+    promptPricePerM: 0,
+    completionPricePerM: 0,
+    isFree: true,
+    supportsImage: false,
+    pinned: true,
+    createdAt: 1767225600,
+    description: 'Free tier (daily/minute hard caps). High-speed script & dialogue generation.',
+  },
+  {
+    id: 'llama-3.1-8b-instant',
+    name: 'Llama 3.1 8B Instant',
+    provider: 'groq',
+    contextLength: 131_072,
+    promptPricePerM: 0,
+    completionPricePerM: 0,
+    isFree: true,
+    supportsImage: false,
+    pinned: true,
+    createdAt: 1767139200,
+    description: 'Free tier (daily/minute hard caps). Ultra-low-latency drafts.',
+  },
+  {
+    id: 'mixtral-8x7b-32768',
+    name: 'Mixtral 8x7B 32K',
+    provider: 'groq',
+    contextLength: 32_768,
+    promptPricePerM: 0,
+    completionPricePerM: 0,
+    isFree: true,
+    supportsImage: false,
+    pinned: false,
+    createdAt: 1767052800,
+    description: 'Free tier (daily/minute hard caps). Solid creative fallback.',
+  },
+];
+
+export const DEFAULT_REQUESTY_MODELS: UnifiedModelEntry[] = [
+  {
+    id: 'openai/gpt-4o-mini',
+    name: 'GPT-4o Mini (Requesty Router)',
+    provider: 'requesty',
+    contextLength: 128_000,
+    promptPricePerM: 0,
+    completionPricePerM: 0,
+    isFree: true,
+    supportsImage: false,
+    pinned: true,
+    createdAt: 1767225600,
+    description: 'Free tier (200 free daily requests on free models).',
+  },
+  {
+    id: 'google/gemini-2.0-flash-exp:free',
+    name: 'Gemini Flash (Requesty Free)',
+    provider: 'requesty',
+    contextLength: 1_000_000,
+    promptPricePerM: 0,
+    completionPricePerM: 0,
+    isFree: true,
+    supportsImage: false,
+    pinned: true,
+    createdAt: 1767139200,
+    description: 'Free tier (200 free daily requests on free models).',
+  },
+  {
+    id: 'meta/llama-3.3-70b-instruct',
+    name: 'Llama 3.3 70B Instruct',
+    provider: 'requesty',
+    contextLength: 128_000,
+    promptPricePerM: 0,
+    completionPricePerM: 0,
+    isFree: true,
+    supportsImage: false,
+    pinned: false,
+    createdAt: 1767052800,
+    description: 'Free tier (200 free daily requests on free models).',
+  },
+];
+
+export const DEFAULT_NVIDIA_MODELS: UnifiedModelEntry[] = [
+  {
+    id: 'meta/llama-3.3-70b-instruct',
+    name: 'Llama 3.3 70B Instruct (NIM)',
+    provider: 'nvidia',
+    contextLength: 128_000,
+    promptPricePerM: 0,
+    completionPricePerM: 0,
+    isFree: true,
+    supportsImage: false,
+    pinned: true,
+    createdAt: 1767225600,
+    description: 'Free tier (40 req/min cap, free trial tier). No credit card required.',
+  },
+  {
+    id: 'nvidia/llama-3.1-nemotron-70b-instruct',
+    name: 'Llama 3.1 Nemotron 70B',
+    provider: 'nvidia',
+    contextLength: 128_000,
+    promptPricePerM: 0,
+    completionPricePerM: 0,
+    isFree: true,
+    supportsImage: false,
+    pinned: true,
+    createdAt: 1767139200,
+    description: 'Free tier (40 req/min cap, free trial tier). Strong instruction following.',
+  },
+  {
+    id: 'mistralai/mistral-large-2-instruct',
+    name: 'Mistral Large 2 Instruct',
+    provider: 'nvidia',
+    contextLength: 128_000,
+    promptPricePerM: 0,
+    completionPricePerM: 0,
+    isFree: true,
+    supportsImage: false,
+    pinned: false,
+    createdAt: 1767052800,
+    description: 'Free tier (40 req/min cap, free trial tier). Expressive storytelling.',
+  },
+];
+
 export interface ProviderDashboardInfo {
   name: string;
   dashboardLabel: string;
@@ -309,6 +448,24 @@ export const PROVIDER_DASHBOARD_LINKS: Record<
     dashboardLabel: 'Open Anthropic Dashboard',
     keysUrl: 'https://console.anthropic.com/settings/billing',
     billingOrLimitsUrl: 'https://console.anthropic.com/settings/billing',
+  },
+  groq: {
+    name: 'Groq',
+    dashboardLabel: 'Open Groq Dashboard',
+    keysUrl: 'https://console.groq.com/keys',
+    billingOrLimitsUrl: 'https://console.groq.com',
+  },
+  requesty: {
+    name: 'Requesty',
+    dashboardLabel: 'Open Requesty Dashboard',
+    keysUrl: 'https://requesty.ai',
+    billingOrLimitsUrl: 'https://requesty.ai',
+  },
+  nvidia: {
+    name: 'NVIDIA NIM',
+    dashboardLabel: 'Open NVIDIA Dashboard',
+    keysUrl: 'https://build.nvidia.com',
+    billingOrLimitsUrl: 'https://build.nvidia.com',
   },
   fal: {
     name: 'Fal.ai',
@@ -370,6 +527,9 @@ export function loadCachedModelDirectory(): ModelDirectoryCache {
     models: [
       ...ACTIVE_GEMINI_DEFAULTS,
       ...DEFAULT_OPENROUTER_MODELS,
+      ...DEFAULT_GROQ_MODELS,
+      ...DEFAULT_REQUESTY_MODELS,
+      ...DEFAULT_NVIDIA_MODELS,
       ...DEFAULT_OPENAI_MODELS,
       ...DEFAULT_ANTHROPIC_MODELS,
     ],
@@ -377,11 +537,17 @@ export function loadCachedModelDirectory(): ModelDirectoryCache {
     geminiFetchedAt: null,
     openAiFetchedAt: null,
     anthropicFetchedAt: null,
+    groqFetchedAt: null,
+    requestyFetchedAt: null,
+    nvidiaFetchedAt: null,
     sourceStatus: {
       openrouter: 'default',
       gemini: 'default',
       openai: 'default',
       anthropic: 'default',
+      groq: 'default',
+      requesty: 'default',
+      nvidia: 'default',
     },
   };
   try {
@@ -406,11 +572,20 @@ export function loadCachedModelDirectory(): ModelDirectoryCache {
         typeof parsed.openAiFetchedAt === 'number' ? parsed.openAiFetchedAt : null,
       anthropicFetchedAt:
         typeof parsed.anthropicFetchedAt === 'number' ? parsed.anthropicFetchedAt : null,
+      groqFetchedAt:
+        typeof parsed.groqFetchedAt === 'number' ? parsed.groqFetchedAt : null,
+      requestyFetchedAt:
+        typeof parsed.requestyFetchedAt === 'number' ? parsed.requestyFetchedAt : null,
+      nvidiaFetchedAt:
+        typeof parsed.nvidiaFetchedAt === 'number' ? parsed.nvidiaFetchedAt : null,
       sourceStatus: {
         openrouter: parsed.openRouterFetchedAt ? 'cached' : 'default',
         gemini: parsed.geminiFetchedAt ? 'cached' : 'default',
         openai: parsed.openAiFetchedAt ? 'cached' : 'default',
         anthropic: parsed.anthropicFetchedAt ? 'cached' : 'default',
+        groq: parsed.groqFetchedAt ? 'cached' : 'default',
+        requesty: parsed.requestyFetchedAt ? 'cached' : 'default',
+        nvidia: parsed.nvidiaFetchedAt ? 'cached' : 'default',
       },
     };
   } catch {
@@ -440,6 +615,21 @@ function mergePinnedDefaults(models: UnifiedModelEntry[]): UnifiedModelEntry[] {
     const k = `openrouter:${def.id}`;
     const existing = byKey.get(k);
     byKey.set(k, existing ? { ...existing, pinned: true, isFree: true } : def);
+  }
+  for (const def of DEFAULT_GROQ_MODELS) {
+    const k = `groq:${def.id}`;
+    const existing = byKey.get(k);
+    byKey.set(k, existing ? { ...existing, pinned: def.pinned, isFree: true } : def);
+  }
+  for (const def of DEFAULT_REQUESTY_MODELS) {
+    const k = `requesty:${def.id}`;
+    const existing = byKey.get(k);
+    byKey.set(k, existing ? { ...existing, pinned: def.pinned, isFree: true } : def);
+  }
+  for (const def of DEFAULT_NVIDIA_MODELS) {
+    const k = `nvidia:${def.id}`;
+    const existing = byKey.get(k);
+    byKey.set(k, existing ? { ...existing, pinned: def.pinned, isFree: true } : def);
   }
   for (const def of DEFAULT_OPENAI_MODELS) {
     const k = `openai:${def.id}`;
@@ -706,31 +896,123 @@ export async function fetchLiveAnthropicDirectory(apiKey: string): Promise<Unifi
   return [...DEFAULT_ANTHROPIC_MODELS.filter((d) => !existingIds.has(d.id)), ...filtered];
 }
 
+interface RawOpenAICompatModel {
+  id?: string;
+  name?: string;
+  context_window?: number;
+  context_length?: number;
+  created?: number;
+}
+
+async function fetchOpenAICompatDirectory(
+  provider: 'groq' | 'requesty' | 'nvidia',
+  endpointUrl: string,
+  apiKey: string,
+  defaults: UnifiedModelEntry[],
+  tierNote: string
+): Promise<UnifiedModelEntry[]> {
+  const key = apiKey.trim();
+  if (!key) return [...defaults];
+
+  const res = await fetch(endpointUrl, {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${key}`,
+    },
+  });
+  if (!res.ok) {
+    throw new Error(`${provider} model list request failed (${res.status}).`);
+  }
+  const json = (await res.json()) as { data?: RawOpenAICompatModel[] };
+  const rawList = Array.isArray(json.data) ? json.data : [];
+
+  const filtered: UnifiedModelEntry[] = rawList
+    .filter((m) => {
+      const id = (m.id || '').trim();
+      if (!id) return false;
+      if (/whisper|tts|audio|embed|moderation|rerank|guard/i.test(id)) return false;
+      return true;
+    })
+    .map((m) => {
+      const id = String(m.id);
+      const known = defaults.find((d) => d.id === id);
+      const ctx =
+        typeof m.context_window === 'number'
+          ? m.context_window
+          : typeof m.context_length === 'number'
+          ? m.context_length
+          : known?.contextLength ?? 128_000;
+      return {
+        id,
+        name: known?.name || m.name || id,
+        provider,
+        contextLength: ctx,
+        promptPricePerM: 0,
+        completionPricePerM: 0,
+        isFree: true,
+        supportsImage: false,
+        createdAt: typeof m.created === 'number' ? m.created : known?.createdAt,
+        pinned: Boolean(known?.pinned),
+        description: known?.description || tierNote,
+      };
+    });
+
+  const existingIds = new Set(filtered.map((x) => x.id));
+  return [...defaults.filter((d) => !existingIds.has(d.id)), ...filtered];
+}
+
+export async function fetchLiveGroqDirectory(apiKey: string): Promise<UnifiedModelEntry[]> {
+  return fetchOpenAICompatDirectory(
+    'groq',
+    'https://api.groq.com/openai/v1/models',
+    apiKey,
+    DEFAULT_GROQ_MODELS,
+    'Free tier (daily/minute hard caps).'
+  );
+}
+
+export async function fetchLiveRequestyDirectory(apiKey: string): Promise<UnifiedModelEntry[]> {
+  return fetchOpenAICompatDirectory(
+    'requesty',
+    'https://router.requesty.ai/v1/models',
+    apiKey,
+    DEFAULT_REQUESTY_MODELS,
+    'Free tier (200 free daily requests on free models).'
+  );
+}
+
+export async function fetchLiveNvidiaDirectory(apiKey: string): Promise<UnifiedModelEntry[]> {
+  return fetchOpenAICompatDirectory(
+    'nvidia',
+    'https://integrate.api.nvidia.com/v1/models',
+    apiKey,
+    DEFAULT_NVIDIA_MODELS,
+    'Free tier (40 req/min cap, free trial tier).'
+  );
+}
+
 export async function refreshModelDirectory(options: {
   force?: boolean;
   geminiKey?: string;
   openrouterKey?: string;
   openaiKey?: string;
   anthropicKey?: string;
+  groqKey?: string;
+  requestyKey?: string;
+  nvidiaKey?: string;
 }): Promise<ModelDirectoryCache> {
   const cached = loadCachedModelDirectory();
   const now = Date.now();
-  const openRouterStale =
-    Boolean(options.force) ||
-    !cached.openRouterFetchedAt ||
-    now - cached.openRouterFetchedAt > MODEL_DIRECTORY_TTL_MS;
-  const geminiStale =
-    Boolean(options.force) ||
-    !cached.geminiFetchedAt ||
-    now - cached.geminiFetchedAt > MODEL_DIRECTORY_TTL_MS;
-  const openAiStale =
-    Boolean(options.force) ||
-    !cached.openAiFetchedAt ||
-    now - cached.openAiFetchedAt > MODEL_DIRECTORY_TTL_MS;
-  const anthropicStale =
-    Boolean(options.force) ||
-    !cached.anthropicFetchedAt ||
-    now - cached.anthropicFetchedAt > MODEL_DIRECTORY_TTL_MS;
+  const isStale = (ts: number | null) =>
+    Boolean(options.force) || !ts || now - ts > MODEL_DIRECTORY_TTL_MS;
+
+  const openRouterStale = isStale(cached.openRouterFetchedAt);
+  const geminiStale = isStale(cached.geminiFetchedAt);
+  const openAiStale = isStale(cached.openAiFetchedAt);
+  const anthropicStale = isStale(cached.anthropicFetchedAt);
+  const groqStale = isStale(cached.groqFetchedAt);
+  const requestyStale = isStale(cached.requestyFetchedAt);
+  const nvidiaStale = isStale(cached.nvidiaFetchedAt);
 
   let nextOpenRouterModels = cached.models.filter((m) => m.provider === 'openrouter');
   let nextOpenRouterFetchedAt = cached.openRouterFetchedAt;
@@ -750,6 +1032,20 @@ export async function refreshModelDirectory(options: {
     ? 'cached'
     : 'default';
 
+  let nextGroqModels = cached.models.filter((m) => m.provider === 'groq');
+  let nextGroqFetchedAt = cached.groqFetchedAt;
+  let groqStatus: 'live' | 'cached' | 'default' = cached.groqFetchedAt ? 'cached' : 'default';
+
+  let nextRequestyModels = cached.models.filter((m) => m.provider === 'requesty');
+  let nextRequestyFetchedAt = cached.requestyFetchedAt;
+  let requestyStatus: 'live' | 'cached' | 'default' = cached.requestyFetchedAt
+    ? 'cached'
+    : 'default';
+
+  let nextNvidiaModels = cached.models.filter((m) => m.provider === 'nvidia');
+  let nextNvidiaFetchedAt = cached.nvidiaFetchedAt;
+  let nvidiaStatus: 'live' | 'cached' | 'default' = cached.nvidiaFetchedAt ? 'cached' : 'default';
+
   const tasks: Array<Promise<void>> = [];
 
   if (openRouterStale) {
@@ -762,9 +1058,7 @@ export async function refreshModelDirectory(options: {
             orStatus = 'live';
           }
         })
-        .catch(() => {
-          // Gracefully fall back to cached or default list
-        })
+        .catch(() => {})
     );
   }
 
@@ -778,9 +1072,7 @@ export async function refreshModelDirectory(options: {
             geminiStatus = 'live';
           }
         })
-        .catch(() => {
-          // Keep safe active Gemini defaults if offline or rejected
-        })
+        .catch(() => {})
     );
   }
 
@@ -794,9 +1086,7 @@ export async function refreshModelDirectory(options: {
             openAiStatus = 'live';
           }
         })
-        .catch(() => {
-          // Keep clean preview list if CORS/network/key fails
-        })
+        .catch(() => {})
     );
   }
 
@@ -810,9 +1100,49 @@ export async function refreshModelDirectory(options: {
             anthropicStatus = 'live';
           }
         })
-        .catch(() => {
-          // Keep clean preview list if CORS/network/key fails
+        .catch(() => {})
+    );
+  }
+
+  if (options.groqKey?.trim() && groqStale) {
+    tasks.push(
+      fetchLiveGroqDirectory(options.groqKey)
+        .then((list) => {
+          if (list.length > 0) {
+            nextGroqModels = list;
+            nextGroqFetchedAt = Date.now();
+            groqStatus = 'live';
+          }
         })
+        .catch(() => {})
+    );
+  }
+
+  if (options.requestyKey?.trim() && requestyStale) {
+    tasks.push(
+      fetchLiveRequestyDirectory(options.requestyKey)
+        .then((list) => {
+          if (list.length > 0) {
+            nextRequestyModels = list;
+            nextRequestyFetchedAt = Date.now();
+            requestyStatus = 'live';
+          }
+        })
+        .catch(() => {})
+    );
+  }
+
+  if (options.nvidiaKey?.trim() && nvidiaStale) {
+    tasks.push(
+      fetchLiveNvidiaDirectory(options.nvidiaKey)
+        .then((list) => {
+          if (list.length > 0) {
+            nextNvidiaModels = list;
+            nextNvidiaFetchedAt = Date.now();
+            nvidiaStatus = 'live';
+          }
+        })
+        .catch(() => {})
     );
   }
 
@@ -824,6 +1154,9 @@ export async function refreshModelDirectory(options: {
     models: mergePinnedDefaults([
       ...nextGeminiModels,
       ...nextOpenRouterModels,
+      ...nextGroqModels,
+      ...nextRequestyModels,
+      ...nextNvidiaModels,
       ...nextOpenAiModels,
       ...nextAnthropicModels,
     ]),
@@ -831,11 +1164,17 @@ export async function refreshModelDirectory(options: {
     geminiFetchedAt: nextGeminiFetchedAt,
     openAiFetchedAt: nextOpenAiFetchedAt,
     anthropicFetchedAt: nextAnthropicFetchedAt,
+    groqFetchedAt: nextGroqFetchedAt,
+    requestyFetchedAt: nextRequestyFetchedAt,
+    nvidiaFetchedAt: nextNvidiaFetchedAt,
     sourceStatus: {
       openrouter: orStatus,
       gemini: geminiStatus,
       openai: openAiStatus,
       anthropic: anthropicStatus,
+      groq: groqStatus,
+      requesty: requestyStatus,
+      nvidia: nvidiaStatus,
     },
   };
   saveCachedModelDirectory(nextCache);
@@ -848,6 +1187,7 @@ export function isModelPaidInDirectory(
   models: UnifiedModelEntry[]
 ): boolean {
   if (!provider || provider === 'browser') return false;
+  if (provider === 'groq' || provider === 'requesty' || provider === 'nvidia') return false;
   if (provider === 'openai' || provider === 'anthropic') return true;
   const clean = (modelId || '').trim();
   if (!clean) return false;
@@ -902,7 +1242,13 @@ export function describeApiError(
     isPaidOrBilling = true;
     dashboardUrl = dash.keysUrl;
   } else if (/401|api key not valid|invalid key|unauthorized|invalid_api_key/.test(lower)) {
-    reason = `Your ${dash.name} API key was rejected. Paste an active key (Gemini accepts both AQ. and AIza keys).`;
+    const keyHint =
+      safeProvider === 'gemini'
+        ? ' (Gemini accepts both AQ. and AIza keys).'
+        : safeProvider === 'nvidia'
+        ? ' (NVIDIA NIM keys start with nvapi-).'
+        : '.';
+    reason = `Your ${dash.name} API key was rejected. Paste an active key${keyHint}`;
     dashboardUrl = dash.keysUrl;
   } else if (/429|rate limit|quota|resource_exhausted|too many requests|limit: 0/.test(lower)) {
     reason = `${dash.name} rate limit or free quota was reached. Wait a moment or switch to a free fallback model.`;

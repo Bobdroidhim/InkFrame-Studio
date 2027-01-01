@@ -395,6 +395,9 @@ export default function App() {
     const openrouter = pickDefaultKey(activeProfile, 'openrouter');
     const openai = pickDefaultKey(activeProfile, 'openai');
     const anthropic = pickDefaultKey(activeProfile, 'anthropic');
+    const groq = pickDefaultKey(activeProfile, 'groq');
+    const requesty = pickDefaultKey(activeProfile, 'requesty');
+    const nvidia = pickDefaultKey(activeProfile, 'nvidia');
     const fal = pickDefaultKey(activeProfile, 'fal');
     const runway = pickDefaultKey(activeProfile, 'runway');
     const luma = pickDefaultKey(activeProfile, 'luma');
@@ -426,6 +429,12 @@ export default function App() {
       openaiImageModel: openai?.imageModel || prev.openaiImageModel,
       anthropicKey: anthropic?.key ?? '',
       anthropicTextModel: anthropic?.textModel || prev.anthropicTextModel,
+      groqKey: groq?.key ?? '',
+      groqTextModel: groq?.textModel || prev.groqTextModel,
+      requestyKey: requesty?.key ?? '',
+      requestyTextModel: requesty?.textModel || prev.requestyTextModel,
+      nvidiaKey: nvidia?.key ?? '',
+      nvidiaTextModel: nvidia?.textModel || prev.nvidiaTextModel,
       falKey: fal?.key ?? '',
       falImageModel: fal?.imageModel || prev.falImageModel,
       falVideoModel: fal?.videoModel || prev.falVideoModel,

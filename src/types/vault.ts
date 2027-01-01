@@ -12,6 +12,9 @@ export type KeyProviderId =
   | 'openrouter'
   | 'openai'
   | 'anthropic'
+  | 'groq'
+  | 'requesty'
+  | 'nvidia'
   | 'fal'
   | 'runway'
   | 'luma';

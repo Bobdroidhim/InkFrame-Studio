@@ -43,6 +43,9 @@ const VALID_TEXT_PROVIDERS: TextProvider[] = [
   'openrouter',
   'openai',
   'anthropic',
+  'groq',
+  'requesty',
+  'nvidia',
 ];
 
 const VALID_IMAGE_PROVIDERS: ImageProvider[] = ['browser', 'gemini', 'openrouter', 'openai', 'fal'];

@@ -65,7 +65,15 @@ export type NarratorPresetId =
   | 'cinematic'
   | 'dramatic';
 
-export type TextProvider = 'browser' | 'gemini' | 'openrouter' | 'openai' | 'anthropic';
+export type TextProvider =
+  | 'browser'
+  | 'gemini'
+  | 'openrouter'
+  | 'openai'
+  | 'anthropic'
+  | 'groq'
+  | 'requesty'
+  | 'nvidia';
 export type ImageProvider = 'browser' | 'gemini' | 'openrouter' | 'openai' | 'fal';
 export type VideoProvider = 'none' | 'fal' | 'gemini-veo' | 'runway' | 'luma';
 export type AssetResolutionTier = '720p' | '1080p' | '4k';
@@ -93,6 +101,12 @@ export interface ApiSettings {
   openaiTtsVoice: 'alloy' | 'echo' | 'fable' | 'onyx' | 'nova' | 'shimmer';
   anthropicKey: string;
   anthropicTextModel: string;
+  groqKey: string;
+  groqTextModel: string;
+  requestyKey: string;
+  requestyTextModel: string;
+  nvidiaKey: string;
+  nvidiaTextModel: string;
   falKey: string;
   falImageModel: string;
   falVideoModel: string;

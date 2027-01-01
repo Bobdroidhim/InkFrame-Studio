@@ -123,6 +123,21 @@ const PROVIDER_META: Record<
     placeholder: 'Paste Anthropic API key',
     defaultText: 'claude-3-5-sonnet-20241022',
   },
+  groq: {
+    name: 'Groq (Free Tier)',
+    placeholder: 'Paste Groq API key (gsk_...)',
+    defaultText: 'llama-3.3-70b-versatile',
+  },
+  requesty: {
+    name: 'Requesty (Free Tier)',
+    placeholder: 'Paste Requesty API key',
+    defaultText: 'openai/gpt-4o-mini',
+  },
+  nvidia: {
+    name: 'NVIDIA NIM (Free Tier)',
+    placeholder: 'Paste NVIDIA NIM API key (nvapi-...)',
+    defaultText: 'meta/llama-3.3-70b-instruct',
+  },
   fal: {
     name: 'Fal.ai (Flux Ultra 4K + Kling v2 Video)',
     placeholder: 'Paste Fal.ai API key',
@@ -198,6 +213,21 @@ export function AccountVaultModal({
     activeProfile.apiKeys.find((k) => k.provider === 'anthropic')?.key ||
     settings.anthropicKey ||
     '';
+  const savedGroqKey =
+    activeProfile.apiKeys.find((k) => k.provider === 'groq' && k.isDefault)?.key ||
+    activeProfile.apiKeys.find((k) => k.provider === 'groq')?.key ||
+    settings.groqKey ||
+    '';
+  const savedRequestyKey =
+    activeProfile.apiKeys.find((k) => k.provider === 'requesty' && k.isDefault)?.key ||
+    activeProfile.apiKeys.find((k) => k.provider === 'requesty')?.key ||
+    settings.requestyKey ||
+    '';
+  const savedNvidiaKey =
+    activeProfile.apiKeys.find((k) => k.provider === 'nvidia' && k.isDefault)?.key ||
+    activeProfile.apiKeys.find((k) => k.provider === 'nvidia')?.key ||
+    settings.nvidiaKey ||
+    '';
 
   const savedFalKey =
     activeProfile.apiKeys.find((k) => k.provider === 'fal' && k.isDefault)?.key ||
@@ -220,6 +250,9 @@ export function AccountVaultModal({
     openrouter: Boolean(savedOpenRouterKey.trim()),
     openai: Boolean(savedOpenAIKey.trim()),
     anthropic: Boolean(savedAnthropicKey.trim()),
+    groq: Boolean(savedGroqKey.trim()),
+    requesty: Boolean(savedRequestyKey.trim()),
+    nvidia: Boolean(savedNvidiaKey.trim()),
   };
 
   const savedVideoKeyFlags = {
@@ -238,6 +271,9 @@ export function AccountVaultModal({
         openrouterKey: savedOpenRouterKey,
         openaiKey: savedOpenAIKey,
         anthropicKey: savedAnthropicKey,
+        groqKey: savedGroqKey,
+        requestyKey: savedRequestyKey,
+        nvidiaKey: savedNvidiaKey,
       });
       setDirectory(next);
       if (force) {
@@ -341,6 +377,12 @@ export function AccountVaultModal({
       onSettingsChange({ ...settings, openaiTextModel: model.id });
     } else if (model.provider === 'anthropic') {
       onSettingsChange({ ...settings, anthropicTextModel: model.id });
+    } else if (model.provider === 'groq') {
+      onSettingsChange({ ...settings, groqTextModel: model.id });
+    } else if (model.provider === 'requesty') {
+      onSettingsChange({ ...settings, requestyTextModel: model.id });
+    } else if (model.provider === 'nvidia') {
+      onSettingsChange({ ...settings, nvidiaTextModel: model.id });
     }
     onUpdateProfile({
       ...activeProfile,
@@ -414,6 +456,12 @@ export function AccountVaultModal({
       ? settings.geminiTextModel || DEFAULT_GEMINI_TEXT_MODEL
       : activeProfile.activeTextProvider === 'openrouter'
       ? settings.openrouterTextModel || DEFAULT_OPENROUTER_FREE_MODEL
+      : activeProfile.activeTextProvider === 'groq'
+      ? settings.groqTextModel || 'llama-3.3-70b-versatile'
+      : activeProfile.activeTextProvider === 'requesty'
+      ? settings.requestyTextModel || 'openai/gpt-4o-mini'
+      : activeProfile.activeTextProvider === 'nvidia'
+      ? settings.nvidiaTextModel || 'meta/llama-3.3-70b-instruct'
       : undefined;
 
   const activeTextIsPaid =
@@ -456,7 +504,10 @@ export function AccountVaultModal({
       newProvider === 'gemini' ||
       newProvider === 'openrouter' ||
       newProvider === 'openai' ||
-      newProvider === 'anthropic';
+      newProvider === 'anthropic' ||
+      newProvider === 'groq' ||
+      newProvider === 'requesty' ||
+      newProvider === 'nvidia';
     const isImageCapable =
       newProvider === 'gemini' ||
       newProvider === 'openrouter' ||
@@ -494,6 +545,12 @@ export function AccountVaultModal({
         onSettingsChange({ ...settings, openaiKey: cleanKey, openaiTextModel: targetModel });
       } else if (newProvider === 'anthropic') {
         onSettingsChange({ ...settings, anthropicKey: cleanKey, anthropicTextModel: targetModel });
+      } else if (newProvider === 'groq') {
+        onSettingsChange({ ...settings, groqKey: cleanKey, groqTextModel: targetModel });
+      } else if (newProvider === 'requesty') {
+        onSettingsChange({ ...settings, requestyKey: cleanKey, requestyTextModel: targetModel });
+      } else if (newProvider === 'nvidia') {
+        onSettingsChange({ ...settings, nvidiaKey: cleanKey, nvidiaTextModel: targetModel });
       }
       onToast?.(`Key saved & activated ${targetModel}`, 'success');
     } else {
@@ -509,6 +566,9 @@ export function AccountVaultModal({
       openrouterKey: newProvider === 'openrouter' ? cleanKey : savedOpenRouterKey,
       openaiKey: newProvider === 'openai' ? cleanKey : savedOpenAIKey,
       anthropicKey: newProvider === 'anthropic' ? cleanKey : savedAnthropicKey,
+      groqKey: newProvider === 'groq' ? cleanKey : savedGroqKey,
+      requestyKey: newProvider === 'requesty' ? cleanKey : savedRequestyKey,
+      nvidiaKey: newProvider === 'nvidia' ? cleanKey : savedNvidiaKey,
     })
       .then((next) => setDirectory(next))
       .catch(() => {});
@@ -531,6 +591,12 @@ export function AccountVaultModal({
         ? settings.openrouterTextModel || keyItem.textModel
         : keyItem.provider === 'gemini'
         ? settings.geminiTextModel || keyItem.textModel
+        : keyItem.provider === 'groq'
+        ? settings.groqTextModel || keyItem.textModel
+        : keyItem.provider === 'requesty'
+        ? settings.requestyTextModel || keyItem.textModel
+        : keyItem.provider === 'nvidia'
+        ? settings.nvidiaTextModel || keyItem.textModel
         : keyItem.textModel;
     const result = await testKeyAndModelPing(keyItem.provider, keyItem.key, activeModel);
     const nextKeys = activeProfile.apiKeys.map((k) =>
@@ -601,7 +667,10 @@ export function AccountVaultModal({
           (k.provider === 'gemini' ||
             k.provider === 'openrouter' ||
             k.provider === 'openai' ||
-            k.provider === 'anthropic')
+            k.provider === 'anthropic' ||
+            k.provider === 'groq' ||
+            k.provider === 'requesty' ||
+            k.provider === 'nvidia')
       );
       const imgCapable = activeProfile.apiKeys.find(
         (k) =>
@@ -616,7 +685,10 @@ export function AccountVaultModal({
         (textCapable.provider === 'gemini' ||
           textCapable.provider === 'openrouter' ||
           textCapable.provider === 'openai' ||
-          textCapable.provider === 'anthropic')
+          textCapable.provider === 'anthropic' ||
+          textCapable.provider === 'groq' ||
+          textCapable.provider === 'requesty' ||
+          textCapable.provider === 'nvidia')
           ? textCapable.provider
           : 'gemini';
       const firstImg: ImageProvider =
@@ -937,6 +1009,9 @@ export function AccountVaultModal({
               activeAnthropicModel={
                 settings.anthropicTextModel || 'claude-3-5-sonnet-20241022'
               }
+              activeGroqModel={settings.groqTextModel || 'llama-3.3-70b-versatile'}
+              activeRequestyModel={settings.requestyTextModel || 'openai/gpt-4o-mini'}
+              activeNvidiaModel={settings.nvidiaTextModel || 'meta/llama-3.3-70b-instruct'}
               savedProviders={savedProviders}
               onSelectModel={handleSelectDirectoryModel}
               onRequestAddKey={(provider, modelId) => focusAddKeyFor(provider, modelId)}
@@ -1194,7 +1269,10 @@ export function AccountVaultModal({
                       {activeProfile.freeBrowserMode || activeProfile.activeTextProvider === 'browser'
                         ? 'Free'
                         : activeProfile.activeTextProvider === 'gemini' ||
-                          activeProfile.activeTextProvider === 'openrouter'
+                          activeProfile.activeTextProvider === 'openrouter' ||
+                          activeProfile.activeTextProvider === 'groq' ||
+                          activeProfile.activeTextProvider === 'requesty' ||
+                          activeProfile.activeTextProvider === 'nvidia'
                         ? 'Free Tier'
                         : 'Paid API'}
                     </span>
@@ -1226,6 +1304,15 @@ export function AccountVaultModal({
                           ? DEFAULT_OPENROUTER_FREE_MODEL
                           : settings.openrouterTextModel
                       }`}
+                    </option>
+                    <option value="groq">
+                      {`Groq · ${settings.groqTextModel || 'llama-3.3-70b-versatile'} [Free Tier]`}
+                    </option>
+                    <option value="requesty">
+                      {`Requesty · ${settings.requestyTextModel || 'openai/gpt-4o-mini'} [Free Tier]`}
+                    </option>
+                    <option value="nvidia">
+                      {`NVIDIA NIM · ${settings.nvidiaTextModel || 'meta/llama-3.3-70b-instruct'} [Free Tier]`}
                     </option>
                     <option value="openai">
                       {`OpenAI · ${settings.openaiTextModel || 'gpt-4o-mini'} [Paid]`}
@@ -1383,6 +1470,9 @@ export function AccountVaultModal({
                   >
                     <option value="gemini">Gemini + Veo 4K [Free Tier]</option>
                     <option value="openrouter">OpenRouter (:free) [Free Tier]</option>
+                    <option value="groq">Groq [Free Tier]</option>
+                    <option value="requesty">Requesty [Free Tier]</option>
+                    <option value="nvidia">NVIDIA NIM (nvapi-) [Free Tier]</option>
                     <option value="fal">Fal.ai Flux/Kling v2 [Paid API]</option>
                     <option value="runway">Runway Gen-4 Video [Paid API]</option>
                     <option value="luma">Luma Dream Ray-2 [Paid API]</option>

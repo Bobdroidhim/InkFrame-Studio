@@ -24,6 +24,9 @@ export type ModelFilterId =
   | 'paid'
   | 'openrouter'
   | 'google'
+  | 'groq'
+  | 'requesty'
+  | 'nvidia'
   | 'openai'
   | 'anthropic'
   | 'large-context';
@@ -43,6 +46,9 @@ interface ModelDirectoryPanelProps {
   activeOpenRouterModel: string;
   activeOpenAIModel: string;
   activeAnthropicModel: string;
+  activeGroqModel: string;
+  activeRequestyModel: string;
+  activeNvidiaModel: string;
   savedProviders: Record<ModelDirectoryProvider, boolean>;
   onSelectModel: (model: UnifiedModelEntry) => void;
   onRequestAddKey: (provider: ModelDirectoryProvider, modelId?: string) => void;
@@ -54,6 +60,9 @@ const FILTER_PILLS: Array<{ id: ModelFilterId; label: string }> = [
   { id: 'paid', label: 'Paid' },
   { id: 'openrouter', label: 'OpenRouter' },
   { id: 'google', label: 'Google' },
+  { id: 'groq', label: 'Groq' },
+  { id: 'requesty', label: 'Requesty' },
+  { id: 'nvidia', label: 'NVIDIA' },
   { id: 'openai', label: 'OpenAI' },
   { id: 'anthropic', label: 'Anthropic' },
   { id: 'large-context', label: '128K+' },
@@ -71,6 +80,9 @@ const PROVIDER_DISPLAY_NAME: Record<ModelDirectoryProvider, string> = {
   gemini: 'Google',
   openai: 'OpenAI',
   anthropic: 'Anthropic',
+  groq: 'Groq',
+  requesty: 'Requesty',
+  nvidia: 'NVIDIA NIM',
 };
 
 const ADD_KEY_LABEL: Record<ModelDirectoryProvider, string> = {
@@ -78,6 +90,15 @@ const ADD_KEY_LABEL: Record<ModelDirectoryProvider, string> = {
   gemini: 'Add Gemini Key',
   openai: 'Add OpenAI Key',
   anthropic: 'Add Anthropic Key',
+  groq: 'Add Groq Key',
+  requesty: 'Add Requesty Key',
+  nvidia: 'Add NVIDIA Key',
+};
+
+const FREE_TIER_CAP_NOTE: Partial<Record<ModelDirectoryProvider, string>> = {
+  groq: 'Free tier (daily/minute hard caps). No credit card required.',
+  requesty: 'Free tier (200 free daily requests on free models). No credit card required.',
+  nvidia: 'Free tier (40 req/min cap, free trial tier). Keys start with nvapi-.',
 };
 
 function formatRelativeAge(ts: number | null): string {
@@ -109,6 +130,9 @@ export function ModelDirectoryPanel({
   activeOpenRouterModel,
   activeOpenAIModel,
   activeAnthropicModel,
+  activeGroqModel,
+  activeRequestyModel,
+  activeNvidiaModel,
   savedProviders,
   onSelectModel,
   onRequestAddKey,
@@ -121,7 +145,10 @@ export function ModelDirectoryPanel({
     savedProviders.openrouter ||
     savedProviders.gemini ||
     savedProviders.openai ||
-    savedProviders.anthropic;
+    savedProviders.anthropic ||
+    savedProviders.groq ||
+    savedProviders.requesty ||
+    savedProviders.nvidia;
 
   const activeModelId =
     activeTextProvider === 'gemini'
@@ -132,6 +159,12 @@ export function ModelDirectoryPanel({
       ? activeOpenAIModel
       : activeTextProvider === 'anthropic'
       ? activeAnthropicModel
+      : activeTextProvider === 'groq'
+      ? activeGroqModel
+      : activeTextProvider === 'requesty'
+      ? activeRequestyModel
+      : activeTextProvider === 'nvidia'
+      ? activeNvidiaModel
       : '';
 
   const filteredModels = useMemo(() => {
@@ -141,6 +174,9 @@ export function ModelDirectoryPanel({
       if (filter === 'paid' && m.isFree) return false;
       if (filter === 'google' && m.provider !== 'gemini') return false;
       if (filter === 'openrouter' && m.provider !== 'openrouter') return false;
+      if (filter === 'groq' && m.provider !== 'groq') return false;
+      if (filter === 'requesty' && m.provider !== 'requesty') return false;
+      if (filter === 'nvidia' && m.provider !== 'nvidia') return false;
       if (filter === 'openai' && m.provider !== 'openai') return false;
       if (filter === 'anthropic' && m.provider !== 'anthropic') return false;
       if (filter === 'large-context' && m.contextLength < 128_000) return false;
@@ -159,6 +195,9 @@ export function ModelDirectoryPanel({
         if (idx !== -1) return idx;
       }
       if (m.provider === 'gemini' && m.pinned) return 10;
+      if (m.provider === 'groq' && m.pinned) return 12;
+      if (m.provider === 'requesty' && m.pinned) return 14;
+      if (m.provider === 'nvidia' && m.pinned) return 16;
       if (m.provider === 'openai' && m.pinned) return 20;
       if (m.provider === 'anthropic' && m.pinned) return 30;
       return 999;
@@ -218,7 +257,10 @@ export function ModelDirectoryPanel({
     directory.openRouterFetchedAt ?? 0,
     directory.geminiFetchedAt ?? 0,
     directory.openAiFetchedAt ?? 0,
-    directory.anthropicFetchedAt ?? 0
+    directory.anthropicFetchedAt ?? 0,
+    directory.groqFetchedAt ?? 0,
+    directory.requestyFetchedAt ?? 0,
+    directory.nvidiaFetchedAt ?? 0
   );
 
   return (
@@ -235,7 +277,7 @@ export function ModelDirectoryPanel({
             </span>
           </div>
           <p className="text-[11px] leading-relaxed text-[#86868B]">
-            OpenRouter loads live with zero API key. Add a Gemini (AQ. or AIza), OpenAI, or Anthropic key to sync live catalogs and auto-refresh every 24 hours.
+            OpenRouter loads live with zero API key. Add a Gemini, Groq, Requesty, NVIDIA NIM, OpenAI, or Anthropic key to sync live catalogs every 24 hours.
           </p>
         </div>
 
@@ -294,7 +336,36 @@ export function ModelDirectoryPanel({
         </div>
       )}
 
-      {/* Provider-Specific Preview Notes When Unkeyed */}
+      {/* Provider-Specific Notes */}
+      {(filter === 'groq' || filter === 'requesty' || filter === 'nvidia') && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.12] bg-[#0B0B0D] px-3.5 py-2.5 text-[11px] text-[#86868B]">
+          <span>
+            {FREE_TIER_CAP_NOTE[filter]}{' '}
+            {!savedProviders[filter] && 'Add a key to fetch the live model list.'}
+          </span>
+          <div className="flex items-center gap-2">
+            <a
+              href={PROVIDER_DASHBOARD_LINKS[filter].keysUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-7 items-center gap-1 rounded-full border border-white/[0.12] bg-[#111114] px-2.5 text-[11px] font-medium text-[#86868B] hover:border-white/[0.24] hover:text-[#F5F5F7]"
+            >
+              Get Key
+              <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
+            </a>
+            {!savedProviders[filter] && (
+              <button
+                type="button"
+                onClick={() => onRequestAddKey(filter)}
+                className="inline-flex h-7 items-center gap-1 rounded-full border border-white/[0.16] bg-[#111114] px-3 text-[11px] font-medium text-[#F5F5F7] hover:border-white/[0.3]"
+              >
+                <KeyRound className="h-3 w-3" strokeWidth={1.5} />
+                {ADD_KEY_LABEL[filter]}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       {filter === 'openai' && !savedProviders.openai && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.12] bg-[#0B0B0D] px-3.5 py-2.5 text-[11px] text-[#86868B]">
           <span>Add an OpenAI key to unlock live model list &amp; pricing.</span>
@@ -399,6 +470,24 @@ export function ModelDirectoryPanel({
             </span>
           </span>
           <span>
+            Groq:{' '}
+            <span className="font-medium text-[#F5F5F7]">
+              {sourceLabel(directory.sourceStatus.groq, savedProviders.groq, 'Preview')}
+            </span>
+          </span>
+          <span>
+            Requesty:{' '}
+            <span className="font-medium text-[#F5F5F7]">
+              {sourceLabel(directory.sourceStatus.requesty, savedProviders.requesty, 'Preview')}
+            </span>
+          </span>
+          <span>
+            NVIDIA:{' '}
+            <span className="font-medium text-[#F5F5F7]">
+              {sourceLabel(directory.sourceStatus.nvidia, savedProviders.nvidia, 'Preview')}
+            </span>
+          </span>
+          <span>
             OpenAI:{' '}
             <span className="font-medium text-[#F5F5F7]">
               {sourceLabel(directory.sourceStatus.openai, savedProviders.openai, 'Preview')}
@@ -416,7 +505,7 @@ export function ModelDirectoryPanel({
 
       {/* Clean Model Rows */}
       <div className="overflow-hidden rounded-2xl border border-white/[0.12] bg-[#0B0B0D]">
-        <div className="hidden items-center gap-3 border-b border-white/[0.1] bg-[#111114] px-4 py-2 text-[10px] font-medium uppercase tracking-wider text-[#86868B] md:grid md:grid-cols-[minmax(0,1fr)_96px_64px_124px_68px_168px]">
+        <div className="hidden items-center gap-3 border-b border-white/[0.1] bg-[#111114] px-4 py-2 text-[10px] font-medium uppercase tracking-wider text-[#86868B] md:grid md:grid-cols-[minmax(0,1fr)_96px_80px_124px_68px_168px]">
           <span>Model</span>
           <span>Provider</span>
           <span>Tier</span>
@@ -437,10 +526,14 @@ export function ModelDirectoryPanel({
                 hasProviderKey &&
                 activeTextProvider === model.provider &&
                 activeModelId === model.id;
+              const isFreeTierProvider =
+                model.provider === 'groq' ||
+                model.provider === 'requesty' ||
+                model.provider === 'nvidia';
               return (
                 <div
                   key={`${model.provider}:${model.id}`}
-                  className={`grid grid-cols-1 items-center gap-2 px-4 py-3 transition-colors md:grid-cols-[minmax(0,1fr)_96px_64px_124px_68px_168px] md:gap-3 ${
+                  className={`grid grid-cols-1 items-center gap-2 px-4 py-3 transition-colors md:grid-cols-[minmax(0,1fr)_96px_80px_124px_68px_168px] md:gap-3 ${
                     isSelected ? 'bg-[#0071E3]/[0.12]' : 'hover:bg-white/[0.03]'
                   }`}
                 >
@@ -463,13 +556,13 @@ export function ModelDirectoryPanel({
                   <div className="flex items-center justify-between md:justify-start">
                     <span className="text-[11px] text-[#86868B] md:hidden">Tier</span>
                     <span
-                      className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                      className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-medium ${
                         model.isFree
                           ? 'bg-[#0071E3]/15 text-[#2997ff]'
                           : 'border border-white/[0.14] bg-[#111114] text-[#86868B]'
                       }`}
                     >
-                      {model.isFree ? 'FREE' : 'PAID'}
+                      {isFreeTierProvider ? 'FREE TIER' : model.isFree ? 'FREE' : 'PAID'}
                     </span>
                   </div>
 

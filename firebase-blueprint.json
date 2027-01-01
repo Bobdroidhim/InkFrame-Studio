@@ -43,7 +43,7 @@
         },
         "activeTextProvider": {
           "type": "string",
-          "enum": ["browser", "gemini", "openrouter", "openai", "anthropic"],
+          "enum": ["browser", "gemini", "openrouter", "openai", "anthropic", "groq", "requesty", "nvidia"],
           "description": "Active script generation provider preference."
         },
         "activeImageProvider": {

@@ -99,6 +99,44 @@ export async function testProviderApiKey(
       return { status: 'invalid', message: msg || `Invalid key (${res.status})` };
     }
 
+    if (provider === 'groq') {
+      const res = await fetch('https://api.groq.com/openai/v1/models', {
+        headers: { Authorization: `Bearer ${key}` },
+      });
+      if (res.ok) return { status: 'valid', message: 'Connected · Groq key valid' };
+      if (res.status === 429) {
+        return { status: 'quota', message: 'Groq rate limit reached (daily/minute cap)' };
+      }
+      return { status: 'invalid', message: `Invalid Groq key (${res.status})` };
+    }
+
+    if (provider === 'requesty') {
+      const res = await fetch('https://router.requesty.ai/v1/models', {
+        headers: { Authorization: `Bearer ${key}` },
+      });
+      if (res.ok) return { status: 'valid', message: 'Connected · Requesty key valid' };
+      if (res.status === 429) {
+        return { status: 'quota', message: 'Requesty free daily limit reached (200 req/day)' };
+      }
+      return { status: 'invalid', message: `Invalid Requesty key (${res.status})` };
+    }
+
+    if (provider === 'nvidia') {
+      const res = await fetch('https://integrate.api.nvidia.com/v1/models', {
+        headers: { Authorization: `Bearer ${key}` },
+      });
+      if (res.ok) return { status: 'valid', message: 'Connected · NVIDIA NIM key valid' };
+      if (res.status === 429) {
+        return { status: 'quota', message: 'NVIDIA NIM rate limit reached (40 req/min cap)' };
+      }
+      return {
+        status: 'invalid',
+        message: key.startsWith('nvapi-')
+          ? `Invalid NVIDIA key (${res.status})`
+          : `Invalid key (${res.status}) · NVIDIA keys start with nvapi-`,
+      };
+    }
+
     if (provider === 'fal') {
       if (key.length < 16) {
         return { status: 'invalid', message: 'Fal key format looks too short' };
@@ -239,6 +277,57 @@ export async function testKeyAndModelPing(
       if (res.status === 429) return { status: 'quota', message: 'Rate limit / quota exceeded' };
       if (res.status === 404) return { status: 'invalid', message: `Model unavailable: ${targetModel}` };
       return { status: 'invalid', message: `Invalid key (${res.status})` };
+    }
+
+    if (provider === 'groq' || provider === 'requesty' || provider === 'nvidia') {
+      const cfg =
+        provider === 'groq'
+          ? {
+              url: 'https://api.groq.com/openai/v1/chat/completions',
+              fallbackModel: 'llama-3.3-70b-versatile',
+              label: 'Groq',
+            }
+          : provider === 'requesty'
+          ? {
+              url: 'https://router.requesty.ai/v1/chat/completions',
+              fallbackModel: 'openai/gpt-4o-mini',
+              label: 'Requesty',
+            }
+          : {
+              url: 'https://integrate.api.nvidia.com/v1/chat/completions',
+              fallbackModel: 'meta/llama-3.3-70b-instruct',
+              label: 'NVIDIA NIM',
+            };
+      const targetModel = cleanModel || cfg.fallbackModel;
+      const res = await fetch(cfg.url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${key}`,
+        },
+        // Keep n=1 and strictly omit unsupported params (logprobs, logit_bias, top_logprobs, messages[].name)
+        body: JSON.stringify({
+          model: targetModel,
+          n: 1,
+          max_tokens: 8,
+          temperature: 0,
+          messages: [{ role: 'user', content: 'Reply OK' }],
+        }),
+      });
+      if (res.ok) return { status: 'valid', message: `Connected (${targetModel})` };
+      if (res.status === 429) {
+        return { status: 'quota', message: `${cfg.label} free-tier rate limit reached (429)` };
+      }
+      if (res.status === 401 || res.status === 403) {
+        return {
+          status: 'invalid',
+          message: `Permission denied or invalid ${cfg.label} key (HTTP ${res.status})`,
+        };
+      }
+      if (res.status === 404 || res.status === 400) {
+        return { status: 'invalid', message: `Model unavailable on ${cfg.label}: ${targetModel}` };
+      }
+      return { status: 'invalid', message: `${cfg.label} model check failed (${res.status})` };
     }
 
     return authCheck;

@@ -59,7 +59,16 @@ service cloud.firestore {
         ]
         && data.freeBrowserMode is bool
         && data.activeTextProvider is string
-        && data.activeTextProvider in ['browser', 'gemini', 'openrouter', 'openai', 'anthropic']
+        && data.activeTextProvider in [
+          'browser',
+          'gemini',
+          'openrouter',
+          'openai',
+          'anthropic',
+          'groq',
+          'requesty',
+          'nvidia'
+        ]
         && data.activeImageProvider is string
         && data.activeImageProvider in ['browser', 'gemini', 'openrouter', 'openai', 'fal']
         && data.createdAt is timestamp
