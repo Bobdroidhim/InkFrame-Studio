@@ -545,11 +545,18 @@ export function TabBackgroundGenerator({
                   }`}
                   style={{ animationDelay: `${idx * 25}ms` }}
                 >
-                  <div className="relative aspect-video w-full overflow-hidden bg-zinc-900">
+                  <div
+                    className="relative aspect-video w-full overflow-hidden bg-[#111114]"
+                    style={{
+                      background: `linear-gradient(135deg, ${preset.swatches[0] ?? '#181c25'}, ${preset.swatches[1] ?? preset.swatches[0] ?? '#111114'})`,
+                    }}
+                  >
                     {preset.starterImage ? (
                       <StudioImage
                         src={preset.starterImage}
                         alt={preset.name}
+                        eager
+                        placeholderBackground={`linear-gradient(135deg, ${preset.swatches[0] ?? '#181c25'}, ${preset.swatches[1] ?? preset.swatches[0] ?? '#111114'})`}
                         className="h-full w-full"
                         imgClassName="object-cover transition-transform duration-200 group-hover:scale-105"
                       />

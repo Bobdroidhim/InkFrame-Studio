@@ -1257,6 +1257,8 @@ export default function App() {
   const scenesRef = useRef(story.scenes);
   const activeSceneIdRef = useRef(activeSceneId);
   const currentTimeRef = useRef(currentTimeSec);
+  const handleUndoRef = useRef(handleUndo);
+  const handleRedoRef = useRef(handleRedo);
   const anyModalOpenRef = useRef(
     exportModalOpen ||
       vaultModalOpen ||
@@ -1268,12 +1270,41 @@ export default function App() {
   scenesRef.current = story.scenes;
   activeSceneIdRef.current = activeSceneId;
   currentTimeRef.current = currentTimeSec;
+  handleUndoRef.current = handleUndo;
+  handleRedoRef.current = handleRedo;
   anyModalOpenRef.current =
     exportModalOpen ||
     vaultModalOpen ||
     settingsModalOpen ||
     isMobileInspectorBlocking ||
     introOpen;
+
+  useEffect(() => {
+    modeRef.current = mode;
+    scenesRef.current = story.scenes;
+    activeSceneIdRef.current = activeSceneId;
+    currentTimeRef.current = currentTimeSec;
+    handleUndoRef.current = handleUndo;
+    handleRedoRef.current = handleRedo;
+    anyModalOpenRef.current =
+      exportModalOpen ||
+      vaultModalOpen ||
+      settingsModalOpen ||
+      isMobileInspectorBlocking ||
+      introOpen;
+  }, [
+    mode,
+    story.scenes,
+    activeSceneId,
+    currentTimeSec,
+    handleUndo,
+    handleRedo,
+    exportModalOpen,
+    vaultModalOpen,
+    settingsModalOpen,
+    isMobileInspectorBlocking,
+    introOpen,
+  ]);
 
   useEffect(() => {
     if (!mobileInspectorOpen) return;
@@ -1286,9 +1317,12 @@ export default function App() {
 
   // Global keyboard shortcuts (Ctrl+Z / Ctrl+Shift+Z Undo/Redo, plus Timeline Space & ArrowLeft/Right)
   useEffect(() => {
+    const isElementLike = (el: EventTarget | null): el is HTMLElement =>
+      Boolean(el && typeof el === 'object' && 'tagName' in el && typeof (el as Element).tagName === 'string');
+
     const isTextInputElement = (el: EventTarget | null): boolean => {
-      if (!el || !(el instanceof HTMLElement)) return false;
-      const tag = el.tagName?.toLowerCase();
+      if (!isElementLike(el)) return false;
+      const tag = el.tagName.toLowerCase();
       if (tag === 'body' || tag === 'html') return false;
       if (el.isContentEditable) return true;
       if (tag === 'textarea' || tag === 'select') return true;
@@ -1297,16 +1331,20 @@ export default function App() {
         return !['range', 'checkbox', 'radio', 'button', 'submit', 'reset', 'file'].includes(inputType);
       }
       return Boolean(
-        el.closest('textarea, select, [contenteditable="true"], [contenteditable=""]')
+        typeof el.closest === 'function' &&
+          el.closest('textarea, select, [contenteditable="true"], [contenteditable=""]')
       );
     };
 
     const isRangeInputElement = (el: EventTarget | null): boolean =>
       Boolean(
-        el instanceof HTMLInputElement && (el.type || '').toLowerCase() === 'range'
+        isElementLike(el) &&
+          el.tagName.toLowerCase() === 'input' &&
+          ((el as HTMLInputElement).type || '').toLowerCase() === 'range'
       );
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing) return;
       const targetEl = e.target;
       const activeEl = document.activeElement;
       const isTextFocused = isTextInputElement(targetEl) || isTextInputElement(activeEl);
@@ -1315,11 +1353,11 @@ export default function App() {
         if (e.shiftKey) {
           if (historyFutureRef.current.length > 0) {
             e.preventDefault();
-            handleRedo();
+            handleRedoRef.current();
           }
         } else if (historyPastRef.current.length > 0) {
           e.preventDefault();
-          handleUndo();
+          handleUndoRef.current();
         }
         return;
       }
@@ -1338,11 +1376,11 @@ export default function App() {
         e.preventDefault();
         e.stopPropagation();
         if (e.repeat) return;
-        const btnTarget = targetEl instanceof HTMLElement ? targetEl.closest('button') : null;
-        const btnActive = activeEl instanceof HTMLElement ? activeEl.closest('button') : null;
-        btnTarget?.blur();
-        btnActive?.blur();
-        if (activeEl instanceof HTMLInputElement && isRangeInputElement(activeEl)) {
+        const btnTarget = isElementLike(targetEl) ? targetEl.closest?.('button') : null;
+        const btnActive = isElementLike(activeEl) ? activeEl.closest?.('button') : null;
+        if (btnTarget instanceof HTMLElement) btnTarget.blur();
+        if (btnActive instanceof HTMLElement) btnActive.blur();
+        if (isElementLike(activeEl) && isRangeInputElement(activeEl)) {
           activeEl.blur();
         }
         const totalDur = scenesList.reduce((acc, s) => acc + Math.max(1, s.durationSec), 0);
@@ -1392,6 +1430,7 @@ export default function App() {
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
+      if (e.isComposing) return;
       if (modeRef.current !== 'timeline' || anyModalOpenRef.current) return;
       if (isTextInputElement(e.target) || isTextInputElement(document.activeElement)) {
         return;
@@ -1413,7 +1452,7 @@ export default function App() {
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('keyup', onKeyUp, true);
     };
-  }, [handleUndo, handleRedo]);
+  }, []);
 
   const handleEnterStudioFromIntro = () => {
     setIntroOpen(false);

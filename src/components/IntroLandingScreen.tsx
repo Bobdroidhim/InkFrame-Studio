@@ -719,16 +719,16 @@ export function IntroLandingScreen({
       <section
         id="chapter-overview"
         ref={heroTriggerRef}
-        className="relative flex min-h-[100svh] flex-col items-center justify-between px-5 pt-[60px] pb-4 sm:px-8 sm:pt-[64px] sm:pb-5"
+        className="relative flex min-h-[100svh] flex-col items-center justify-between px-5 pt-[56px] pb-3 sm:px-8 sm:pt-[58px] sm:pb-3.5"
       >
         <div className="mx-auto max-w-3xl text-center">
-          <p className="text-[12px] font-medium tracking-wide text-[#86868B] sm:text-[13px]">
+          <p className="text-[12px] font-medium tracking-wide text-[#86868B]">
             InkFrame Studio · Free in your browser
           </p>
-          <h1 className="apple-display mt-1.5 text-[36px] font-bold leading-[1.03] text-[#F5F5F7] sm:text-[52px] lg:text-[64px]">
+          <h1 className="apple-display mt-1 text-[34px] font-bold leading-[1.03] text-[#F5F5F7] sm:text-[46px] lg:text-[54px]">
             Storytelling, directed.
           </h1>
-          <p className="mx-auto mt-2.5 max-w-[56ch] text-[14px] leading-snug text-[#86868B] sm:text-[16px]">
+          <p className="mx-auto mt-1.5 max-w-[56ch] text-[13px] leading-snug text-[#86868B] sm:text-[15px]">
             Turn ideas into rigged 2D animated videos, multi-character dialogue scenes, and 60 fps MP4 exports with zero paid APIs.
           </p>
         </div>
@@ -736,10 +736,10 @@ export function IntroLandingScreen({
         {/* Centerpiece Live Rigged Vector Stage */}
         <div
           ref={heroStageRef}
-          className="relative my-3 w-full max-w-[min(860px,max(320px,calc((100svh-345px)*1.7778)))] will-change-transform sm:my-4"
+          className="relative my-2 w-full max-w-[min(800px,max(300px,calc((100svh-355px)*1.7778)))] will-change-transform"
         >
           <div className="overflow-hidden rounded-[22px] border border-white/[0.12] bg-[#0B0B0D] shadow-[0_40px_120px_-30px_rgba(0,113,227,0.22)]">
-            <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#111114]/90 px-4 py-2 text-[11px] font-medium text-[#86868B]">
+            <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#111114]/90 px-4 py-1.5 text-[11px] font-medium text-[#86868B]">
               <span>16:9 Rigged Vector Stage</span>
               <div className="flex items-center gap-2">
                 {heroBeats.map((b, i) => (

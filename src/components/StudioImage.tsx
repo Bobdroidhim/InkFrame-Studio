@@ -7,43 +7,81 @@ import {
 } from '../lib/constants';
 
 const decodedImageCache = new Set<string>();
+const inFlightPredecodes = new Map<string, Promise<void>>();
+const decodeSubscribers = new Map<string, Set<() => void>>();
 let starterPredecodePromise: Promise<void> | null = null;
 
+function notifyDecoded(url: string) {
+  decodedImageCache.add(url);
+  const subs = decodeSubscribers.get(url);
+  if (subs) {
+    subs.forEach((cb) => cb());
+    decodeSubscribers.delete(url);
+  }
+}
+
+function subscribeDecoded(url: string, cb: () => void): () => void {
+  if (decodedImageCache.has(url)) {
+    cb();
+    return () => undefined;
+  }
+  let subs = decodeSubscribers.get(url);
+  if (!subs) {
+    subs = new Set();
+    decodeSubscribers.set(url, subs);
+  }
+  subs.add(cb);
+  return () => {
+    const current = decodeSubscribers.get(url);
+    if (current) {
+      current.delete(cb);
+      if (current.size === 0) decodeSubscribers.delete(url);
+    }
+  };
+}
+
 export function predecodeImageUrls(urls: Array<string | undefined | null>): Promise<void> {
+  if (typeof window === 'undefined') return Promise.resolve();
   const pending = urls.filter(
     (u): u is string => Boolean(u) && !decodedImageCache.has(u as string)
   );
   if (pending.length === 0) return Promise.resolve();
   return Promise.all(
-    pending.map(
-      (url) =>
-        new Promise<void>((resolve) => {
-          const img = new Image();
-          img.decoding = 'async';
-          img.src = url;
-          if (typeof img.decode === 'function') {
-            img
-              .decode()
-              .then(() => {
-                decodedImageCache.add(url);
-                resolve();
-              })
-              .catch(() => {
-                resolve();
-              });
-          } else {
-            img.onload = () => {
-              decodedImageCache.add(url);
+    pending.map((url) => {
+      const existing = inFlightPredecodes.get(url);
+      if (existing) return existing;
+      const promise = new Promise<void>((resolve) => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.src = url;
+        if (typeof img.decode === 'function') {
+          img
+            .decode()
+            .then(() => {
+              notifyDecoded(url);
               resolve();
-            };
-            img.onerror = () => resolve();
-          }
-        })
-    )
+            })
+            .catch(() => {
+              resolve();
+            });
+        } else {
+          img.onload = () => {
+            notifyDecoded(url);
+            resolve();
+          };
+          img.onerror = () => resolve();
+        }
+      }).finally(() => {
+        inFlightPredecodes.delete(url);
+      });
+      inFlightPredecodes.set(url, promise);
+      return promise;
+    })
   ).then(() => undefined);
 }
 
 export function predecodeStarterImages(): Promise<void> {
+  if (typeof window === 'undefined') return Promise.resolve();
   if (starterPredecodePromise) return starterPredecodePromise;
   const urls = [
     STARTER_BG_NIGHT_ROOFTOP,
@@ -55,11 +93,17 @@ export function predecodeStarterImages(): Promise<void> {
   return starterPredecodePromise;
 }
 
+if (typeof window !== 'undefined') {
+  void predecodeStarterImages();
+}
+
 interface StudioImageProps extends ImgHTMLAttributes<HTMLImageElement> {
   src?: string;
   alt: string;
   wrapperClassName?: string;
   imgClassName?: string;
+  eager?: boolean;
+  placeholderBackground?: string;
 }
 
 export function StudioImage({
@@ -68,48 +112,42 @@ export function StudioImage({
   className = '',
   wrapperClassName = '',
   imgClassName = '',
+  eager = false,
+  placeholderBackground,
   ...rest
 }: StudioImageProps) {
   const [loadedSrc, setLoadedSrc] = useState<string | undefined>(() =>
     src && decodedImageCache.has(src) ? src : undefined
   );
-  const isLoaded = Boolean(src && (decodedImageCache.has(src) || loadedSrc === src));
+  const isCached = Boolean(src && decodedImageCache.has(src));
+  const isLoaded = Boolean(src && (isCached || loadedSrc === src));
 
   useEffect(() => {
     if (!src) {
       setLoadedSrc(undefined);
-      return;
+      return undefined;
     }
     if (decodedImageCache.has(src)) {
       setLoadedSrc(src);
-      return;
+      return undefined;
     }
     let alive = true;
-    const probe = new Image();
-    probe.decoding = 'async';
-    probe.src = src;
-    const markReady = () => {
-      decodedImageCache.add(src);
+    const unsubscribe = subscribeDecoded(src, () => {
       if (alive) setLoadedSrc(src);
-    };
-    if (typeof probe.decode === 'function') {
-      probe.decode().then(markReady).catch(() => {
-        if (alive) setLoadedSrc(src);
-      });
-    } else {
-      probe.onload = markReady;
-      probe.onerror = () => {
-        if (alive) setLoadedSrc(src);
-      };
-    }
+    });
+    void predecodeImageUrls([src]);
     return () => {
       alive = false;
+      unsubscribe();
     };
   }, [src]);
 
   return (
-    <div className={`relative h-full w-full overflow-hidden bg-[#111114] ${wrapperClassName}`}>
-      {!isLoaded && (
+    <div
+      className={`relative h-full w-full overflow-hidden bg-[#111114] ${wrapperClassName}`}
+      style={placeholderBackground ? { background: placeholderBackground } : undefined}
+    >
+      {!isLoaded && !placeholderBackground && (
         <div
           aria-hidden="true"
           className="studio-shimmer absolute inset-0 bg-gradient-to-br from-[#181c25] via-[#12151c] to-[#0b0d11]"
@@ -119,10 +157,11 @@ export function StudioImage({
         <img
           src={src}
           alt={alt}
-          decoding="async"
+          loading={eager || isCached ? 'eager' : rest.loading}
+          decoding={isCached || eager ? 'sync' : 'async'}
           referrerPolicy="no-referrer"
           onLoad={() => {
-            decodedImageCache.add(src);
+            notifyDecoded(src);
             setLoadedSrc(src);
           }}
           onError={() => {
