@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Play, Plus, Sparkles, Volume2, Wand2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { ArrowRight, Play, Plus, Volume2 } from 'lucide-react';
 import {
   drawGeometricVectorPuppet,
   drawVectorPropOverlay,
@@ -15,6 +15,7 @@ import {
 export interface IntroShowcasePreset {
   id: string;
   title: string;
+  styleLabel: string;
   prompt: string;
   heroName: string;
   durationLabel: string;
@@ -25,7 +26,7 @@ export interface IntroShowcasePreset {
   roomName: string;
   propId: string;
   callout: string;
-  framing: 'wide' | 'medium' | 'close-up' | 'over-the-shoulder' | 'low-angle';
+  framing: 'wide' | 'two-shot' | 'medium' | 'close-up' | 'over-the-shoulder' | 'low-angle' | 'prop-insert';
   pose: VectorCharacterPose;
   expression: ExpressionId;
   shirtColor: string;
@@ -37,16 +38,72 @@ interface IntroLandingScreenProps {
   onRemixPreset: (preset: IntroShowcasePreset) => void;
 }
 
+const CREATOR_STYLES = [
+  {
+    id: 'anime',
+    name: 'Anime Cutout',
+    badge: 'Expressive 2D',
+    description: 'Clean-lined anime characters with dynamic camera pans, callouts, and lighting.',
+    roomId: 'city-street',
+    roomName: 'Downtown Street',
+    propId: 'briefcase',
+    pose: 'pointing' as VectorCharacterPose,
+    expression: 'shocked' as ExpressionId,
+    shirtColor: '#0284c7',
+    hairColor: '#0f172a',
+  },
+  {
+    id: 'vector',
+    name: 'Vector Storytime',
+    badge: 'Creator Favorite',
+    description: 'Jointed cast puppets that blink, gesture, lip-flap, and cut across 7 camera angles.',
+    roomId: 'hallway-school',
+    roomName: 'Main Hallway',
+    propId: 'megaphone',
+    pose: 'standing' as VectorCharacterPose,
+    expression: 'laughing' as ExpressionId,
+    shirtColor: '#f59e0b',
+    hairColor: '#1e293b',
+  },
+  {
+    id: 'explainer',
+    name: 'Stick-Figure Explainer',
+    badge: 'Fast & Crisp',
+    description: 'Punchy whiteboard-inspired timing with visual props, callout cards, and clean beats.',
+    roomId: 'exam-room',
+    roomName: 'Clinic Exam Room',
+    propId: 'chalkboard',
+    pose: 'pointing' as VectorCharacterPose,
+    expression: 'talking' as ExpressionId,
+    shirtColor: '#10b981',
+    hairColor: '#334155',
+  },
+  {
+    id: 'custom',
+    name: 'Custom Art',
+    badge: 'Upload PNGs',
+    description: 'Drop in your own transparent character art or backgrounds and animate on the timeline.',
+    roomId: 'bedroom-hq',
+    roomName: 'Creator Desk',
+    propId: 'coffee-cup',
+    pose: 'sitting' as VectorCharacterPose,
+    expression: 'talking' as ExpressionId,
+    shirtColor: '#e11d48',
+    hairColor: '#1c1917',
+  },
+];
+
 const SHOWCASE_PRESETS: IntroShowcasePreset[] = [
   {
     id: 'floating-lies',
     title: 'What If Every Lie Floated Over Your Head?',
-    prompt: 'What if every lie you told floated as glowing neon text over your head in class?',
+    styleLabel: 'Vector Storytime',
+    prompt: 'What if every lie you told floated in bright block letters over your head in class?',
     heroName: 'Kai',
     durationLabel: '1m · 12 beats',
     tagline: 'School Hallway · Close-Up Panic',
-    borderColor: '#FB7185',
-    bgTint: '#231218',
+    borderColor: '#E6E8EE',
+    bgTint: '#FFFFFF',
     roomId: 'hallway-school',
     roomName: 'Main Hallway',
     propId: 'chalkboard',
@@ -54,18 +111,19 @@ const SHOWCASE_PRESETS: IntroShowcasePreset[] = [
     framing: 'close-up',
     pose: 'shocked',
     expression: 'shocked',
-    shirtColor: '#6366f1',
+    shirtColor: '#2563EB',
     hairColor: '#1e293b',
   },
   {
     id: 'oops-principal',
     title: 'I Accidentally Became School Principal',
+    styleLabel: 'Anime Cutout',
     prompt: 'What if a clerical glitch made you principal for one chaotic Friday?',
     heroName: 'Mina',
     durationLabel: '3m · 18 beats',
     tagline: 'Principal Desk · Megaphone Chaos',
-    borderColor: '#818CF8',
-    bgTint: '#14172b',
+    borderColor: '#E6E8EE',
+    bgTint: '#FFFFFF',
     roomId: 'hallway-school',
     roomName: 'Main Hallway',
     propId: 'megaphone',
@@ -74,17 +132,18 @@ const SHOWCASE_PRESETS: IntroShowcasePreset[] = [
     pose: 'pointing',
     expression: 'laughing',
     shirtColor: '#ec4899',
-    hairColor: '#312e81',
+    hairColor: '#1e293b',
   },
   {
     id: 'no-sleep',
     title: 'What If Sleep Was Illegal for 30 Days?',
-    prompt: 'What if everyone who fell asleep vanished until sunrise, so you ran on espresso?',
+    styleLabel: 'Vector Storytime',
+    prompt: 'What if everyone who fell asleep vanished until sunrise, so you survived on espresso?',
     heroName: 'Leo',
     durationLabel: '5m · 28 beats',
     tagline: 'Bedroom HQ · Coffee Fuelled',
-    borderColor: '#FEF3C7',
-    bgTint: '#1d1a12',
+    borderColor: '#E6E8EE',
+    bgTint: '#FFFFFF',
     roomId: 'bedroom-hq',
     roomName: 'Your Bedroom',
     propId: 'coffee-cup',
@@ -98,12 +157,13 @@ const SHOWCASE_PRESETS: IntroShowcasePreset[] = [
   {
     id: 'ten-k-mistake',
     title: 'The $10,000 Mistake on Day One',
+    styleLabel: 'Stick-Figure Explainer',
     prompt: 'What if your first day at a billionaire startup accidentally wired $10,000 to a pigeon shelter?',
     heroName: 'Kai',
     durationLabel: '10m · 54 beats',
     tagline: 'Downtown Street · Emergency Run',
-    borderColor: '#9EFF00',
-    bgTint: '#141d0a',
+    borderColor: '#E6E8EE',
+    bgTint: '#FFFFFF',
     roomId: 'city-street',
     roomName: 'Downtown Street',
     propId: 'money-bag',
@@ -117,12 +177,13 @@ const SHOWCASE_PRESETS: IntroShowcasePreset[] = [
   {
     id: 'brain-200fps',
     title: 'Doctor Said My Brain Runs at 200 FPS',
+    styleLabel: 'Custom Art',
     prompt: 'What if a routine clinic checkup revealed your brain perceives every second in slow motion?',
     heroName: 'Zed',
     durationLabel: '20m · Chaptered',
     tagline: 'Exam Room · Low-Angle Twist',
-    borderColor: '#2DD4BF',
-    bgTint: '#0d1e1d',
+    borderColor: '#E6E8EE',
+    bgTint: '#FFFFFF',
     roomId: 'exam-room',
     roomName: 'Clinic Exam Room',
     propId: 'exam-table',
@@ -130,14 +191,14 @@ const SHOWCASE_PRESETS: IntroShowcasePreset[] = [
     framing: 'low-angle',
     pose: 'sitting',
     expression: 'talking',
-    shirtColor: '#06b6d4',
+    shirtColor: '#0284c7',
     hairColor: '#334155',
   },
 ];
 
 const HERO_DEMO_SCENES = [
   {
-    badge: 'VECTOR PUPPET BEAT',
+    badge: 'VECTOR STORYTIME',
     caption: 'Automatic camera cuts & eye gaze',
     roomId: 'exam-room',
     roomName: 'Clinic Exam Room',
@@ -148,19 +209,19 @@ const HERO_DEMO_SCENES = [
     zoomScale: 1.08,
   },
   {
-    badge: 'CAMERA ZOOM + BURST',
-    caption: 'Punchy comic stamps & layered rigs',
+    badge: '7-ANGLE FRAMING',
+    caption: 'Close-ups, two-shots, & punchy stamps',
     roomId: 'hallway-school',
     roomName: 'Main Hallway',
     propId: 'megaphone',
     pose: 'pointing' as VectorCharacterPose,
     expression: 'laughing' as ExpressionId,
-    callout: 'POW! PLOT TWIST',
+    callout: 'PLOT TWIST!',
     zoomScale: 1.24,
   },
   {
-    badge: 'PARALLAX ROOM PAN',
-    caption: '60fps walk cycles & MP4 render',
+    badge: 'ANIME & CUSTOM ART',
+    caption: 'Smooth lip-sync & instant MP4 export',
     roomId: 'city-street',
     roomName: 'Downtown Street',
     propId: 'briefcase',
@@ -174,48 +235,46 @@ const HERO_DEMO_SCENES = [
 const WORKFLOW_PILLARS = [
   {
     step: '01',
-    title: 'Prompt -> Story Script',
-    detail: 'Pick Offline 1m or connect free Gemini Flash / OpenRouter models for batched chapters.',
-    accent: '#9EFF00',
+    title: 'Pick Style & Idea',
+    detail: 'Choose Anime Cutout, Vector Storytime, Explainer, or Custom Art and type your topic.',
   },
   {
     step: '02',
-    title: 'Jointed Poses & Gaze',
-    detail: 'Characters blink, lip-flap, walk, point, and turn their eyes toward speakers & props.',
-    accent: '#818CF8',
+    title: 'Add Your Voice',
+    detail: 'Use a free built-in voice, upload an MP3 track, or record your mic right inside the browser.',
   },
   {
     step: '03',
-    title: 'Camera Cuts & Props',
-    detail: 'Auto-alternates Wide, Medium, Close-Up, Over-Shoulder, and Low-Angle shots per beat.',
-    accent: '#FB7185',
+    title: 'Auto-Directed Cuts',
+    detail: '7 camera framings, speaking gestures, listening reactions, and props snap onto the timeline.',
   },
   {
     step: '04',
-    title: 'MP4, Thumb & .srt',
-    detail: 'Bake 60fps MP4s (or safe Chapter parts), hero YouTube thumbnails, and synced captions.',
-    accent: '#2DD4BF',
+    title: 'Export MP4 & .srt',
+    detail: 'Download crisp 60fps MP4s, YouTube thumbnails with your cast, and ready-to-upload .srt captions.',
   },
 ];
 
 const FAQ_ITEMS = [
   {
-    q: 'Is InkFrame Studio really free?',
-    a: 'Yes — 100% free with zero watermarks or monthly plans. Build instantly with the Offline Blueprint engine, or plug in your own free Gemini Flash or OpenRouter (:free) API key.',
+    q: 'Do I need animation experience or an API key?',
+    a: 'No! Free Offline Mode works right away in your browser with built-in story blueprints, rooms, and characters. When you want custom AI scripting, you can test and connect your own free Gemini or OpenRouter key.',
   },
   {
-    q: 'How do API keys work?',
-    a: 'Your API keys stay safely in your browser Vault (and optional personal Firebase backup). InkFrame runs client-side so your keys are only sent directly to the AI provider you pick.',
+    q: 'What animation styles can I make?',
+    a: 'InkFrame supports Anime Cutout characters, jointed Vector Storytime casts, fast Stick-Figure Explainers, or your own uploaded PNG character layers and backgrounds.',
   },
   {
-    q: 'Can I export long MP4s?',
-    a: 'Yes! Export 1-click full MP4/WebM renders with SFX & captions, and for 15m, 20m, or 1h+ episodes switch to Export by Chapter / Act to render rock-solid chunks without browser timeouts.',
+    q: 'How do my API keys and projects stay safe?',
+    a: 'Everything is stored locally in your browser Vault (and optional personal cloud backup). Keys go straight from your browser to the provider you choose.',
   },
   {
-    q: 'How does Vector Puppet mode keep characters consistent?',
-    a: 'Step A builds one locked Story Bible & Hero Cast palette, Step B draws reusable sanitized SVG rooms once, and Step C batches beats to IndexedDB with matching outfits, hair, and camera angles.',
+    q: 'What files can I download?',
+    a: 'Export full MP4 or WebM videos (or individual Chapter/Act chunks for 20m+ videos), 1280x720 PNG YouTube thumbnails, .srt subtitle files, and .json/.zip backups.',
   },
 ];
+
+type CursorKind = 'pointer' | 'grab' | 'pen';
 
 function MiniPuppetStageCanvas({
   roomId,
@@ -370,17 +429,17 @@ function MiniPuppetStageCanvas({
       if (callout) {
         ctx.save();
         ctx.translate(W * 0.72, H * 0.2);
-        ctx.rotate(-0.06);
-        ctx.font = '900 18px "Barlow Condensed", "Plus Jakarta Sans", sans-serif';
+        ctx.rotate(-0.05);
+        ctx.font = '900 17px "Barlow Condensed", "Plus Jakarta Sans", sans-serif';
         const tw = ctx.measureText(callout).width + 24;
-        ctx.fillStyle = '#9EFF00';
-        ctx.strokeStyle = '#111319';
+        ctx.fillStyle = '#FACC15';
+        ctx.strokeStyle = '#0B0D11';
         ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.roundRect(-tw / 2, -18, tw, 34, 8);
+        ctx.roundRect(-tw / 2, -17, tw, 34, 8);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = '#07080A';
+        ctx.fillStyle = '#0B0D11';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(callout, 0, 0);
@@ -401,6 +460,7 @@ function MiniPuppetStageCanvas({
       ref={canvasRef}
       width={width}
       height={height}
+      data-cursor="pen"
       className="h-full w-full object-cover"
     />
   );
@@ -412,10 +472,23 @@ export function IntroLandingScreen({
 }: IntroLandingScreenProps) {
   const [heroDemoIdx, setHeroDemoIdx] = useState(0);
   const [activeCardIdx, setActiveCardIdx] = useState(2);
+  const [activeStyleIdx, setActiveStyleIdx] = useState(1);
   const [previewBoosting, setPreviewBoosting] = useState(false);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
   const [mouseOffset, setMouseOffset] = useState({ x: 0, y: 0 });
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+  const [scrollProgress, setScrollProgress] = useState(0);
+  const [cursorState, setCursorState] = useState<{
+    x: number;
+    y: number;
+    visible: boolean;
+    kind: CursorKind;
+  }>({ x: -100, y: -100, visible: false, kind: 'pointer' });
+
+  const cursorEnabled = useMemo(() => {
+    if (typeof window === 'undefined' || prefersReducedMotion) return false;
+    return window.matchMedia?.('(pointer: fine)').matches ?? false;
+  }, [prefersReducedMotion]);
 
   useEffect(() => {
     const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -433,17 +506,57 @@ export function IntroLandingScreen({
     return () => window.clearInterval(id);
   }, [prefersReducedMotion]);
 
+  // Smooth reversible scroll-linked animation progress (0 -> 1) via rAF
+  useEffect(() => {
+    if (prefersReducedMotion) {
+      setScrollProgress(0);
+      return undefined;
+    }
+    let rafId = 0;
+    const updateScroll = () => {
+      rafId = 0;
+      const maxScroll = Math.max(
+        400,
+        document.documentElement.scrollHeight - window.innerHeight
+      );
+      const next = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+      setScrollProgress(next);
+    };
+    const onScroll = () => {
+      if (!rafId) {
+        rafId = requestAnimationFrame(updateScroll);
+      }
+    };
+    updateScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, [prefersReducedMotion]);
+
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (prefersReducedMotion) return;
-    const nx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
-    const ny = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
-    setMouseOffset({ x: nx, y: ny });
+    if (!prefersReducedMotion) {
+      const nx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
+      const ny = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
+      setMouseOffset({ x: nx, y: ny });
+    }
+    if (!cursorEnabled) return;
+    const target = e.target as HTMLElement | null;
+    let kind: CursorKind = 'pointer';
+    if (target?.closest('button, a, [data-cursor="grab"]')) {
+      kind = 'grab';
+    } else if (target?.closest('h1, h2, h3, canvas, [data-cursor="pen"]')) {
+      kind = 'pen';
+    }
+    setCursorState({ x: e.clientX, y: e.clientY, visible: true, kind });
   };
 
   const activeDemo = HERO_DEMO_SCENES[heroDemoIdx];
   const selectedPreset = SHOWCASE_PRESETS[activeCardIdx];
+  const selectedStyle = CREATOR_STYLES[activeStyleIdx];
 
-  const stickerShift = (depth: number) =>
+  const stickerShift = (depth: number): CSSProperties | undefined =>
     prefersReducedMotion
       ? undefined
       : {
@@ -452,16 +565,34 @@ export function IntroLandingScreen({
           )}px, 0)`,
         };
 
+  // Reversible scroll transforms for InkFrame-themed story props
+  const scrollPropStyle = (
+    txRange: number,
+    tyRange: number,
+    rotRange: number,
+    anchorOffset = 0
+  ): CSSProperties | undefined => {
+    if (prefersReducedMotion) return undefined;
+    const p = Math.max(-1, Math.min(1, scrollProgress * 2.2 - anchorOffset));
+    const opacity = 1 - Math.max(0, Math.abs(p) - 0.72) * 2.2;
+    return {
+      transform: `translate3d(${Math.round(p * txRange)}px, ${Math.round(
+        p * tyRange
+      )}px, 0) rotate(${(p * rotRange).toFixed(1)}deg)`,
+      opacity: Math.max(0.25, Math.min(1, opacity)),
+    };
+  };
+
   const cardTransforms = useMemo(
     () =>
       SHOWCASE_PRESETS.map((_, idx) => {
         const diff = idx - activeCardIdx;
         return {
-          rotate: diff * 6.5,
+          rotate: diff * 5.2,
           translateY: Math.abs(diff) * 14,
-          translateX: diff * 8,
+          translateX: diff * 14,
           zIndex: 20 - Math.abs(diff) * 4,
-          scale: idx === activeCardIdx ? 1.07 : 0.94 - Math.abs(diff) * 0.03,
+          scale: idx === activeCardIdx ? 1.06 : 0.94 - Math.abs(diff) * 0.025,
         };
       }),
     [activeCardIdx]
@@ -470,135 +601,224 @@ export function IntroLandingScreen({
   return (
     <div
       onMouseMove={handleMouseMove}
-      className="intro-graph-paper relative min-h-screen overflow-x-clip text-[#f1f5f9]"
+      onMouseLeave={() => setCursorState((prev) => ({ ...prev, visible: false }))}
+      className={`intro-white-canvas relative min-h-screen overflow-x-clip bg-white text-[#0B0D11] ${
+        cursorEnabled ? 'intro-cursor-active' : ''
+      }`}
     >
-      {/* Floating Thick-Outlined SVG Stickers Around Margins */}
-      <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-10 hidden lg:block">
-        {/* 1. Gold Script Badge (top-left) */}
+      {/* Playful Custom SVG Cursor (Desktop Fine Pointer + Motion Allowed Only) */}
+      {cursorEnabled && cursorState.visible && (
         <div
-          style={stickerShift(18)}
-          className="intro-sticker-float absolute left-[4%] top-[12%] transition-transform duration-200 ease-out"
+          aria-hidden="true"
+          className="intro-custom-cursor pointer-events-none fixed left-0 top-0 z-[90]"
+          style={{
+            transform: `translate3d(${cursorState.x}px, ${cursorState.y}px, 0)`,
+          }}
         >
-          <svg width="118" height="72" viewBox="0 0 118 72" fill="none" className="-rotate-12 drop-shadow-[0_10px_20px_rgba(0,0,0,0.5)]">
-            <rect x="4" y="8" width="110" height="54" rx="14" fill="#FACC15" stroke="#07080A" strokeWidth="5" />
-            <rect x="12" y="16" width="24" height="38" rx="6" fill="#07080A" />
-            <path d="M18 27H30M18 35H28M18 43H26" stroke="#FACC15" strokeWidth="3" strokeLinecap="round" />
-            <text x="45" y="42" fill="#07080A" fontWeight="900" fontSize="19" fontFamily="sans-serif">
-              SCRIPT
-            </text>
-          </svg>
+          {cursorState.kind === 'pointer' && (
+            <svg width="26" height="28" viewBox="0 0 26 28" fill="none" className="-translate-x-1 -translate-y-1 drop-shadow-sm">
+              <path
+                d="M3 2L22 14L13 16.5L16.5 24.5L13 26L9.5 18L3 22V2Z"
+                fill="#FFFFFF"
+                stroke="#0B0D11"
+                strokeWidth="2.2"
+                strokeLinejoin="round"
+              />
+            </svg>
+          )}
+          {cursorState.kind === 'grab' && (
+            <svg width="28" height="28" viewBox="0 0 28 28" fill="none" className="-translate-x-2 -translate-y-1 drop-shadow-sm">
+              <path
+                d="M11 4C11 2.9 11.9 2 13 2C14.1 2 15 2.9 15 4V11H16.5C17.6 11 18.5 11.9 18.5 13V12.5C18.5 11.4 19.4 10.5 20.5 10.5C21.6 10.5 22.5 11.4 22.5 12.5V18.5C22.5 22.6 19.1 26 15 26H12.2C9.5 26 7.1 24.4 6 22L3.8 17.2C3.3 16.1 3.8 14.8 4.9 14.3C6 13.8 7.3 14.3 7.8 15.4L9 17.5V6.5C9 5.4 9.9 4.5 11 4.5V4Z"
+                fill="#FACC15"
+                stroke="#0B0D11"
+                strokeWidth="2"
+                strokeLinejoin="round"
+              />
+            </svg>
+          )}
+          {cursorState.kind === 'pen' && (
+            <svg width="28" height="28" viewBox="0 0 28 28" fill="none" className="-translate-x-1 -translate-y-6 drop-shadow-sm">
+              <path
+                d="M4 24L7 15L19.5 2.5C20.9 1.1 23.1 1.1 24.5 2.5L25.5 3.5C26.9 4.9 26.9 7.1 25.5 8.5L13 21L4 24Z"
+                fill="#FFFFFF"
+                stroke="#0B0D11"
+                strokeWidth="2.2"
+                strokeLinejoin="round"
+              />
+              <path d="M16.5 5.5L22.5 11.5" stroke="#0B0D11" strokeWidth="2" />
+              <circle cx="4.5" cy="23.5" r="2" fill="#0B0D11" />
+            </svg>
+          )}
         </div>
+      )}
 
-        {/* 2. Comic "POW!" Burst (top-right) */}
-        <div
-          style={stickerShift(-22)}
-          className="intro-sticker-float absolute right-[4.5%] top-[11%] [animation-delay:0.8s] transition-transform duration-200 ease-out"
-        >
-          <svg width="128" height="106" viewBox="0 0 128 106" fill="none" className="rotate-12 drop-shadow-[0_10px_20px_rgba(0,0,0,0.5)]">
-            <path
-              d="M64 6L77 25L103 16L96 42L122 52L99 68L108 94L81 86L66 102L50 84L24 95L30 68L6 54L30 39L21 15L48 25L64 6Z"
-              fill="#9EFF00"
-              stroke="#07080A"
-              strokeWidth="5"
-              strokeLinejoin="round"
-            />
-            <text x="64" y="61" textAnchor="middle" fill="#07080A" fontWeight="900" fontSize="25" fontFamily="sans-serif">
-              POW!
-            </text>
-          </svg>
+      {/* Minimal Single-Row Pure-White Wix Top Bar */}
+      <header className="sticky top-0 z-30 border-b border-[#EAECEF]/90 bg-white/90 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3.5">
+          <a href="#hero-top" className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#0B0D11] bg-[#0B0D11] text-white">
+              <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <rect x="2" y="4" width="16" height="12" rx="2.5" stroke="currentColor" strokeWidth="2" />
+                <path d="M7 4L10 9M12 4L15 9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                <path d="M8.5 10.5L13 13L8.5 15.5V10.5Z" fill="currentColor" />
+              </svg>
+            </span>
+            <span className="font-display text-base font-extrabold tracking-tight text-[#0B0D11]">
+              InkFrame
+            </span>
+          </a>
+
+          <nav aria-label="Intro navigation" className="hidden items-center gap-7 text-sm font-medium text-[#525866] md:flex">
+            <a href="#styles" className="transition-colors hover:text-[#0B0D11]">
+              Styles
+            </a>
+            <a href="#showcase" className="transition-colors hover:text-[#0B0D11]">
+              Showcase
+            </a>
+            <a href="#how-it-works" className="transition-colors hover:text-[#0B0D11]">
+              How It Works
+            </a>
+            <a href="#faq" className="transition-colors hover:text-[#0B0D11]">
+              FAQ
+            </a>
+          </nav>
+
+          <button
+            type="button"
+            onClick={onEnterStudio}
+            className="rounded-full bg-[#0B0D11] px-5 py-2 text-xs font-semibold text-white transition hover:bg-[#1F2937] active:scale-[0.97]"
+          >
+            Start Creating
+          </button>
         </div>
-
-        {/* 3. Cartoon Eyes (mid-left) */}
-        <div
-          style={stickerShift(24)}
-          className="intro-sticker-float absolute left-[2.8%] top-[44%] [animation-delay:1.4s] transition-transform duration-200 ease-out"
-        >
-          <svg width="108" height="66" viewBox="0 0 108 66" fill="none" className="-rotate-6 drop-shadow-[0_10px_20px_rgba(0,0,0,0.5)]">
-            <ellipse cx="32" cy="34" rx="24" ry="26" fill="#FFFFFF" stroke="#07080A" strokeWidth="5" />
-            <ellipse cx="76" cy="34" rx="24" ry="26" fill="#FFFFFF" stroke="#07080A" strokeWidth="5" />
-            <circle cx="38" cy="34" r="10" fill="#07080A" />
-            <circle cx="82" cy="34" r="10" fill="#07080A" />
-            <circle cx="42" cy="29" r="3.5" fill="#9EFF00" />
-            <circle cx="86" cy="29" r="3.5" fill="#9EFF00" />
-          </svg>
-        </div>
-
-        {/* 4. Clapperboard / Play Icon (mid-right) */}
-        <div
-          style={stickerShift(-18)}
-          className="intro-sticker-float absolute right-[3.5%] top-[42%] [animation-delay:2.1s] transition-transform duration-200 ease-out"
-        >
-          <svg width="108" height="96" viewBox="0 0 108 96" fill="none" className="rotate-6 drop-shadow-[0_10px_20px_rgba(0,0,0,0.5)]">
-            <rect x="12" y="28" width="84" height="58" rx="12" fill="#818CF8" stroke="#07080A" strokeWidth="5" />
-            <path d="M10 26L94 12L98 28L14 40L10 26Z" fill="#FEF3C7" stroke="#07080A" strokeWidth="5" strokeLinejoin="round" />
-            <path d="M26 24L36 36M50 20L60 32M74 16L84 28" stroke="#07080A" strokeWidth="5" strokeLinecap="round" />
-            <path d="M44 45L68 58L44 71V45Z" fill="#9EFF00" stroke="#07080A" strokeWidth="4" strokeLinejoin="round" />
-          </svg>
-        </div>
-
-        {/* 5. Mini InkFrame Vector Puppet Sticker (lower-left) */}
-        <div
-          style={stickerShift(15)}
-          className="intro-sticker-float absolute bottom-[14%] left-[4%] [animation-delay:1.1s] transition-transform duration-200 ease-out"
-        >
-          <svg width="96" height="104" viewBox="0 0 96 104" fill="none" className="-rotate-8 drop-shadow-[0_10px_20px_rgba(0,0,0,0.5)]">
-            <path d="M26 52C26 42 70 42 70 52V84C70 92 26 92 26 84V52Z" fill="#FB7185" stroke="#07080A" strokeWidth="5" />
-            <circle cx="48" cy="34" r="24" fill="#FDE2C8" stroke="#07080A" strokeWidth="5" />
-            <path d="M24 30C26 12 72 10 72 30C62 21 36 21 24 30Z" fill="#1E293B" stroke="#07080A" strokeWidth="4" strokeLinejoin="round" />
-            <circle cx="40" cy="35" r="4" fill="#07080A" />
-            <circle cx="56" cy="35" r="4" fill="#07080A" />
-            <path d="M42 45C46 49 52 49 55 45" stroke="#07080A" strokeWidth="3.5" strokeLinecap="round" />
-          </svg>
-        </div>
-
-        {/* 6. Doodle Squiggle (lower-right) */}
-        <div
-          style={stickerShift(-15)}
-          className="intro-sticker-float absolute bottom-[18%] right-[4%] [animation-delay:2.6s] transition-transform duration-200 ease-out"
-        >
-          <svg width="112" height="72" viewBox="0 0 112 72" fill="none" className="rotate-12">
-            <path
-              d="M8 50C20 12 36 12 42 44C48 64 62 12 74 36C84 56 96 20 105 28"
-              stroke="#2DD4BF"
-              strokeWidth="9"
-              strokeLinecap="round"
-            />
-            <path
-              d="M8 50C20 12 36 12 42 44C48 64 62 12 74 36C84 56 96 20 105 28"
-              stroke="#07080A"
-              strokeWidth="3"
-              strokeLinecap="round"
-            />
-          </svg>
-        </div>
-      </div>
-
-      {/* Minimal Top Bar */}
-      <header className="relative z-20 mx-auto flex max-w-6xl items-center justify-between px-5 pt-5">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#07080A] bg-[#9EFF00] text-[#07080A] shadow-[3px_3px_0px_#000]">
-            <Wand2 className="h-4 w-4 stroke-[2.5]" />
-          </span>
-          <span className="font-display text-lg font-extrabold tracking-tight text-white">
-            InkFrame Studio
-          </span>
-        </div>
-
-        <button
-          type="button"
-          onClick={onEnterStudio}
-          className="cursor-pointer rounded-full border border-white/20 bg-[#12151C]/90 px-4 py-1.5 text-xs font-semibold text-white/90 transition hover:border-[#9EFF00] hover:text-[#9EFF00] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9EFF00]"
-        >
-          Skip Intro →
-        </button>
       </header>
 
-      {/* Main Centered Hero Stack */}
-      <main className="relative z-20 mx-auto max-w-6xl px-5 pb-20 pt-8">
-        <section className="flex flex-col items-center text-center">
-          {/* Top-Center Live Looping 16:9 Vector Preview Card */}
-          <div className="w-full max-w-[540px] rounded-[24px] border-[3px] border-[#262b38] bg-[#0e1118] p-2.5 shadow-[0_28px_70px_rgba(0,0,0,0.65)]">
-            <div className="relative aspect-video w-full overflow-hidden rounded-[16px] border-2 border-[#07080A] bg-[#161a24]">
+      <main id="hero-top" className="relative z-20 mx-auto max-w-6xl px-5 pb-24">
+        {/* HERO SECTION — Contained stickers strictly inside Hero bounds so they never overlap cards below */}
+        <section className="relative flex flex-col items-center pb-14 pt-12 text-center sm:pt-16">
+          {/* Separated Hero-Only Parallax Stickers (Outer wrapper = mouse parallax, Inner = CSS float with --sticker-rot) */}
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 hidden overflow-visible lg:block">
+            {/* 1. Padded Yellow SCRIPT Sticker (top-left) */}
+            <div
+              style={stickerShift(18)}
+              className="absolute left-[1%] top-[7%] transition-transform duration-200 ease-out"
+            >
+              <div
+                style={{ '--sticker-rot': '-8deg' } as CSSProperties}
+                className="intro-sticker-float"
+              >
+                <svg width="134" height="72" viewBox="0 0 134 72" fill="none" className="drop-shadow-[0_10px_22px_rgba(11,13,17,0.12)]">
+                  <rect x="4" y="8" width="126" height="54" rx="14" fill="#FEF08A" stroke="#0B0D11" strokeWidth="3.5" />
+                  <rect x="14" y="17" width="24" height="36" rx="6" fill="#0B0D11" />
+                  <path d="M20 27H32M20 35H30M20 43H28" stroke="#FEF08A" strokeWidth="2.8" strokeLinecap="round" />
+                  <text x="48" y="42" fill="#0B0D11" fontWeight="800" fontSize="17" fontFamily="sans-serif" letterSpacing="0.5">
+                    SCRIPT
+                  </text>
+                </svg>
+              </div>
+            </div>
+
+            {/* 2. Comic "POP!" Burst Sticker (top-right) */}
+            <div
+              style={stickerShift(-20)}
+              className="absolute right-[1%] top-[6%] transition-transform duration-200 ease-out"
+            >
+              <div
+                style={{ '--sticker-rot': '10deg', animationDelay: '0.7s' } as CSSProperties}
+                className="intro-sticker-float"
+              >
+                <svg width="118" height="98" viewBox="0 0 128 106" fill="none" className="drop-shadow-[0_10px_22px_rgba(11,13,17,0.12)]">
+                  <path
+                    d="M64 6L77 25L103 16L96 42L122 52L99 68L108 94L81 86L66 102L50 84L24 95L30 68L6 54L30 39L21 15L48 25L64 6Z"
+                    fill="#BAE6FD"
+                    stroke="#0B0D11"
+                    strokeWidth="4"
+                    strokeLinejoin="round"
+                  />
+                  <text x="64" y="61" textAnchor="middle" fill="#0B0D11" fontWeight="900" fontSize="24" fontFamily="sans-serif">
+                    POP!
+                  </text>
+                </svg>
+              </div>
+            </div>
+
+            {/* 3. Blinking Cartoon Eyes (mid-left hero) */}
+            <div
+              style={stickerShift(22)}
+              className="absolute left-[2.5%] top-[48%] transition-transform duration-200 ease-out"
+            >
+              <div
+                style={{ '--sticker-rot': '-5deg', animationDelay: '1.3s' } as CSSProperties}
+                className="intro-sticker-float"
+              >
+                <svg width="102" height="62" viewBox="0 0 108 66" fill="none" className="drop-shadow-[0_10px_22px_rgba(11,13,17,0.12)]">
+                  <ellipse cx="32" cy="34" rx="23" ry="25" fill="#FFFFFF" stroke="#0B0D11" strokeWidth="4" />
+                  <ellipse cx="76" cy="34" rx="23" ry="25" fill="#FFFFFF" stroke="#0B0D11" strokeWidth="4" />
+                  <g className="hero-part-eyes">
+                    <circle cx="38" cy="34" r="9.5" fill="#0B0D11" />
+                    <circle cx="82" cy="34" r="9.5" fill="#0B0D11" />
+                    <circle cx="41" cy="29" r="3" fill="#FFFFFF" />
+                    <circle cx="85" cy="29" r="3" fill="#FFFFFF" />
+                  </g>
+                </svg>
+              </div>
+            </div>
+
+            {/* 4. Classic Clapperboard (mid-right hero) */}
+            <div
+              style={stickerShift(-16)}
+              className="absolute right-[2%] top-[46%] transition-transform duration-200 ease-out"
+            >
+              <div
+                style={{ '--sticker-rot': '7deg', animationDelay: '1.9s' } as CSSProperties}
+                className="intro-sticker-float"
+              >
+                <svg width="104" height="92" viewBox="0 0 108 96" fill="none" className="drop-shadow-[0_10px_22px_rgba(11,13,17,0.12)]">
+                  <rect x="12" y="28" width="84" height="58" rx="12" fill="#FFFFFF" stroke="#0B0D11" strokeWidth="4" />
+                  <path d="M10 26L94 12L98 28L14 40L10 26Z" fill="#FDE68A" stroke="#0B0D11" strokeWidth="4" strokeLinejoin="round" />
+                  <path d="M26 24L36 36M50 20L60 32M74 16L84 28" stroke="#0B0D11" strokeWidth="4" strokeLinecap="round" />
+                  <path d="M44 45L68 58L44 71V45Z" fill="#0B0D11" />
+                </svg>
+              </div>
+            </div>
+          </div>
+
+          <p className="text-xs font-medium tracking-tight text-[#525866]">
+            Free 2D animation studio · Runs locally in your browser
+          </p>
+
+          {/* Crisp Dark Headline */}
+          <h1
+            data-cursor="pen"
+            className="mt-5 max-w-4xl font-display text-[clamp(2.5rem,6vw,4.5rem)] font-extrabold leading-[1.04] tracking-[-0.03em] text-[#0B0D11]"
+          >
+            The animation studio anyone can use
+          </h1>
+
+          {/* 2-Line Subtitle */}
+          <p className="mt-4 max-w-[58ch] text-base leading-relaxed text-[#525866] sm:text-lg">
+            Turn any idea into 2D animated videos: Anime, Storytime, Explainer, or your own art. Free in your browser.
+          </p>
+
+          {/* ONE Standout Dark Pill CTA */}
+          <div className="mt-7 flex flex-col items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onEnterStudio}
+              className="group flex items-center gap-2.5 rounded-full bg-[#0B0D11] px-8 py-4 font-display text-sm font-bold text-white shadow-[0_10px_24px_rgba(11,13,17,0.14)] transition duration-150 hover:bg-[#1F2937] active:scale-[0.98] sm:text-base"
+            >
+              Start creating free
+              <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" strokeWidth={1.5} />
+            </button>
+            <p className="text-xs font-medium text-[#525866]">
+              No credit card or API key required.
+            </p>
+          </div>
+
+          {/* Framed Live Stage Preview */}
+          <div className="mt-10 w-full max-w-[680px] rounded-[24px] border border-[#E6E8EE] bg-[#F8F9FB] p-3">
+            <div className="relative aspect-video w-full overflow-hidden rounded-[16px] border border-[#E6E8EE] bg-[#FFFFFF]">
               <MiniPuppetStageCanvas
                 roomId={activeDemo.roomId}
                 roomName={activeDemo.roomName}
@@ -606,77 +826,156 @@ export function IntroLandingScreen({
                 pose={activeDemo.pose}
                 expression={activeDemo.expression}
                 callout={activeDemo.callout}
-                shirtColor="#6366f1"
+                shirtColor="#2563EB"
                 hairColor="#1e293b"
                 zoomScale={activeDemo.zoomScale}
                 width={640}
                 height={360}
               />
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/85 via-black/45 to-transparent px-4 pb-3 pt-6 text-left">
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-[#0B0D11]/80 via-[#0B0D11]/35 to-transparent px-4 pb-3 pt-6 text-left">
                 <div>
-                  <p className="font-mono text-[10px] font-bold tracking-widest text-[#9EFF00]">
+                  <p className="font-mono text-[10px] font-semibold tracking-wider text-white/80">
                     {activeDemo.badge}
                   </p>
                   <p className="text-xs font-semibold text-white">{activeDemo.caption}</p>
                 </div>
-                <span className="flex items-center gap-1 rounded-full bg-black/75 px-2.5 py-1 font-mono text-[10px] font-semibold text-white/90">
-                  <Volume2 className="h-3 w-3 text-[#9EFF00]" />
+                <span className="flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 font-mono text-[10px] font-semibold text-[#0B0D11]">
+                  <Volume2 className="h-3 w-3 text-[#0B0D11]" strokeWidth={1.5} />
                   60 FPS
                 </span>
               </div>
             </div>
 
-            <div className="mt-2.5 flex items-center justify-center gap-2">
+            <div className="mt-3 flex items-center justify-center gap-2">
               {HERO_DEMO_SCENES.map((scene, idx) => (
                 <button
                   key={scene.badge}
                   type="button"
                   onClick={() => setHeroDemoIdx(idx)}
                   aria-label={`Preview demo scene ${idx + 1}: ${scene.badge}`}
-                  className={`h-2 cursor-pointer rounded-full transition-all focus-visible:outline-2 focus-visible:outline-[#9EFF00] ${
-                    heroDemoIdx === idx ? 'w-8 bg-[#9EFF00]' : 'w-2.5 bg-white/25 hover:bg-white/45'
+                  className={`h-2 rounded-full transition-all ${
+                    heroDemoIdx === idx ? 'w-8 bg-[#0B0D11]' : 'w-2.5 bg-[#CBD5E1] hover:bg-[#94A3B8]'
                   }`}
                 />
               ))}
             </div>
           </div>
-
-          {/* Giant Bold Condensed Uppercase Lime Headline */}
-          <h1 className="mt-8 font-[family-name:var(--font-condensed)] text-[clamp(3.4rem,9vw,6.8rem)] font-black uppercase leading-[0.88] tracking-[-0.02em] text-[#9EFF00] drop-shadow-[0_10px_28px_rgba(158,255,0,0.16)]">
-            ANIMATE IN MINUTES.
-            <br />
-            STORYTELL FOREVER.
-          </h1>
-
-          <p className="mt-5 max-w-xl text-base font-medium text-[#cbd5e1] sm:text-lg">
-            Your free 2D animation studio for viral storytime videos.
-          </p>
-
-          {/* Snappy Spring-Press Pill CTA */}
-          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-            <button
-              type="button"
-              onClick={onEnterStudio}
-              className="group flex cursor-pointer items-center gap-2.5 rounded-full border-[3px] border-[#07080A] bg-[#9EFF00] px-8 py-4 font-display text-base font-extrabold text-[#07080A] shadow-[0_8px_0px_#4d7c0f,0_20px_40px_rgba(158,255,0,0.22)] transition-transform duration-150 ease-out hover:-translate-y-0.5 active:translate-y-0.5 active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#9EFF00]"
-            >
-              Ready, set, go!
-              <ArrowRight className="h-5 w-5 stroke-[2.5] transition-transform group-hover:translate-x-0.5" />
-            </button>
-          </div>
         </section>
 
-        {/* Fanned Interactive "SHOWCASE" Carousel */}
-        <section aria-labelledby="intro-showcase-heading" className="relative mt-24">
+        {/* SCROLL-LINKED INKFRAME STORY PROPS STRIP (Reversible UP/DOWN Scroll Animation) */}
+        <div
+          aria-hidden="true"
+          className="relative mx-auto my-6 flex max-w-5xl items-center justify-between overflow-hidden rounded-2xl border border-[#E6E8EE] bg-[#F8F9FB] px-6 py-4"
+        >
+          {/* Inking Fountain Pen */}
+          <div style={scrollPropStyle(-18, -4, -12, 0.15)} className="transition-transform duration-75">
+            <svg width="56" height="56" viewBox="0 0 64 64" fill="none">
+              <path d="M12 52L18 32L42 8L56 22L32 46L12 52Z" fill="#FFFFFF" stroke="#0B0D11" strokeWidth="3.2" strokeLinejoin="round" />
+              <path d="M36 14L50 28" stroke="#0B0D11" strokeWidth="3" />
+              <circle cx="14" cy="50" r="3" fill="#0B0D11" />
+            </svg>
+          </div>
+          {/* Storyboard Sticky Note */}
+          <div style={scrollPropStyle(0, -10, 6, 0.25)} className="hidden transition-transform duration-75 sm:block">
+            <svg width="84" height="56" viewBox="0 0 96 64" fill="none">
+              <rect x="4" y="6" width="88" height="52" rx="8" fill="#FEF08A" stroke="#0B0D11" strokeWidth="3.2" />
+              <path d="M16 22H52M16 33H76M16 44H62" stroke="#0B0D11" strokeWidth="3" strokeLinecap="round" />
+            </svg>
+          </div>
+          <div className="text-center">
+            <p className="text-xs font-medium text-[#525866]">
+              All 2D Styles · Runs in Browser
+            </p>
+            <p className="font-display text-sm font-bold tracking-[-0.02em] text-[#0B0D11]">
+              Anime · Vector Storytime · Explainer · Custom Art
+            </p>
+          </div>
+          {/* Film Strip */}
+          <div style={scrollPropStyle(18, 6, 10, 0.35)} className="transition-transform duration-75">
+            <svg width="74" height="52" viewBox="0 0 84 56" fill="none">
+              <rect x="4" y="6" width="76" height="44" rx="7" fill="#FFFFFF" stroke="#0B0D11" strokeWidth="3.2" />
+              <rect x="14" y="14" width="24" height="28" rx="3" fill="#DBEAFE" stroke="#0B0D11" strokeWidth="2.5" />
+              <rect x="46" y="14" width="24" height="28" rx="3" fill="#FCE7F3" stroke="#0B0D11" strokeWidth="2.5" />
+            </svg>
+          </div>
+        </div>
+
+        {/* 4 CREATOR STYLES SECTION */}
+        <section id="styles" aria-labelledby="styles-heading" className="mx-auto mt-16 max-w-5xl">
+          <div className="flex flex-col items-center text-center">
+            <span className="text-xs font-medium text-[#525866]">
+              Built for every 2D creator
+            </span>
+            <h2
+              id="styles-heading"
+              data-cursor="pen"
+              className="mt-1.5 font-display text-3xl font-extrabold tracking-[-0.03em] text-[#0B0D11] sm:text-4xl"
+            >
+              Pick the look that fits your story
+            </h2>
+          </div>
+
+          <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {CREATOR_STYLES.map((st, idx) => {
+              const selected = idx === activeStyleIdx;
+              return (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => setActiveStyleIdx(idx)}
+                  aria-pressed={selected}
+                  className={`flex flex-col rounded-2xl border p-4 text-left transition duration-150 ${
+                    selected
+                      ? 'border-[#0B0D11] bg-[#F8F9FB]'
+                      : 'border-[#E6E8EE] bg-white hover:border-[#C9CDD6]'
+                  }`}
+                >
+                  <div className="aspect-video w-full overflow-hidden rounded-xl border border-[#E6E8EE] bg-[#F8F9FB]">
+                    <MiniPuppetStageCanvas
+                      roomId={st.roomId}
+                      roomName={st.roomName}
+                      propId={st.propId}
+                      pose={st.pose}
+                      expression={st.expression}
+                      shirtColor={st.shirtColor}
+                      hairColor={st.hairColor}
+                      active={selected}
+                      width={340}
+                      height={192}
+                    />
+                  </div>
+                  <div className="mt-3 flex items-center justify-between gap-2">
+                    <h3 className="font-display text-sm font-bold tracking-[-0.01em] text-[#0B0D11]">{st.name}</h3>
+                    <span className="text-[11px] font-medium text-[#525866]">
+                      {st.badge}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-xs leading-relaxed text-[#525866]">{st.description}</p>
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-3 text-center text-xs text-[#525866]">
+            Selected preview style: <strong className="text-[#0B0D11]">{selectedStyle.name}</strong> — switchable anytime inside Auto-Studio.
+          </p>
+        </section>
+
+        {/* FANNED INTERACTIVE SHOWCASE CAROUSEL */}
+        <section id="showcase" aria-labelledby="intro-showcase-heading" className="relative mt-24">
           <div className="relative flex flex-col items-center">
+            <p className="text-xs font-medium text-[#525866]">
+              Playable examples
+            </p>
             <h2
               id="intro-showcase-heading"
-              className="pointer-events-none select-none font-[family-name:var(--font-condensed)] text-[clamp(4rem,13vw,9.5rem)] font-black uppercase leading-none tracking-tight text-white/[0.08]"
+              data-cursor="pen"
+              className="mt-1.5 font-display text-3xl font-extrabold tracking-[-0.03em] text-[#0B0D11] sm:text-4xl"
             >
-              SHOWCASE
+              Stories built with InkFrame
             </h2>
 
-            {/* Tilted Horizontal Fan */}
-            <div className="-mt-8 grid w-full max-w-5xl grid-cols-2 gap-3 sm:grid-cols-3 lg:flex lg:items-center lg:justify-center lg:gap-0 lg:px-4">
+            {/* Clean Fanned Cards (Crisp white + 1px hairline borders; color stays inside canvas artwork) */}
+            <div className="mt-10 grid w-full max-w-5xl grid-cols-2 gap-4 sm:grid-cols-3 lg:flex lg:items-center lg:justify-center lg:gap-3 lg:px-4">
               {SHOWCASE_PRESETS.map((preset, idx) => {
                 const isSelected = idx === activeCardIdx;
                 const t = cardTransforms[idx];
@@ -684,24 +983,23 @@ export function IntroLandingScreen({
                   <button
                     key={preset.id}
                     type="button"
+                    data-cursor="grab"
                     onClick={() => setActiveCardIdx(idx)}
                     aria-pressed={isSelected}
                     style={{
-                      borderColor: preset.borderColor,
-                      backgroundColor: preset.bgTint,
                       zIndex: t.zIndex,
                       transform:
                         prefersReducedMotion || window.innerWidth < 1024
                           ? undefined
                           : `translate(${t.translateX}px, ${t.translateY}px) rotate(${t.rotate}deg) scale(${t.scale})`,
                     }}
-                    className={`group relative cursor-pointer overflow-hidden rounded-2xl border-[3px] p-2 text-left transition-all duration-300 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9EFF00] lg:-mx-3 lg:w-[218px] ${
+                    className={`group relative overflow-hidden rounded-2xl border p-2.5 text-left transition-all duration-200 ease-out lg:w-[214px] ${
                       isSelected
-                        ? 'shadow-[0_24px_45px_rgba(0,0,0,0.75)] ring-2 ring-white/30'
-                        : 'opacity-85 hover:opacity-100'
+                        ? 'border-[#0B0D11] bg-[#FFFFFF] shadow-[0_14px_32px_rgba(11,13,17,0.12)]'
+                        : 'border-[#E6E8EE] bg-[#FFFFFF] opacity-95 hover:border-[#C9CDD6] hover:opacity-100'
                     }`}
                   >
-                    <div className="aspect-video w-full overflow-hidden rounded-xl border border-black/40 bg-[#0c0e13]">
+                    <div className="aspect-video w-full overflow-hidden rounded-xl border border-[#E6E8EE] bg-[#F8F9FB]">
                       <MiniPuppetStageCanvas
                         roomId={preset.roomId}
                         roomName={preset.roomName}
@@ -716,11 +1014,14 @@ export function IntroLandingScreen({
                         height={202}
                       />
                     </div>
-                    <div className="mt-2 px-1 pb-1">
-                      <p className="line-clamp-1 font-display text-xs font-bold text-white">
+                    <div className="mt-2.5 px-1 pb-0.5">
+                      <span className="text-[11px] font-medium text-[#525866]">
+                        {preset.styleLabel}
+                      </span>
+                      <p className="mt-0.5 line-clamp-2 min-h-[2rem] font-display text-xs font-bold leading-snug text-[#0B0D11]">
                         {preset.title}
                       </p>
-                      <p className="mt-0.5 font-mono text-[10px] text-white/70">
+                      <p className="mt-1 font-mono text-[10px] text-[#525866] tabular-nums">
                         {preset.durationLabel}
                       </p>
                     </div>
@@ -729,12 +1030,9 @@ export function IntroLandingScreen({
               })}
             </div>
 
-            {/* Active Spotlight Details + Preview & Remix in Studio */}
-            <div
-              style={{ borderColor: selectedPreset.borderColor }}
-              className="mt-10 grid w-full max-w-4xl grid-cols-1 items-center gap-5 rounded-3xl border-[3px] bg-[#10131a]/95 p-5 shadow-2xl md:grid-cols-12"
-            >
-              <div className="aspect-video w-full overflow-hidden rounded-2xl border-2 border-[#07080A] bg-[#0b0d12] md:col-span-6">
+            {/* Active Spotlight Card */}
+            <div className="mt-12 grid w-full max-w-4xl grid-cols-1 items-center gap-6 rounded-3xl border border-[#E6E8EE] bg-[#F8F9FB] p-6 md:grid-cols-12">
+              <div className="aspect-video w-full overflow-hidden rounded-2xl border border-[#E6E8EE] bg-white md:col-span-6">
                 <MiniPuppetStageCanvas
                   roomId={selectedPreset.roomId}
                   roomName={selectedPreset.roomName}
@@ -752,33 +1050,33 @@ export function IntroLandingScreen({
               </div>
 
               <div className="space-y-3 text-left md:col-span-6">
-                <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-white/75">
-                  <span style={{ color: selectedPreset.borderColor }}>{selectedPreset.tagline}</span>
+                <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#525866]">
+                  <span className="text-[#0B0D11]">{selectedPreset.styleLabel}</span>
                   <span>·</span>
                   <span>Hero: {selectedPreset.heroName}</span>
                 </div>
-                <h3 className="font-display text-xl font-extrabold leading-tight text-white">
+                <h3 data-cursor="pen" className="font-display text-xl font-extrabold leading-tight tracking-[-0.02em] text-[#0B0D11]">
                   {selectedPreset.title}
                 </h3>
-                <p className="text-xs leading-relaxed text-[#b5becf]">
+                <p className="max-w-[55ch] text-sm leading-relaxed text-[#525866]">
                   {selectedPreset.prompt}
                 </p>
                 <div className="flex flex-wrap items-center gap-2.5 pt-1">
                   <button
                     type="button"
                     onClick={() => setPreviewBoosting((prev) => !prev)}
-                    className="flex cursor-pointer items-center gap-1.5 rounded-full border border-white/25 bg-[#181c26] px-4 py-2 text-xs font-bold text-white transition hover:border-white/60 active:scale-[0.96]"
+                    className="flex items-center gap-1.5 rounded-full border border-[#D1D5DB] bg-white px-4 py-2 text-xs font-semibold text-[#0B0D11] transition duration-150 hover:border-[#0B0D11] active:scale-[0.98]"
                   >
-                    <Play className="h-3.5 w-3.5 fill-current text-[#9EFF00]" />
+                    <Play className="h-3.5 w-3.5 text-[#0B0D11]" strokeWidth={1.5} />
                     {previewBoosting ? 'Normal Framing' : 'Preview Zoom Cut'}
                   </button>
                   <button
                     type="button"
                     onClick={() => onRemixPreset(selectedPreset)}
-                    className="flex cursor-pointer items-center gap-1.5 rounded-full bg-[#9EFF00] px-5 py-2 text-xs font-extrabold text-[#07080A] transition hover:brightness-105 active:scale-[0.96]"
+                    className="flex items-center gap-1.5 rounded-full border border-[#0B0D11] bg-white px-5 py-2 text-xs font-bold text-[#0B0D11] transition duration-150 hover:bg-[#0B0D11] hover:text-white active:scale-[0.98]"
                   >
-                    <Sparkles className="h-3.5 w-3.5" />
                     Remix in Studio
+                    <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
                   </button>
                 </div>
               </div>
@@ -786,23 +1084,24 @@ export function IntroLandingScreen({
           </div>
         </section>
 
-        {/* Behind the Scenes Framed Workflow Card */}
-        <section aria-labelledby="behind-scenes-heading" className="mx-auto mt-24 max-w-5xl">
-          <div className="rounded-3xl border-[2px] border-[#262b38] bg-[#0e1118]/95 p-6 shadow-xl sm:p-8">
-            <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-5">
+        {/* HOW IT WORKS / BEHIND THE SCENES */}
+        <section id="how-it-works" aria-labelledby="behind-scenes-heading" className="mx-auto mt-24 max-w-5xl">
+          <div className="rounded-3xl border border-[#E6E8EE] bg-[#F8F9FB] p-6 sm:p-10">
+            <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E6E8EE] pb-5">
               <div>
-                <p className="font-mono text-[11px] font-bold uppercase tracking-widest text-[#9EFF00]">
-                  BEHIND THE SCENES
+                <p className="text-xs font-medium text-[#525866]">
+                  How it works
                 </p>
                 <h2
                   id="behind-scenes-heading"
-                  className="mt-1 font-[family-name:var(--font-condensed)] text-4xl font-black uppercase tracking-tight text-white sm:text-5xl"
+                  data-cursor="pen"
+                  className="mt-1 font-display text-3xl font-extrabold tracking-[-0.03em] text-[#0B0D11] sm:text-4xl"
                 >
-                  FROM PROMPT TO FULL EPISODE
+                  From idea to finished MP4
                 </h2>
               </div>
-              <span className="font-mono text-xs text-white/60">
-                SCRIPT → POSES → PROPS → MP4 EXPORT
+              <span className="text-xs font-medium text-[#525866]">
+                Write script → Pick voice → Timeline → Render MP4
               </span>
             </div>
 
@@ -810,18 +1109,15 @@ export function IntroLandingScreen({
               {WORKFLOW_PILLARS.map((item) => (
                 <div
                   key={item.step}
-                  className="rounded-2xl border border-white/10 bg-[#131722] p-4"
+                  className="rounded-2xl border border-[#E6E8EE] bg-white p-5"
                 >
-                  <span
-                    style={{ color: item.accent }}
-                    className="font-mono text-xs font-bold tracking-widest"
-                  >
-                    STEP {item.step}
+                  <span className="font-mono text-xs font-semibold text-[#525866] tabular-nums">
+                    {item.step}.
                   </span>
-                  <h3 className="mt-1.5 font-display text-sm font-bold text-white">
+                  <h3 className="mt-2 font-display text-sm font-bold tracking-[-0.01em] text-[#0B0D11]">
                     {item.title}
                   </h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#9aa4b8]">
+                  <p className="mt-1.5 text-xs leading-relaxed text-[#525866]">
                     {item.detail}
                   </p>
                 </div>
@@ -830,37 +1126,40 @@ export function IntroLandingScreen({
           </div>
         </section>
 
-        {/* Expandable FAQ Accordion */}
-        <section aria-labelledby="faq-heading" className="mx-auto mt-20 max-w-3xl">
+        {/* CLEAN WHITE FAQ ACCORDION */}
+        <section id="faq" aria-labelledby="faq-heading" className="mx-auto mt-24 max-w-3xl">
           <h2
             id="faq-heading"
-            className="text-center font-[family-name:var(--font-condensed)] text-4xl font-black uppercase tracking-tight text-white sm:text-5xl"
+            data-cursor="pen"
+            className="text-center font-display text-3xl font-extrabold tracking-[-0.03em] text-[#0B0D11] sm:text-4xl"
           >
-            QUESTIONS?
+            Frequently asked questions
           </h2>
 
-          <div className="mt-6 divide-y divide-white/10 overflow-hidden rounded-2xl border border-[#262b38] bg-[#0e1118]/95">
+          <div className="mt-8 divide-y divide-[#E6E8EE] overflow-hidden rounded-2xl border border-[#E6E8EE] bg-white">
             {FAQ_ITEMS.map((item, idx) => {
               const isOpen = openFaqIdx === idx;
               return (
                 <div key={item.q}>
                   <button
                     type="button"
+                    data-cursor="pen"
                     aria-expanded={isOpen}
                     onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
-                    className="flex w-full cursor-pointer items-center justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-white/[0.03] focus-visible:outline-2 focus-visible:outline-[#9EFF00]"
+                    className="flex w-full items-center justify-between gap-4 px-6 py-4 text-left transition-colors hover:bg-[#F8F9FB]"
                   >
-                    <span className="font-display text-sm font-bold text-white sm:text-base">
+                    <span className="font-display text-sm font-bold text-[#0B0D11] sm:text-base">
                       {item.q}
                     </span>
                     <Plus
-                      className={`h-5 w-5 shrink-0 text-[#9EFF00] transition-transform duration-200 ${
+                      strokeWidth={1.5}
+                      className={`h-5 w-5 shrink-0 text-[#0B0D11] transition-transform duration-150 ${
                         isOpen ? 'rotate-45' : ''
                       }`}
                     />
                   </button>
                   {isOpen && (
-                    <div className="px-5 pb-5 text-xs leading-relaxed text-[#b5becf] sm:text-sm">
+                    <div className="max-w-[62ch] px-6 pb-5 text-xs leading-relaxed text-[#525866] sm:text-sm">
                       {item.a}
                     </div>
                   )}

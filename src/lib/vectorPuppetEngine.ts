@@ -385,6 +385,11 @@ export function generateSafeVectorRoomSvg(
     `;
   }
 
+  const indoorShafts = !/street|alley|outside|city|rooftop|park|night|bridge|station/.test(hint)
+    ? `<polygon points="150,115 390,115 510,520 210,520" fill="#ffffff" opacity="0.14"/>
+       <polygon points="560,100 840,100 960,520 640,520" fill="#ffffff" opacity="0.1"/>`
+    : '';
+
   const raw = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">
     <defs>
       <linearGradient id="wallGrad" x1="0" y1="0" x2="0" y2="1">
@@ -394,6 +399,7 @@ export function generateSafeVectorRoomSvg(
     </defs>
     <rect width="1280" height="520" fill="url(#wallGrad)"/>
     ${details}
+    ${indoorShafts}
     <rect y="502" width="1280" height="22" fill="${trimFill}" stroke="${INK_COLOR}" stroke-width="4"/>
     <rect y="520" width="1280" height="200" fill="${floorFill}" stroke="${INK_COLOR}" stroke-width="5"/>
     <line x1="180" y1="520" x2="40" y2="720" stroke="${INK_COLOR}" stroke-width="2.5" opacity="0.22"/>
@@ -916,14 +922,22 @@ export function drawGeometricVectorPuppet(
   const localGazeSweep = isPlaying ? Math.sin(sceneElapsed * 1.45 + (placement.xPercent ?? 0) * 0.1) * 0.28 : 0;
   const localLook = Math.max(-1.1, Math.min(1.1, worldTargetDx * flipDir * 0.72 + localGazeSweep));
 
-  const amp =
-    typeof options?.audioAmplitude === 'number' && options.audioAmplitude > 0.02
+  const isSpeaker = placement.talking !== false && (placement.talking === true || Boolean(options?.lipSync));
+  const amp = isSpeaker
+    ? typeof options?.audioAmplitude === 'number' && options.audioAmplitude > 0.02
       ? options.audioAmplitude
-      : placement.talking || options?.lipSync
-      ? isPlaying
-        ? 0.25 + 0.55 * Math.abs(Math.sin(sceneElapsed * 13.5))
-        : 0.18
-      : 0;
+      : isPlaying
+      ? 0.25 + 0.55 * Math.abs(Math.sin(sceneElapsed * 13.5))
+      : 0.18
+    : 0;
+
+  // Ease-out-back anticipation / squash-stretch pop-in during the opening 0.35s
+  const tEnt = isPlaying ? Math.min(1, Math.max(0, sceneElapsed / 0.35)) : 1;
+  const c1 = 1.70158;
+  const c3 = c1 + 1;
+  const backEase = tEnt < 1 ? 1 + c3 * Math.pow(tEnt - 1, 3) + c1 * Math.pow(tEnt - 1, 2) : 1;
+  const entranceStretchY = tEnt < 1 ? Math.max(0.86, Math.min(1.12, 0.88 + backEase * 0.12)) : 1;
+  const entranceSquashX = 2 - entranceStretchY;
 
   const talkBounce = isPlaying && amp > 0.05 ? -Math.abs(Math.sin(sceneElapsed * 14)) * 5 * amp * charScale : 0;
   const breathY = isPlaying ? Math.sin(sceneElapsed * 2.5 + anchorX * 0.01) * 3.2 * charScale : 0;
@@ -1051,7 +1065,7 @@ export function drawGeometricVectorPuppet(
   ctx.ellipse(0, 4 * charScale, (pose === 'sitting' ? 76 : 64) * charScale, 15 * charScale, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.scale(flipDir * charScale, charScale);
+  ctx.scale(flipDir * charScale * entranceSquashX, charScale * entranceStretchY);
 
   const drawLimb = (
     x1: number,
@@ -1244,7 +1258,7 @@ export function drawGeometricVectorPuppet(
 
   drawHairBackAndCrown(ctx, member.hairStyle, member.hairColor, outline, headR, strokeW);
 
-  // Rounded spherical head
+  // Rounded spherical head with subtle cel highlight
   ctx.fillStyle = member.skinColor;
   ctx.strokeStyle = outline;
   ctx.lineWidth = strokeW;
@@ -1252,6 +1266,14 @@ export function drawGeometricVectorPuppet(
   ctx.arc(0, 0, headR, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
+
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.44)';
+  ctx.lineWidth = Math.max(2.5, 4 * charScale);
+  ctx.beginPath();
+  ctx.arc(0, 0, headR - 9, Math.PI * 1.18, Math.PI * 1.46);
+  ctx.stroke();
+  ctx.restore();
 
   // Subtle blushing cheeks
   if (expr === 'laughing' || expr === 'shocked' || expr === 'talking') {
@@ -1266,8 +1288,8 @@ export function drawGeometricVectorPuppet(
   const blinkMod = sceneElapsed % 3.4;
   const isBlinking = isPlaying && expr !== 'shocked' && blinkMod > 3.24;
 
-  // Eyes (pupil gaze tracks speaker, prop, or movement smoothly)
-  const gazeDx = localLook * 3.4;
+  // Eyes (curved lids, pupil side-eye gaze & expressive squint)
+  const gazeDx = localLook * 3.6;
   const eyeLx = -11 + localLook * 2.2;
   const eyeRx = 22 + localLook * 2.2;
   ctx.fillStyle = outline;
@@ -1275,12 +1297,11 @@ export function drawGeometricVectorPuppet(
   ctx.lineWidth = Math.max(2.6, 3.6 * charScale);
 
   if (isBlinking) {
-    ctx.beginPath();
-    ctx.moveTo(eyeLx - 8, -2);
-    ctx.lineTo(eyeLx + 8, -2);
-    ctx.moveTo(eyeRx - 8, -2);
-    ctx.lineTo(eyeRx + 8, -2);
-    ctx.stroke();
+    for (const ex of [eyeLx, eyeRx]) {
+      ctx.beginPath();
+      ctx.arc(ex, -4, 8.5, 0.14 * Math.PI, 0.86 * Math.PI);
+      ctx.stroke();
+    }
   } else if (expr === 'shocked') {
     for (const ex of [eyeLx, eyeRx]) {
       ctx.fillStyle = '#ffffff';
@@ -1295,22 +1316,37 @@ export function drawGeometricVectorPuppet(
     }
   } else if (expr === 'laughing') {
     ctx.beginPath();
-    ctx.arc(eyeLx, -1, 8, Math.PI, 0);
+    ctx.arc(eyeLx, -1, 8.5, Math.PI, 0);
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(eyeRx, -1, 8, Math.PI, 0);
+    ctx.arc(eyeRx, -1, 8.5, Math.PI, 0);
     ctx.stroke();
   } else {
     for (const ex of [eyeLx, eyeRx]) {
+      // Subtle white sclera curve + dark expressive pupil
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.ellipse(ex + gazeDx * 0.25, -4, 8.5, 9.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
       ctx.fillStyle = outline;
       ctx.beginPath();
-      ctx.ellipse(ex + gazeDx * 0.55, -4, 5.2, 7.6, 0, 0, Math.PI * 2);
+      ctx.ellipse(ex + gazeDx * 0.72, -4, 4.9, 6.8, 0, 0, Math.PI * 2);
       ctx.fill();
       // Crisp eye highlight shifting with gaze
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(ex + gazeDx * 0.72 - 1.2, -7, 2.0, 0, Math.PI * 2);
+      ctx.arc(ex + gazeDx * 0.8 - 1.3, -6.8, 2.0, 0, Math.PI * 2);
       ctx.fill();
+
+      // Subtle upper eyelid arc for squint/determined acting
+      if (expr === 'angry' || expr === 'pointing' || expr === 'sad') {
+        ctx.strokeStyle = outline;
+        ctx.beginPath();
+        ctx.arc(ex + gazeDx * 0.25, -6, 8.5, Math.PI * 1.12, Math.PI * 1.88);
+        ctx.stroke();
+      }
     }
   }
 

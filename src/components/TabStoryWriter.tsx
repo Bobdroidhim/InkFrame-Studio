@@ -4,6 +4,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Clapperboard,
   Copy,
   CopyPlus,
   Loader2,
@@ -12,7 +13,6 @@ import {
   Plus,
   RefreshCw,
   Scissors,
-  Sparkles,
   Square,
   Trash2,
   Upload,
@@ -46,8 +46,10 @@ const CAMERA_FRAMING_OPTIONS: Array<{
   { id: 'wide', label: 'Wide Shot' },
   { id: 'medium', label: 'Medium Shot' },
   { id: 'close-up', label: 'Close-Up' },
+  { id: 'two-shot', label: 'Two-Shot' },
   { id: 'over-the-shoulder', label: 'Over Shoulder' },
   { id: 'low-angle', label: 'Low Angle' },
+  { id: 'prop-insert', label: 'Prop Insert' },
 ];
 
 const VECTOR_POSE_OPTIONS: Array<{ id: VectorCharacterPose; label: string }> = [
@@ -560,36 +562,36 @@ export function TabStoryWriter({
           <button
             type="button"
             onClick={() => void handleCopyScript()}
-            className="flex items-center gap-1.5 rounded-lg border border-[#2c313d] bg-[#161922] px-3 py-2 text-xs font-medium text-[#e2e6ed] hover:border-[#495164]"
+            className="flex items-center gap-1.5 rounded-lg border border-[#26272c] bg-[#141519] px-3 py-2 text-xs font-medium text-[#e4e4e7] hover:border-[#3f4048]"
           >
-            {copied ? <Check className="h-3.5 w-3.5 text-indigo-400" /> : <Copy className="h-3.5 w-3.5" />}
+            {copied ? <Check className="h-3.5 w-3.5 text-white" strokeWidth={1.5} /> : <Copy className="h-3.5 w-3.5" strokeWidth={1.5} />}
             {copied ? 'Copied' : 'Copy Script'}
           </button>
         </div>
       </div>
 
       {queueStatus.busy && queueStatus.message && (
-        <div className="flex items-center gap-2.5 rounded-xl border border-indigo-400/40 bg-indigo-500/10 px-4 py-2.5 text-xs text-indigo-200">
-          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-indigo-400" />
+        <div className="flex items-center gap-2.5 rounded-xl border border-[#2e2f36] bg-[#141519] px-4 py-2.5 text-xs text-[#d4d4d8]">
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#e4e4e7]" strokeWidth={1.5} />
           <span className="font-medium tabular-nums">{queueStatus.message}</span>
         </div>
       )}
 
       {/* Prompt Bar */}
-      <div className="space-y-4 rounded-xl border border-[#242833] bg-[#12141a] p-5">
+      <div className="space-y-4 rounded-xl border border-[#26272c] bg-[#141519] p-5">
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
           <label className="flex flex-col gap-1.5 lg:col-span-6">
-            <span className="text-xs font-medium text-[#c5cbd6]">Video Title</span>
+            <span className="text-xs font-medium text-[#a1a1aa]">Video Title</span>
             <input
               type="text"
               value={story.title}
               title={story.title}
               onChange={(e) => onStoryChange({ ...story, title: e.target.value, updatedAt: Date.now() })}
-              className="h-10 w-full rounded-lg border border-[#2c313d] bg-[#0b0d11] px-3 text-sm text-[#f1f3f5]"
+              className="h-10 w-full rounded-lg border border-[#26272c] bg-[#0d0e11] px-3 text-sm text-[#f4f4f5]"
             />
           </label>
           <label className="flex flex-col gap-1.5 lg:col-span-2">
-            <span className="text-xs font-medium text-[#c5cbd6]">Hero Name</span>
+            <span className="text-xs font-medium text-[#a1a1aa]">Hero Name</span>
             <input
               type="text"
               value={story.protagonistName}
@@ -597,12 +599,12 @@ export function TabStoryWriter({
               onChange={(e) =>
                 onStoryChange({ ...story, protagonistName: e.target.value, updatedAt: Date.now() })
               }
-              className="h-10 w-full rounded-lg border border-[#2c313d] bg-[#0b0d11] px-3 text-sm text-[#f1f3f5]"
+              className="h-10 w-full rounded-lg border border-[#26272c] bg-[#0d0e11] px-3 text-sm text-[#f4f4f5]"
             />
           </label>
           <div className="flex flex-col gap-1.5 lg:col-span-4">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-[#c5cbd6]">Target Length</span>
+              <span className="text-xs font-medium text-[#a1a1aa]">Target Length</span>
               <input
                 type="number"
                 min={1}
@@ -616,10 +618,10 @@ export function TabStoryWriter({
                   })
                 }
                 aria-label="Target length minutes"
-                className="h-6 w-14 rounded border border-[#2c313d] bg-[#0b0d11] px-1.5 font-mono text-[11px] text-indigo-300 tabular-nums"
+                className="h-6 w-14 rounded border border-[#26272c] bg-[#0d0e11] px-1.5 font-mono text-[11px] text-[#e4e4e7] tabular-nums"
               />
             </div>
-            <div className="grid grid-cols-4 gap-1 rounded-lg bg-[#0b0d11] p-1 sm:grid-cols-7">
+            <div className="grid grid-cols-4 gap-1 rounded-lg bg-[#0d0e11] p-1 sm:grid-cols-7">
               {DURATION_PRESETS.map((preset) => (
                 <button
                   key={preset.minutes}
@@ -630,8 +632,8 @@ export function TabStoryWriter({
                   }
                   className={`whitespace-nowrap rounded-md px-1 py-1.5 text-[11px] font-medium tabular-nums transition-colors ${
                     story.lengthMinutes === preset.minutes
-                      ? 'bg-[#6366f1] text-white'
-                      : 'text-[#94a3b8] hover:bg-[#181c25] hover:text-white'
+                      ? 'bg-[#f4f4f5] text-[#0d0e11]'
+                      : 'text-[#a1a1aa] hover:bg-[#1b1c21] hover:text-white'
                   }`}
                 >
                   {preset.label}
@@ -647,7 +649,7 @@ export function TabStoryWriter({
               key={idea}
               type="button"
               onClick={() => onStoryChange({ ...story, title: idea, updatedAt: Date.now() })}
-              className="rounded-md border border-[#262b36] bg-[#0c0e13] px-2.5 py-1 text-[11px] text-[#b0b7c4] hover:border-indigo-400/60 hover:text-white"
+              className="rounded-md border border-[#26272c] bg-[#0d0e11] px-2.5 py-1 text-[11px] text-[#a1a1aa] hover:border-[#3f4048] hover:text-white"
             >
               {idea}
             </button>
@@ -659,9 +661,9 @@ export function TabStoryWriter({
             type="button"
             disabled={generating || !story.title.trim()}
             onClick={() => void handleGenerateStory()}
-            className="flex items-center gap-2 rounded-lg bg-[#6366f1] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#818cf8] disabled:opacity-60"
+            className="flex items-center gap-2 rounded-lg bg-[#f4f4f5] px-4 py-2.5 text-xs font-semibold text-[#0d0e11] hover:bg-white disabled:opacity-60"
           >
-            {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+            {generating ? <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} /> : <Clapperboard className="h-4 w-4" strokeWidth={1.5} />}
             {isAiTextActive
               ? `Rewrite Script (${settings.activeTextProvider})`
               : 'Generate Free Blueprint Script'}
@@ -669,22 +671,22 @@ export function TabStoryWriter({
           <button
             type="button"
             onClick={addScene}
-            className="flex items-center gap-1.5 rounded-lg border border-[#2c313d] bg-[#161922] px-3.5 py-2.5 text-xs font-medium text-[#e2e6ed] hover:border-[#495164]"
+            className="flex items-center gap-1.5 rounded-lg border border-[#26272c] bg-[#1b1c21] px-3.5 py-2.5 text-xs font-medium text-[#e4e4e7] hover:border-[#3f4048]"
           >
-            <Plus className="h-3.5 w-3.5" />
+            <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
             Add Scene
           </button>
 
           {scriptToast && (
-            <span className="flex items-center gap-1.5 rounded-md border border-emerald-500/35 bg-emerald-950/35 px-2.5 py-1 text-xs font-medium text-emerald-200">
-              <Check className="h-3.5 w-3.5 text-emerald-400" />
+            <span className="flex items-center gap-1.5 rounded-md border border-emerald-500/30 bg-[#111915] px-2.5 py-1 text-xs font-medium text-emerald-300">
+              <Check className="h-3.5 w-3.5 text-emerald-400" strokeWidth={1.5} />
               {scriptToast}
             </span>
           )}
 
           {errorMsg && (
-            <span className="flex items-center gap-1.5 text-xs text-indigo-300">
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+            <span className="flex items-center gap-1.5 text-xs text-amber-300">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
               {errorMsg}
             </span>
           )}
@@ -692,12 +694,12 @@ export function TabStoryWriter({
       </div>
 
       {/* Scene List */}
-      <div className="divide-y divide-[#20242e] rounded-xl border border-[#242833] bg-[#12141a]">
+      <div className="divide-y divide-[#26272c] rounded-xl border border-[#26272c] bg-[#141519]">
         {story.scenes.map((scene, sceneIdx) => (
           <div key={scene.id} className="space-y-3 p-5">
             <div className="space-y-2.5">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="shrink-0 font-mono text-xs font-semibold text-[#818cf8] tabular-nums">
+                <span className="shrink-0 font-mono text-xs font-semibold text-[#d4d4d8] tabular-nums">
                   {String(scene.chapterNumber).padStart(2, '0')}
                 </span>
                 <input
@@ -705,7 +707,7 @@ export function TabStoryWriter({
                   value={scene.chapterTitle}
                   title={scene.chapterTitle}
                   onChange={(e) => updateScene(scene.id, { chapterTitle: e.target.value })}
-                  className="min-w-0 flex-1 rounded px-1.5 py-0.5 font-display text-sm font-semibold text-[#f1f3f5] focus:bg-[#0b0d11]"
+                  className="min-w-0 flex-1 rounded px-1.5 py-0.5 font-display text-sm font-semibold text-[#f4f4f5] focus:bg-[#0d0e11]"
                 />
                 <div className="flex shrink-0 items-center gap-1">
                   <button
@@ -714,9 +716,9 @@ export function TabStoryWriter({
                     onClick={() => moveScene(scene.id, -1)}
                     aria-label={`Move scene ${scene.chapterNumber} up`}
                     title="Move Up"
-                    className="studio-btn flex h-7 w-7 items-center justify-center rounded-md border border-[#252a36] bg-[#161922] text-[#94a3b8] hover:border-[#3a4254] hover:text-white disabled:opacity-30"
+                    className="studio-btn flex h-7 w-7 items-center justify-center rounded-md border border-[#26272c] bg-[#1b1c21] text-[#a1a1aa] hover:border-[#3f4048] hover:text-white disabled:opacity-30"
                   >
-                    <ChevronUp className="h-3.5 w-3.5" />
+                    <ChevronUp className="h-3.5 w-3.5" strokeWidth={1.5} />
                   </button>
                   <button
                     type="button"
@@ -724,18 +726,18 @@ export function TabStoryWriter({
                     onClick={() => moveScene(scene.id, 1)}
                     aria-label={`Move scene ${scene.chapterNumber} down`}
                     title="Move Down"
-                    className="studio-btn flex h-7 w-7 items-center justify-center rounded-md border border-[#252a36] bg-[#161922] text-[#94a3b8] hover:border-[#3a4254] hover:text-white disabled:opacity-30"
+                    className="studio-btn flex h-7 w-7 items-center justify-center rounded-md border border-[#26272c] bg-[#1b1c21] text-[#a1a1aa] hover:border-[#3f4048] hover:text-white disabled:opacity-30"
                   >
-                    <ChevronDown className="h-3.5 w-3.5" />
+                    <ChevronDown className="h-3.5 w-3.5" strokeWidth={1.5} />
                   </button>
                   <button
                     type="button"
                     onClick={() => duplicateScene(scene.id)}
                     aria-label={`Duplicate scene ${scene.chapterNumber}`}
                     title="Duplicate Beat"
-                    className="studio-btn flex h-7 items-center gap-1 rounded-md border border-[#252a36] bg-[#161922] px-2 text-[11px] font-medium text-[#cbd5e1] hover:border-[#6366f1] hover:text-white"
+                    className="studio-btn flex h-7 items-center gap-1 rounded-md border border-[#26272c] bg-[#1b1c21] px-2 text-[11px] font-medium text-[#d4d4d8] hover:border-[#3f4048] hover:text-white"
                   >
-                    <CopyPlus className="h-3.5 w-3.5" />
+                    <CopyPlus className="h-3.5 w-3.5" strokeWidth={1.5} />
                     <span className="hidden sm:inline">Duplicate</span>
                   </button>
                   <button
@@ -743,9 +745,9 @@ export function TabStoryWriter({
                     onClick={() => splitScene(scene.id)}
                     aria-label={`Split scene ${scene.chapterNumber}`}
                     title="Split Beat into 2"
-                    className="studio-btn flex h-7 items-center gap-1 rounded-md border border-[#252a36] bg-[#161922] px-2 text-[11px] font-medium text-[#cbd5e1] hover:border-[#6366f1] hover:text-white"
+                    className="studio-btn flex h-7 items-center gap-1 rounded-md border border-[#26272c] bg-[#1b1c21] px-2 text-[11px] font-medium text-[#d4d4d8] hover:border-[#3f4048] hover:text-white"
                   >
-                    <Scissors className="h-3.5 w-3.5" />
+                    <Scissors className="h-3.5 w-3.5" strokeWidth={1.5} />
                     <span className="hidden sm:inline">Split</span>
                   </button>
                   <button
@@ -754,9 +756,9 @@ export function TabStoryWriter({
                     onClick={() => removeScene(scene.id)}
                     aria-label={`Remove scene ${scene.chapterNumber}`}
                     title={`Remove Scene ${scene.chapterNumber}`}
-                    className="studio-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[#252a36] bg-[#161922] text-[#94a3b8] hover:border-rose-500/40 hover:text-rose-300 disabled:opacity-30"
+                    className="studio-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[#26272c] bg-[#1b1c21] text-[#a1a1aa] hover:border-rose-500/40 hover:text-rose-300 disabled:opacity-30"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                   </button>
                 </div>
               </div>
@@ -918,9 +920,9 @@ export function TabStoryWriter({
                   disabled={regenSceneId === scene.id}
                   onClick={() => void handleRegenSceneArt(scene)}
                   title="1-click regenerate this single scene composition without rebuilding the video"
-                  className="studio-btn flex h-8 shrink-0 items-center gap-1 rounded-md border border-[#2a2f3c] bg-[#181c25] px-2 text-xs font-medium whitespace-nowrap text-[#c5cbd6] hover:border-indigo-400 hover:text-white disabled:opacity-50"
+                  className="studio-btn flex h-8 shrink-0 items-center gap-1 rounded-md border border-[#26272c] bg-[#1b1c21] px-2 text-xs font-medium whitespace-nowrap text-[#d4d4d8] hover:border-[#3f4048] hover:text-white disabled:opacity-50"
                 >
-                  <RefreshCw className={`h-3.5 w-3.5 ${regenSceneId === scene.id ? 'animate-spin' : ''}`} />
+                  <RefreshCw className={`h-3.5 w-3.5 ${regenSceneId === scene.id ? 'animate-spin' : ''}`} strokeWidth={1.5} />
                   {regenSceneId === scene.id ? 'Rolling...' : 'Regenerate Scene'}
                 </button>
 
@@ -931,13 +933,13 @@ export function TabStoryWriter({
                   className={`studio-btn flex h-8 shrink-0 items-center gap-1 rounded-md border px-2 text-xs font-medium whitespace-nowrap ${
                     recordingSceneId === scene.id
                       ? 'border-red-500/70 bg-red-500/20 text-red-200'
-                      : 'border-[#2a2f3c] bg-[#181c25] text-[#c5cbd6] hover:border-indigo-400'
+                      : 'border-[#26272c] bg-[#1b1c21] text-[#d4d4d8] hover:border-[#3f4048]'
                   }`}
                 >
                   {recordingSceneId === scene.id ? (
-                    <Square className="h-3 w-3 fill-current" />
+                    <Square className="h-3 w-3 fill-current" strokeWidth={1.5} />
                   ) : (
-                    <Mic className="h-3.5 w-3.5 text-indigo-400" />
+                    <Mic className="h-3.5 w-3.5 text-[#a1a1aa]" strokeWidth={1.5} />
                   )}
                   {recordingSceneId === scene.id ? 'Stop Rec' : 'Record'}
                 </button>
@@ -946,12 +948,12 @@ export function TabStoryWriter({
                   type="button"
                   disabled={ttsSceneId === scene.id}
                   onClick={() => void handleSceneTts(scene)}
-                  className="studio-btn flex h-8 shrink-0 items-center gap-1 rounded-md border border-[#2a2f3c] bg-[#181c25] px-2 text-xs font-medium whitespace-nowrap text-[#e2e6ed] hover:border-indigo-400"
+                  className="studio-btn flex h-8 shrink-0 items-center gap-1 rounded-md border border-[#26272c] bg-[#1b1c21] px-2 text-xs font-medium whitespace-nowrap text-[#e4e4e7] hover:border-[#3f4048]"
                 >
                   {ttsSceneId === scene.id ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.5} />
                   ) : (
-                    <Volume2 className="h-3.5 w-3.5 text-indigo-400" />
+                    <Volume2 className="h-3.5 w-3.5 text-[#a1a1aa]" strokeWidth={1.5} />
                   )}
                   {settings.openaiKey.trim() ? 'Gen MP3' : 'Speak'}
                 </button>
@@ -960,9 +962,9 @@ export function TabStoryWriter({
                   type="button"
                   onClick={() => fileRefs.current[scene.id]?.click()}
                   title="Upload custom voiceover MP3 or WAV"
-                  className="studio-btn flex h-8 shrink-0 items-center gap-1 rounded-md border border-[#2a2f3c] bg-[#181c25] px-2 text-xs font-medium whitespace-nowrap text-[#c5cbd6] hover:border-[#495164]"
+                  className="studio-btn flex h-8 shrink-0 items-center gap-1 rounded-md border border-[#26272c] bg-[#1b1c21] px-2 text-xs font-medium whitespace-nowrap text-[#d4d4d8] hover:border-[#3f4048]"
                 >
-                  <Upload className="h-3.5 w-3.5" />
+                  <Upload className="h-3.5 w-3.5" strokeWidth={1.5} />
                   MP3
                 </button>
                 <input
@@ -978,9 +980,9 @@ export function TabStoryWriter({
                 <button
                   type="button"
                   onClick={() => onPreviewScene(scene)}
-                  className="studio-btn flex h-8 shrink-0 items-center gap-1 rounded-md bg-[#6366f1] px-2.5 text-xs font-semibold whitespace-nowrap text-white hover:bg-[#818cf8]"
+                  className="studio-btn flex h-8 shrink-0 items-center gap-1 rounded-md bg-[#f4f4f5] px-2.5 text-xs font-semibold whitespace-nowrap text-[#0d0e11] hover:bg-white"
                 >
-                  <Play className="h-3 w-3 fill-current" />
+                  <Play className="h-3 w-3 fill-current" strokeWidth={1.5} />
                   Timeline
                 </button>
               </div>
@@ -998,8 +1000,8 @@ export function TabStoryWriter({
             />
 
             {scene.audioUrl && (
-              <div className="flex items-center gap-3 rounded-lg bg-[#0b0d11] px-3 py-1.5">
-                <span className="text-[11px] font-medium text-violet-300">Audio attached</span>
+              <div className="flex items-center gap-3 rounded-lg bg-[#0d0e11] px-3 py-1.5">
+                <span className="text-[11px] font-medium text-[#d4d4d8]">Audio attached</span>
                 <audio controls src={scene.audioUrl} className="h-7 flex-1" />
               </div>
             )}

@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Clapperboard,
   Cloud,
   Download,
   ExternalLink,
@@ -21,7 +22,6 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
-  Sparkles,
   Star,
   Trash2,
   Upload,
@@ -47,7 +47,7 @@ import {
   hashPin,
   importAccountBackupJson,
 } from '../lib/indexedDb';
-import { maskApiKey, testProviderApiKey } from '../lib/keyTester';
+import { maskApiKey, testKeyAndModelPing } from '../lib/keyTester';
 import { fetchOpenRouterModels } from '../lib/providers';
 import { FEATURED_OPENROUTER_FREE_MODELS } from '../lib/constants';
 import { User } from 'firebase/auth';
@@ -88,43 +88,43 @@ const PROVIDER_META: Record<
 > = {
   gemini: {
     name: 'Google AI Studio (Gemini + Veo 4K)',
-    placeholder: 'AIza...',
+    placeholder: 'Paste Gemini API key',
     defaultText: 'gemini-2.5-flash',
     defaultImage: 'gemini-nano-banana-3',
     defaultVideo: 'veo-2.0-generate-001',
   },
   openrouter: {
     name: 'OpenRouter',
-    placeholder: 'sk-or-v1-...',
+    placeholder: 'Paste OpenRouter API key',
     defaultText: 'z-ai/glm-5.3:free',
   },
   openai: {
     name: 'OpenAI (GPT + 4K Image + TTS)',
-    placeholder: 'sk-...',
+    placeholder: 'Paste OpenAI API key',
     defaultText: 'gpt-4o-mini',
     defaultImage: 'gpt-image-1',
   },
   anthropic: {
     name: 'Anthropic Claude',
-    placeholder: 'sk-ant-...',
+    placeholder: 'Paste Anthropic API key',
     defaultText: 'claude-3-5-sonnet-20241022',
   },
   fal: {
     name: 'Fal.ai (Flux Ultra 4K + Kling v2 Video)',
-    placeholder: 'fal_key_...',
+    placeholder: 'Paste Fal.ai API key',
     defaultText: '',
     defaultImage: 'fal-ai/flux-pro/v1.1-ultra',
     defaultVideo: 'fal-ai/kling-video/v2/master/text-to-video',
   },
   runway: {
     name: 'Runway ML (Gen-4 Turbo Video)',
-    placeholder: 'key_...',
+    placeholder: 'Paste Runway API key',
     defaultText: '',
     defaultVideo: 'gen4_turbo',
   },
   luma: {
     name: 'Luma Dream Machine (Ray-2 Video)',
-    placeholder: 'luma-...',
+    placeholder: 'Paste Luma API key',
     defaultText: '',
     defaultVideo: 'ray-2',
   },
@@ -304,7 +304,13 @@ export function AccountVaultModal({
 
   const handleTestKey = async (keyItem: VaultApiKey) => {
     setTestingId(keyItem.id);
-    const result = await testProviderApiKey(keyItem.provider, keyItem.key);
+    const activeModel =
+      keyItem.provider === 'openrouter'
+        ? settings.openrouterTextModel || keyItem.textModel
+        : keyItem.provider === 'gemini'
+        ? settings.geminiTextModel || keyItem.textModel
+        : keyItem.textModel;
+    const result = await testKeyAndModelPing(keyItem.provider, keyItem.key, activeModel);
     const nextKeys = activeProfile.apiKeys.map((k) =>
       k.id === keyItem.id
         ? {
@@ -316,6 +322,12 @@ export function AccountVaultModal({
         : k
     );
     onUpdateProfile({ ...activeProfile, apiKeys: nextKeys });
+    onToast?.(
+      result.status === 'valid'
+        ? `${keyItem.label}: ${result.message}`
+        : `${keyItem.label}: ${result.message}`,
+      result.status === 'valid' ? 'success' : result.status === 'quota' ? 'warning' : 'error'
+    );
     setTestingId(null);
   };
 
@@ -515,7 +527,7 @@ export function AccountVaultModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
       onClick={onClose}
     >
       <div
@@ -524,19 +536,19 @@ export function AccountVaultModal({
         aria-modal="true"
         aria-labelledby="vault-modal-title"
         tabIndex={-1}
-        className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[#2a2f3c] bg-[#111318] shadow-2xl focus:outline-none"
+        className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[#26272c] bg-[#141519] shadow-2xl focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#222630] px-6 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#26272c] px-6 py-4">
           <div className="flex items-center gap-3">
             <ProfileAvatarIcon avatarId={activeProfile.avatarId} size={36} />
             <div>
-              <h2 id="vault-modal-title" className="font-display text-base font-bold text-[#f1f3f5]">
+              <h2 id="vault-modal-title" className="font-display text-base font-bold text-[#f4f4f5]">
                 {authUser?.displayName || activeProfile.username} — Account &amp; API Vault
               </h2>
-              <p className="flex items-center gap-1.5 text-xs text-[#8d95a6]">
-                <ShieldCheck className="h-3.5 w-3.5 text-indigo-400" />
+              <p className="flex items-center gap-1.5 text-xs text-[#a1a1aa]">
+                <ShieldCheck className="h-3.5 w-3.5 text-[#a1a1aa]" strokeWidth={1.5} />
                 {authUser
                   ? `Signed in (${authUser.email}) · API keys stay local`
                   : 'Sign in for cloud project sync or use local IndexedDB'}
@@ -551,18 +563,18 @@ export function AccountVaultModal({
                 onClose();
                 onOpenProjects();
               }}
-              className="flex h-8 items-center gap-1.5 rounded-lg border border-[#2d3240] bg-[#171a22] px-3 text-xs font-medium text-[#dce1ea] hover:border-indigo-400"
+              className="flex h-8 items-center gap-1.5 rounded-lg border border-[#26272c] bg-[#1b1c21] px-3 text-xs font-medium text-[#e4e4e7] transition-colors hover:border-[#3f4048] hover:text-white"
             >
-              <FolderOpen className="h-3.5 w-3.5" />
+              <FolderOpen className="h-3.5 w-3.5" strokeWidth={1.5} />
               My Projects
             </button>
             <button
               type="button"
               aria-label="Close vault modal"
               onClick={onClose}
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#2a2f3c] bg-[#171a21] text-[#9098a9] hover:text-white"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#26272c] bg-[#1b1c21] text-[#a1a1aa] transition-colors hover:border-[#3f4048] hover:text-white"
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" strokeWidth={1.5} />
             </button>
           </div>
         </div>
@@ -571,7 +583,7 @@ export function AccountVaultModal({
         <div
           role="tablist"
           aria-label="Account and API vault tabs"
-          className="flex items-center gap-6 overflow-x-auto border-b border-[#20242e] bg-[#0e1015] px-6"
+          className="flex items-center gap-6 overflow-x-auto border-b border-[#26272c] bg-[#0d0e11] px-6"
         >
           <button
             type="button"
@@ -579,14 +591,16 @@ export function AccountVaultModal({
             aria-selected={tab === 'cloud'}
             onClick={() => setTab('cloud')}
             className={`relative flex shrink-0 items-center gap-1.5 py-3 text-xs font-semibold ${
-              tab === 'cloud' ? 'text-[#f1f3f5]' : 'text-[#8891a2] hover:text-white'
+              tab === 'cloud' ? 'text-[#f4f4f5]' : 'text-[#a1a1aa] hover:text-white'
             }`}
           >
-            <Cloud className="h-3.5 w-3.5" />
+            <Cloud className="h-3.5 w-3.5" strokeWidth={1.5} />
             Cloud Account
-            {authUser && <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />}
+            {authUser && (
+              <span className="text-[10px] font-medium text-emerald-400">· Signed in</span>
+            )}
             {tab === 'cloud' && (
-              <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#6366f1]" />
+              <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#f4f4f5]" />
             )}
           </button>
 
@@ -596,13 +610,13 @@ export function AccountVaultModal({
             aria-selected={tab === 'keys'}
             onClick={() => setTab('keys')}
             className={`relative flex shrink-0 items-center gap-1.5 py-3 text-xs font-semibold ${
-              tab === 'keys' ? 'text-[#f1f3f5]' : 'text-[#8891a2] hover:text-white'
+              tab === 'keys' ? 'text-[#f4f4f5]' : 'text-[#a1a1aa] hover:text-white'
             }`}
           >
-            <KeyRound className="h-3.5 w-3.5" />
+            <KeyRound className="h-3.5 w-3.5" strokeWidth={1.5} />
             My API Keys ({activeProfile.apiKeys.length})
             {tab === 'keys' && (
-              <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#6366f1]" />
+              <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#f4f4f5]" />
             )}
           </button>
 
@@ -612,13 +626,13 @@ export function AccountVaultModal({
             aria-selected={tab === 'profile'}
             onClick={() => setTab('profile')}
             className={`relative flex shrink-0 items-center gap-1.5 py-3 text-xs font-semibold ${
-              tab === 'profile' ? 'text-[#f1f3f5]' : 'text-[#8891a2] hover:text-white'
+              tab === 'profile' ? 'text-[#f4f4f5]' : 'text-[#a1a1aa] hover:text-white'
             }`}
           >
-            <UserPlus className="h-3.5 w-3.5" />
+            <UserPlus className="h-3.5 w-3.5" strokeWidth={1.5} />
             Profiles &amp; Backup ({profiles.length})
             {tab === 'profile' && (
-              <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#6366f1]" />
+              <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#f4f4f5]" />
             )}
           </button>
         </div>
@@ -645,23 +659,23 @@ export function AccountVaultModal({
           ) : tab === 'keys' ? (
             <>
               {/* Prominent Seamless Mode Switcher */}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#2a2f3c] bg-[#151820] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#26272c] bg-[#1b1c21] p-4">
                 <div>
-                  <p className="text-xs font-bold text-[#f1f3f5]">Studio Mode Switcher</p>
-                  <p className="mt-0.5 text-[11px] text-[#8d95a6]">
+                  <p className="text-xs font-bold text-[#f4f4f5]">Studio Mode Switcher</p>
+                  <p className="mt-0.5 text-[11px] text-[#a1a1aa]">
                     Switch freely anytime—none of your saved keys or projects are lost.
                   </p>
                 </div>
 
-                <div className="flex items-center gap-1 rounded-lg bg-[#0b0d11] p-1">
+                <div className="flex items-center gap-1 rounded-lg border border-[#26272c] bg-[#0d0e11] p-1">
                   <button
                     type="button"
                     aria-pressed={activeProfile.freeBrowserMode}
                     onClick={() => handleToggleMode(true)}
                     className={`rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                       activeProfile.freeBrowserMode
-                        ? 'bg-[#6366f1] text-white'
-                        : 'text-[#8d95a6] hover:text-white'
+                        ? 'bg-[#f4f4f5] text-[#0d0e11]'
+                        : 'text-[#a1a1aa] hover:text-white'
                     }`}
                   >
                     100% Free Offline Mode
@@ -672,8 +686,8 @@ export function AccountVaultModal({
                     onClick={() => handleToggleMode(false)}
                     className={`rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                       !activeProfile.freeBrowserMode
-                        ? 'bg-emerald-400 text-[#041d12]'
-                        : 'text-[#8d95a6] hover:text-white'
+                        ? 'bg-[#f4f4f5] text-[#0d0e11]'
+                        : 'text-[#a1a1aa] hover:text-white'
                     }`}
                   >
                     API Key Mode
@@ -683,12 +697,12 @@ export function AccountVaultModal({
 
               {/* Zero-Key Notice Banner inside API Keys Tab */}
               {!activeProfile.freeBrowserMode && activeProfile.apiKeys.length === 0 && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-500/45 bg-indigo-950/35 px-4 py-3 text-xs text-indigo-100">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#3a3323] bg-[#171510] px-4 py-3 text-xs text-[#e4e4e7]">
                   <div className="min-w-0">
-                    <p className="font-semibold text-indigo-300">
+                    <p className="font-semibold text-amber-300">
                       API Key Mode is active with 0 saved keys
                     </p>
-                    <p className="mt-0.5 text-[11px] text-indigo-200/85">
+                    <p className="mt-0.5 text-[11px] text-[#a1a1aa]">
                       Paste a free Gemini or OpenRouter key below, or switch right back to 100% Free Offline Mode.
                     </p>
                   </div>
@@ -696,14 +710,14 @@ export function AccountVaultModal({
                     <button
                       type="button"
                       onClick={() => keyInputRef.current?.focus()}
-                      className="rounded-lg border border-indigo-400/50 bg-[#161922] px-3 py-1.5 text-[11px] font-semibold text-indigo-300 hover:bg-[#1f2431]"
+                      className="rounded-lg border border-[#26272c] bg-[#141519] px-3 py-1.5 text-[11px] font-semibold text-[#e4e4e7] transition-colors hover:border-[#3f4048] hover:text-white"
                     >
                       Add Key Below
                     </button>
                     <button
                       type="button"
                       onClick={() => handleToggleMode(true)}
-                      className="rounded-lg bg-[#6366f1] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#818cf8]"
+                      className="rounded-lg bg-[#f4f4f5] px-3 py-1.5 text-[11px] font-semibold text-[#0d0e11] transition-colors hover:bg-white"
                     >
                       Switch to Free Offline Mode
                     </button>
@@ -711,77 +725,77 @@ export function AccountVaultModal({
                 </div>
               )}
 
-              {/* 5-Step Free IFNation-Style Setup Blueprint */}
-              <div className="overflow-hidden rounded-xl border border-[#252a36] bg-[#12151c]">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#252a36] bg-[#151922] px-4 py-3">
+              {/* 5-Step Free Setup Blueprint */}
+              <div className="overflow-hidden rounded-xl border border-[#26272c] bg-[#141519]">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#26272c] bg-[#1b1c21] px-4 py-3">
                   <button
                     type="button"
                     onClick={() => setFreeGuideOpen((v) => !v)}
                     className="flex min-w-0 flex-1 items-center gap-2 text-left"
                   >
-                    <Sparkles className="h-4 w-4 shrink-0 text-indigo-400" />
+                    <Clapperboard className="h-4 w-4 shrink-0 text-[#a1a1aa]" strokeWidth={1.5} />
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#f1f5f9]">
-                        Free Setup Guide: IFNation-Style Videos (Step by Step)
+                      <p className="text-xs font-bold text-[#f4f4f5]">
+                        Free Setup Guide: Story Videos Step by Step
                       </p>
-                      <p className="truncate text-[11px] text-[#94a3b8]">
+                      <p className="truncate text-[11px] text-[#a1a1aa]">
                         Every step works for $0 — no paid video APIs or credit card required.
                       </p>
                     </div>
                     {freeGuideOpen ? (
-                      <ChevronUp className="ml-auto h-4 w-4 shrink-0 text-[#94a3b8]" />
+                      <ChevronUp className="ml-auto h-4 w-4 shrink-0 text-[#a1a1aa]" strokeWidth={1.5} />
                     ) : (
-                      <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-[#94a3b8]" />
+                      <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-[#a1a1aa]" strokeWidth={1.5} />
                     )}
                   </button>
                   <button
                     type="button"
                     onClick={handleApplyFreeStack}
-                    className="studio-btn shrink-0 rounded-lg bg-[#6366f1] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#818cf8]"
+                    className="shrink-0 rounded-lg bg-[#f4f4f5] px-3 py-1.5 text-[11px] font-semibold text-[#0d0e11] transition-colors hover:bg-white"
                   >
                     Apply Free Stack
                   </button>
                 </div>
 
                 {freeGuideOpen && (
-                  <div className="divide-y divide-[#252a36]/80 px-4 py-1 text-xs">
+                  <div className="divide-y divide-[#26272c] px-4 py-1 text-xs">
                     {/* Step 1: Free Script & Director AI */}
                     <div className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between">
                       <div className="flex gap-2.5">
                         <span
-                          className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
+                          className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px] font-bold ${
                             hasAnyFreeTextKey
-                              ? 'bg-emerald-500/20 text-emerald-300'
-                              : 'bg-indigo-500/20 text-indigo-300'
+                              ? 'border-emerald-500/40 bg-[#0d0e11] text-emerald-400'
+                              : 'border-[#26272c] bg-[#1b1c21] text-[#d4d4d8]'
                           }`}
                         >
-                          {hasAnyFreeTextKey ? <CheckCircle2 className="h-3.5 w-3.5" /> : '1'}
+                          {hasAnyFreeTextKey ? <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.5} /> : '1'}
                         </span>
                         <div className="space-y-1">
-                          <p className="font-semibold text-[#f1f5f9]">
-                            Get a Free Script &amp; Director Key (Better Stories)
+                          <p className="font-semibold text-[#f4f4f5]">
+                            Get a Free Script &amp; Director Key
                           </p>
-                          <p className="text-[11px] leading-relaxed text-[#94a3b8]">
-                            Grab a free <strong className="text-[#e2e8f0]">Gemini API key</strong> at Google AI Studio or a free <strong className="text-[#e2e8f0]">OpenRouter key</strong> (uses <span className="font-mono text-emerald-300">z-ai/glm-5.3:free</span> with auto-fallback to <span className="font-mono text-emerald-300">openrouter/free</span>). Paste it below and click <strong className="text-[#e2e8f0]">Save Key</strong>. Skip this anytime to use Offline Story Blueprints free.
+                          <p className="text-[11px] leading-relaxed text-[#a1a1aa]">
+                            Grab a free <strong className="text-[#e4e4e7]">Gemini API key</strong> at Google AI Studio or a free <strong className="text-[#e4e4e7]">OpenRouter key</strong> (uses <span className="font-mono text-[#e4e4e7]">z-ai/glm-5.3:free</span> with auto-fallback to <span className="font-mono text-[#e4e4e7]">openrouter/free</span>). Paste it below and click <strong className="text-[#e4e4e7]">Save Key</strong>. Skip this anytime to use Offline Story Blueprints free.
                           </p>
                           <div className="flex flex-wrap items-center gap-2 pt-0.5">
                             <a
                               href="https://aistudio.google.com/apikey"
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 rounded border border-[#3a4254] bg-[#181c25] px-2 py-1 text-[10px] font-medium text-indigo-300 hover:border-indigo-400"
+                              className="inline-flex items-center gap-1 rounded border border-[#26272c] bg-[#1b1c21] px-2 py-1 text-[10px] font-medium text-[#e4e4e7] transition-colors hover:border-[#3f4048] hover:text-white"
                             >
                               Google AI Studio Key
-                              <ExternalLink className="h-2.5 w-2.5" />
+                              <ExternalLink className="h-2.5 w-2.5" strokeWidth={1.5} />
                             </a>
                             <a
                               href="https://openrouter.ai/keys"
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 rounded border border-[#3a4254] bg-[#181c25] px-2 py-1 text-[10px] font-medium text-emerald-300 hover:border-emerald-400"
+                              className="inline-flex items-center gap-1 rounded border border-[#26272c] bg-[#1b1c21] px-2 py-1 text-[10px] font-medium text-[#e4e4e7] transition-colors hover:border-[#3f4048] hover:text-white"
                             >
                               OpenRouter Free Key
-                              <ExternalLink className="h-2.5 w-2.5" />
+                              <ExternalLink className="h-2.5 w-2.5" strokeWidth={1.5} />
                             </a>
                           </div>
                         </div>
@@ -790,14 +804,14 @@ export function AccountVaultModal({
                         <button
                           type="button"
                           onClick={() => focusAddKeyFor('gemini')}
-                          className="studio-btn rounded-md border border-[#3a4254] bg-[#181c25] px-2.5 py-1 text-[10px] font-semibold text-[#f1f5f9] hover:border-indigo-400"
+                          className="rounded-md border border-[#26272c] bg-[#1b1c21] px-2.5 py-1 text-[10px] font-semibold text-[#f4f4f5] transition-colors hover:border-[#3f4048]"
                         >
                           Add Gemini
                         </button>
                         <button
                           type="button"
                           onClick={() => focusAddKeyFor('openrouter')}
-                          className="studio-btn rounded-md border border-[#3a4254] bg-[#181c25] px-2.5 py-1 text-[10px] font-semibold text-[#f1f5f9] hover:border-emerald-400"
+                          className="rounded-md border border-[#26272c] bg-[#1b1c21] px-2.5 py-1 text-[10px] font-semibold text-[#f4f4f5] transition-colors hover:border-[#3f4048]"
                         >
                           Add OpenRouter
                         </button>
@@ -806,67 +820,67 @@ export function AccountVaultModal({
 
                     {/* Step 2: Free Character & Scene Artwork */}
                     <div className="flex items-start gap-2.5 py-3">
-                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-300">
-                        <ImageIcon className="h-3 w-3" />
+                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[#26272c] bg-[#1b1c21] text-[#d4d4d8]">
+                        <ImageIcon className="h-3 w-3" strokeWidth={1.5} />
                       </span>
                       <div className="space-y-0.5">
-                        <p className="font-semibold text-[#f1f5f9]">
+                        <p className="font-semibold text-[#f4f4f5]">
                           2. Free Custom Anime Art &amp; Cutout Characters
                         </p>
-                        <p className="text-[11px] leading-relaxed text-[#94a3b8]">
-                          Keep <strong className="text-[#e2e8f0]">Active 4K Image AI</strong> on <span className="text-emerald-300">Pollinations [Free]</span> (no key needed) or <span className="text-indigo-300">Nano Banana 3 [Free Tier]</span> if you added a Gemini key. In the right Inspector, use the <strong className="text-[#e2e8f0]">Green-Screen (#00FF00) Cutout</strong> slider so your character stands cleanly over every scene background.
+                        <p className="text-[11px] leading-relaxed text-[#a1a1aa]">
+                          Keep <strong className="text-[#e4e4e7]">Active 4K Image AI</strong> on <span className="text-[#e4e4e7]">Pollinations [Free]</span> (no key needed) or <span className="text-[#e4e4e7]">Nano Banana 3 [Free Tier]</span> if you added a Gemini key. In the right Inspector, use the <strong className="text-[#e4e4e7]">Green-Screen (#00FF00) Cutout</strong> slider so your character stands cleanly over every scene background.
                         </p>
                       </div>
                     </div>
 
                     {/* Step 3: Free Natural Voiceover & Baked Lip-Flap */}
                     <div className="flex items-start gap-2.5 py-3">
-                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-500/20 text-indigo-300">
-                        <Mic className="h-3 w-3" />
+                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[#26272c] bg-[#1b1c21] text-[#d4d4d8]">
+                        <Mic className="h-3 w-3" strokeWidth={1.5} />
                       </span>
                       <div className="space-y-0.5">
-                        <p className="font-semibold text-[#f1f5f9]">
+                        <p className="font-semibold text-[#f4f4f5]">
                           3. Free Voiceover With Auto Lip-Sync &amp; Clean Audio
                         </p>
-                        <p className="text-[11px] leading-relaxed text-[#94a3b8]">
-                          Use the Timeline Stage&apos;s <strong className="text-[#e2e8f0]">Voice picker</strong> for ranked Natural/Neural browser voices (with automatic punctuation pauses + Speed/Warmth sliders). To bake spoken audio straight into your downloaded MP4/WebM, record or upload your own free MP3 on each scene — the studio runs 85Hz rumble cut, gentle vocal compression, normalization, and automatic lip-flap bounce on export.
+                        <p className="text-[11px] leading-relaxed text-[#a1a1aa]">
+                          Use the Timeline Stage&apos;s <strong className="text-[#e4e4e7]">Voice picker</strong> for ranked Natural/Neural browser voices (with automatic punctuation pauses + Speed/Warmth sliders). To bake spoken audio straight into your downloaded MP4/WebM, record or upload your own free MP3 on each scene — the studio runs 85Hz rumble cut, gentle vocal compression, normalization, and automatic lip-flap bounce on export.
                         </p>
                       </div>
                     </div>
 
                     {/* Step 4: Free 60fps Motion-Comic Animation */}
                     <div className="flex items-start gap-2.5 py-3">
-                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-300">
-                        <Film className="h-3 w-3" />
+                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[#26272c] bg-[#1b1c21] text-[#d4d4d8]">
+                        <Film className="h-3 w-3" strokeWidth={1.5} />
                       </span>
                       <div className="space-y-0.5">
-                        <p className="font-semibold text-[#f1f5f9]">
+                        <p className="font-semibold text-[#f4f4f5]">
                           4. Free 60fps Motion-Comic Engine (Skip Paid Video APIs)
                         </p>
-                        <p className="text-[11px] leading-relaxed text-[#94a3b8]">
-                          Leave <strong className="text-[#e2e8f0]">AI Video Engine</strong> on <span className="text-emerald-300">60fps Motion Comic [Free]</span>. Then open <strong className="text-[#e2e8f0]">Auto-Studio</strong> and click <strong className="text-[#e2e8f0]">Generate &amp; Direct Whole Video</strong> to auto-wire walk/dash paths, character flips, camera shakes/zooms, speed lines, impact flashes, rain/embers, SFX, auto-ducked BGM, and bold captions.
+                        <p className="text-[11px] leading-relaxed text-[#a1a1aa]">
+                          Leave <strong className="text-[#e4e4e7]">AI Video Engine</strong> on <span className="text-[#e4e4e7]">60fps Motion Comic [Free]</span>. Then open <strong className="text-[#e4e4e7]">Auto-Studio</strong> and click <strong className="text-[#e4e4e7]">Generate &amp; Direct Whole Video</strong> to auto-wire walk/dash paths, character flips, camera shakes/zooms, speed lines, impact flashes, rain/embers, SFX, auto-ducked BGM, and bold captions.
                         </p>
                       </div>
                     </div>
 
                     {/* Step 5: Free Export & YouTube Kit */}
                     <div className="flex items-start gap-2.5 py-3">
-                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-500/20 text-indigo-300">
-                        <Download className="h-3 w-3" />
+                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[#26272c] bg-[#1b1c21] text-[#d4d4d8]">
+                        <Download className="h-3 w-3" strokeWidth={1.5} />
                       </span>
                       <div className="space-y-0.5">
-                        <p className="font-semibold text-[#f1f5f9]">
+                        <p className="font-semibold text-[#f4f4f5]">
                           5. Free Full HD/4K Export &amp; YouTube Thumbnail Kit
                         </p>
-                        <p className="text-[11px] leading-relaxed text-[#94a3b8]">
-                          Click <strong className="text-[#e2e8f0]">Export Video</strong> to download 16:9 HD/4K or 9:16 Shorts right from your browser, plus an auto-rendered 1280×720 Thumbnail PNG, Asset Pack ZIP, and timestamped YouTube chapters &amp; tags. You can also back up projects anytime as <span className="font-mono text-[#e2e8f0]">.json</span> in My Projects.
+                        <p className="text-[11px] leading-relaxed text-[#a1a1aa]">
+                          Click <strong className="text-[#e4e4e7]">Export Video</strong> to download 16:9 HD/4K or 9:16 Shorts right from your browser, plus an auto-rendered 1280×720 Thumbnail PNG, Asset Pack ZIP, and timestamped YouTube chapters &amp; tags. You can also back up projects anytime as <span className="font-mono text-[#e4e4e7]">.json</span> in My Projects.
                         </p>
                       </div>
                     </div>
 
                     {/* Honest note */}
-                    <div className="py-2.5 text-[10.5px] leading-relaxed text-[#94a3b8]">
-                      <strong className="text-[#cbd5e1]">Honest limit:</strong> Free browser mode creates crisp <strong className="text-[#e2e8f0]">2D motion-comic storytelling</strong> (not hand-drawn 24fps anime fights) and uses standard voices or your own recordings (it never clones a real YouTuber&apos;s exact voice).
+                    <div className="py-2.5 text-[10.5px] leading-relaxed text-[#a1a1aa]">
+                      <strong className="text-[#d4d4d8]">Honest limit:</strong> Free browser mode creates crisp <strong className="text-[#e4e4e7]">2D motion-comic storytelling</strong> (not hand-drawn 24fps anime fights) and uses standard voices or your own recordings (it never clones a real YouTuber&apos;s exact voice).
                     </div>
                   </div>
                 )}
@@ -875,9 +889,9 @@ export function AccountVaultModal({
               {/* Active Routing */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <label className="flex flex-col gap-1.5">
-                  <span className="flex items-center justify-between text-xs font-medium text-[#b5bcc9]">
+                  <span className="flex items-center justify-between text-xs font-medium text-[#d4d4d8]">
                     <span>Active Script AI</span>
-                    <span className="rounded bg-[#1a1f29] px-1.5 py-0.5 font-mono text-[10px] text-indigo-300">
+                    <span className="rounded border border-[#26272c] bg-[#0d0e11] px-1.5 py-0.5 text-[10px] font-medium text-[#a1a1aa]">
                       {activeProfile.freeBrowserMode || activeProfile.activeTextProvider === 'browser'
                         ? 'Free'
                         : activeProfile.activeTextProvider === 'gemini' ||
@@ -899,7 +913,7 @@ export function AccountVaultModal({
                           (activeProfile.activeVideoProvider ?? 'none') === 'none',
                       });
                     }}
-                    className="h-9 rounded-lg border border-[#2b303c] bg-[#0c0e13] px-3 text-xs text-[#f1f3f5]"
+                    className="h-9 rounded-lg border border-[#26272c] bg-[#0d0e11] px-3 text-xs text-[#f4f4f5]"
                   >
                     <option value="browser">Story Blueprints [Free]</option>
                     <option value="gemini">Gemini Flash [Free Tier]</option>
@@ -918,9 +932,9 @@ export function AccountVaultModal({
                 </label>
 
                 <label className="flex flex-col gap-1.5">
-                    <span className="flex items-center justify-between text-xs font-medium text-[#b5bcc9]">
+                    <span className="flex items-center justify-between text-xs font-medium text-[#d4d4d8]">
                     <span>Active 4K Image AI</span>
-                    <span className="rounded bg-[#1a1f29] px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
+                    <span className="rounded border border-[#26272c] bg-[#0d0e11] px-1.5 py-0.5 text-[10px] font-medium text-[#a1a1aa]">
                       {activeProfile.freeBrowserMode || activeProfile.activeImageProvider === 'browser'
                         ? 'Free'
                         : activeProfile.activeImageProvider === 'gemini' ||
@@ -942,7 +956,7 @@ export function AccountVaultModal({
                           (activeProfile.activeVideoProvider ?? 'none') === 'none',
                       });
                     }}
-                    className="h-9 rounded-lg border border-[#2b303c] bg-[#0c0e13] px-3 text-xs text-[#f1f3f5]"
+                    className="h-9 rounded-lg border border-[#26272c] bg-[#0d0e11] px-3 text-xs text-[#f4f4f5]"
                   >
                     <option value="browser">Pollinations [Free]</option>
                     <option value="gemini">Nano Banana 3 [Free Tier]</option>
@@ -953,16 +967,9 @@ export function AccountVaultModal({
                 </label>
 
                 <label className="flex flex-col gap-1.5">
-                  <span className="flex items-center justify-between text-xs font-medium text-[#b5bcc9]">
+                  <span className="flex items-center justify-between text-xs font-medium text-[#d4d4d8]">
                     <span>AI Video Engine</span>
-                    <span
-                      className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
-                        activeProfile.freeBrowserMode ||
-                        (activeProfile.activeVideoProvider ?? 'none') === 'none'
-                          ? 'bg-emerald-500/15 text-emerald-300'
-                          : 'bg-indigo-500/15 text-indigo-300'
-                      }`}
-                    >
+                    <span className="rounded border border-[#26272c] bg-[#0d0e11] px-1.5 py-0.5 text-[10px] font-medium text-[#a1a1aa]">
                       {activeProfile.freeBrowserMode ||
                       (activeProfile.activeVideoProvider ?? 'none') === 'none'
                         ? 'Free Default'
@@ -986,7 +993,7 @@ export function AccountVaultModal({
                           activeProfile.activeImageProvider === 'browser',
                       });
                     }}
-                    className="h-9 rounded-lg border border-[#2b303c] bg-[#0c0e13] px-3 text-xs text-[#f1f3f5]"
+                    className="h-9 rounded-lg border border-[#26272c] bg-[#0d0e11] px-3 text-xs text-[#f4f4f5]"
                   >
                     <option value="none">60fps Motion Comic [Free]</option>
                     <option value="fal">Fal Kling v2 [Paid]</option>
@@ -998,20 +1005,20 @@ export function AccountVaultModal({
               </div>
 
               {/* Add New API Key Form */}
-              <div className="space-y-3 rounded-xl border border-[#272b38] bg-[#14171f] p-4">
+              <div className="space-y-3 rounded-xl border border-[#26272c] bg-[#1b1c21] p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-xs font-bold text-[#f1f3f5]">Add API Key to Vault</h3>
+                  <h3 className="text-xs font-bold text-[#f4f4f5]">Add API Key to Vault</h3>
                   {newProvider === 'openrouter' && (
                     <button
                       type="button"
                       onClick={() => void handleFetchOpenRouter()}
                       disabled={orLoading}
-                      className="flex items-center gap-1 rounded-md border border-[#2f3543] bg-[#1b1f29] px-2.5 py-1 text-[11px] font-medium text-[#d4dae4] transition-colors hover:border-indigo-400"
+                      className="flex items-center gap-1 rounded-md border border-[#26272c] bg-[#141519] px-2.5 py-1 text-[11px] font-medium text-[#e4e4e7] transition-colors hover:border-[#3f4048] hover:text-white"
                     >
                       {orLoading ? (
-                        <Loader2 className="h-3 w-3 animate-spin" />
+                        <Loader2 className="h-3 w-3 animate-spin" strokeWidth={1.5} />
                       ) : (
-                        <RefreshCw className="h-3 w-3" />
+                        <RefreshCw className="h-3 w-3" strokeWidth={1.5} />
                       )}
                       Auto-Fetch :free Models
                     </button>
@@ -1026,7 +1033,7 @@ export function AccountVaultModal({
                       setNewProvider(p);
                       setNewTextModel(PROVIDER_META[p].defaultText);
                     }}
-                    className="h-9 rounded-lg border border-[#2b303c] bg-[#0c0e13] px-2.5 text-xs text-[#f1f3f5] sm:col-span-3"
+                    className="h-9 rounded-lg border border-[#26272c] bg-[#0d0e11] px-2.5 text-xs text-[#f4f4f5] sm:col-span-3"
                   >
                     <option value="gemini">Gemini + Veo 4K [Free Tier]</option>
                     <option value="openrouter">OpenRouter (:free) [Free Tier]</option>
@@ -1042,7 +1049,7 @@ export function AccountVaultModal({
                     value={newLabel}
                     onChange={(e) => setNewLabel(e.target.value)}
                     placeholder="Label (e.g. My Free Key)"
-                    className="h-9 rounded-lg border border-[#2b303c] bg-[#0c0e13] px-3 text-xs text-[#f1f3f5] placeholder-[#525a6b] sm:col-span-3"
+                    className="h-9 rounded-lg border border-[#26272c] bg-[#0d0e11] px-3 text-xs text-[#f4f4f5] placeholder-[#71717a] sm:col-span-3"
                   />
 
                   <input
@@ -1051,16 +1058,16 @@ export function AccountVaultModal({
                     value={newKeyValue}
                     onChange={(e) => setNewKeyValue(e.target.value)}
                     placeholder={PROVIDER_META[newProvider].placeholder}
-                    className="h-9 rounded-lg border border-[#2b303c] bg-[#0c0e13] px-3 font-mono text-xs text-[#f1f3f5] placeholder-[#525a6b] sm:col-span-4"
+                    className="h-9 rounded-lg border border-[#26272c] bg-[#0d0e11] px-3 font-mono text-xs text-[#f4f4f5] placeholder-[#71717a] sm:col-span-4"
                   />
 
                   <button
                     type="button"
                     disabled={!newKeyValue.trim()}
                     onClick={handleAddKey}
-                    className="flex h-9 items-center justify-center gap-1 rounded-lg bg-[#6366f1] px-3 text-xs font-semibold text-white transition-all hover:bg-[#818cf8] active:scale-[0.97] disabled:opacity-40 sm:col-span-2"
+                    className="flex h-9 items-center justify-center gap-1 rounded-lg bg-[#f4f4f5] px-3 text-xs font-semibold text-[#0d0e11] transition-colors hover:bg-white active:scale-[0.97] disabled:opacity-40 sm:col-span-2"
                   >
-                    <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+                    <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
                     Save Key
                   </button>
                 </div>
@@ -1072,15 +1079,15 @@ export function AccountVaultModal({
                       <button
                         type="button"
                         onClick={() => setOrDropdownOpen((v) => !v)}
-                        className="flex h-8 w-full items-center justify-between rounded-md border border-[#2b303c] bg-[#0c0e13] px-2.5 font-mono text-[11px] text-[#dce1ea] transition-colors hover:border-[#3a4254]"
+                        className="flex h-8 w-full items-center justify-between rounded-md border border-[#26272c] bg-[#0d0e11] px-2.5 font-mono text-[11px] text-[#e4e4e7] transition-colors hover:border-[#3f4048]"
                       >
                         <span className="truncate">Default model: {newTextModel}</span>
-                        <ChevronDown className="h-3.5 w-3.5 text-[#767f91]" />
+                        <ChevronDown className="h-3.5 w-3.5 text-[#a1a1aa]" strokeWidth={1.5} />
                       </button>
                       {orDropdownOpen && (
-                        <div className="absolute left-0 right-0 top-9 z-40 rounded-lg border border-[#323846] bg-[#14171e] p-2 shadow-2xl">
-                          <div className="mb-1.5 flex items-center gap-1.5 rounded border border-[#2b303c] bg-[#0c0e13] px-2">
-                            <Search className="h-3 w-3 text-[#767f91]" />
+                        <div className="absolute left-0 right-0 top-9 z-40 rounded-lg border border-[#26272c] bg-[#141519] p-2 shadow-2xl">
+                          <div className="mb-1.5 flex items-center gap-1.5 rounded border border-[#26272c] bg-[#0d0e11] px-2">
+                            <Search className="h-3 w-3 text-[#a1a1aa]" strokeWidth={1.5} />
                             <input
                               type="text"
                               value={orSearch}
@@ -1089,7 +1096,7 @@ export function AccountVaultModal({
                               className="h-7 w-full bg-transparent text-[11px] text-white focus:outline-none"
                             />
                           </div>
-                          <div className="mb-1.5 flex gap-1 rounded bg-[#0c0e13] p-0.5">
+                          <div className="mb-1.5 flex gap-1 rounded bg-[#0d0e11] p-0.5">
                             {(['free', 'image', 'all'] as const).map((f) => (
                               <button
                                 key={f}
@@ -1097,7 +1104,9 @@ export function AccountVaultModal({
                                 aria-pressed={orFilter === f}
                                 onClick={() => setOrFilter(f)}
                                 className={`flex-1 rounded py-0.5 text-[10px] font-medium transition-colors ${
-                                  orFilter === f ? 'bg-[#252a36] text-indigo-300' : 'text-[#8891a2]'
+                                  orFilter === f
+                                    ? 'bg-[#26272c] text-[#f4f4f5]'
+                                    : 'text-[#a1a1aa] hover:text-white'
                                 }`}
                               >
                                 {f === 'free' ? 'Free only' : f === 'image' ? 'Image' : 'All'}
@@ -1122,11 +1131,11 @@ export function AccountVaultModal({
                                   onSettingsChange({ ...settings, openrouterTextModel: m.id });
                                   setOrDropdownOpen(false);
                                 }}
-                                className="flex w-full items-center justify-between rounded px-2 py-1 text-left font-mono text-[10px] text-[#dce1ea] hover:bg-[#202531]"
+                                className="flex w-full items-center justify-between rounded px-2 py-1 text-left font-mono text-[10px] text-[#e4e4e7] hover:bg-[#1b1c21]"
                               >
                                 <span className="truncate">{m.id}</span>
                                 {m.isFree && (
-                                  <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-300">
+                                  <span className="rounded border border-[#26272c] bg-[#0d0e11] px-1.5 py-0.5 text-[9px] font-semibold text-emerald-400">
                                     FREE
                                   </span>
                                 )}
@@ -1137,7 +1146,7 @@ export function AccountVaultModal({
                       )}
                     </div>
                     <div className="flex flex-col gap-1">
-                      <label className="text-[10px] font-medium text-[#94a3b8]">
+                      <label className="text-[10px] font-medium text-[#a1a1aa]">
                         Custom OpenRouter Model ID (optional — paste any new :free model)
                       </label>
                       <input
@@ -1149,7 +1158,7 @@ export function AccountVaultModal({
                           onSettingsChange({ ...settings, openrouterTextModel: val });
                         }}
                         placeholder="e.g. z-ai/glm-5.3:free (falls back to openrouter/free)"
-                        className="h-8 rounded-md border border-[#2b303c] bg-[#0c0e13] px-2.5 font-mono text-[11px] text-[#f1f5f9] placeholder-[#525a6b] focus:border-indigo-500 focus:outline-none"
+                        className="h-8 rounded-md border border-[#26272c] bg-[#0d0e11] px-2.5 font-mono text-[11px] text-[#f4f4f5] placeholder-[#71717a] focus:border-[#52525b] focus:outline-none"
                       />
                     </div>
                   </div>
@@ -1158,14 +1167,14 @@ export function AccountVaultModal({
 
               {/* Saved Key Cards */}
               <div className="space-y-2.5">
-                <h3 className="text-xs font-semibold text-[#c5cbd6]">
+                <h3 className="text-xs font-semibold text-[#d4d4d8]">
                   Saved API Keys ({activeProfile.apiKeys.length})
                 </h3>
 
                 {activeProfile.apiKeys.length === 0 ? (
-                  <div className="rounded-lg border border-dashed border-[#2b3140] bg-[#13161d] py-8 text-center">
-                    <p className="text-xs font-medium text-[#d4dae4]">No API keys added yet</p>
-                    <p className="mt-1 text-[11px] text-[#7e8799]">
+                  <div className="rounded-lg border border-dashed border-[#26272c] bg-[#0d0e11] py-8 text-center">
+                    <p className="text-xs font-medium text-[#e4e4e7]">No API keys added yet</p>
+                    <p className="mt-1 text-[11px] text-[#a1a1aa]">
                       Stay in 100% Free Offline Mode above, or add a free Gemini / OpenRouter key to unlock AI generation.
                     </p>
                   </div>
@@ -1176,20 +1185,20 @@ export function AccountVaultModal({
                     const isDeleting = confirmDeleteId === k.id;
                     const statusBadge =
                       k.status === 'valid'
-                        ? { text: 'Active', cls: 'text-emerald-300' }
+                        ? { text: 'Active', cls: 'text-emerald-400' }
                         : k.status === 'quota'
-                        ? { text: 'Quota Exceeded', cls: 'text-red-300' }
+                        ? { text: 'Quota Exceeded', cls: 'text-amber-400' }
                         : k.status === 'invalid'
-                        ? { text: 'Invalid', cls: 'text-red-300' }
-                        : { text: 'Untested', cls: 'text-[#8d95a6]' };
+                        ? { text: 'Invalid', cls: 'text-rose-400' }
+                        : { text: 'Untested', cls: 'text-[#a1a1aa]' };
 
                     return (
                       <div
                         key={k.id}
                         className={`space-y-2.5 rounded-xl border p-3.5 ${
                           k.isDefault
-                            ? 'border-indigo-400/60 bg-[#171a22]'
-                            : 'border-[#252a36] bg-[#13161d]'
+                            ? 'border-white/50 bg-[#1b1c21]'
+                            : 'border-[#26272c] bg-[#141519]'
                         }`}
                       >
                         {isEditing ? (
@@ -1198,25 +1207,25 @@ export function AccountVaultModal({
                               type="text"
                               value={editLabel}
                               onChange={(e) => setEditLabel(e.target.value)}
-                              className="h-8 flex-1 rounded-md border border-[#2f3545] bg-[#0c0e13] px-2.5 text-xs text-white"
+                              className="h-8 flex-1 rounded-md border border-[#26272c] bg-[#0d0e11] px-2.5 text-xs text-white"
                             />
                             <input
                               type="text"
                               value={editKeyValue}
                               onChange={(e) => setEditKeyValue(e.target.value)}
-                              className="h-8 flex-[1.4] rounded-md border border-[#2f3545] bg-[#0c0e13] px-2.5 font-mono text-xs text-white"
+                              className="h-8 flex-[1.4] rounded-md border border-[#26272c] bg-[#0d0e11] px-2.5 font-mono text-xs text-white"
                             />
                             <button
                               type="button"
                               onClick={() => handleSaveEditKey(k.id)}
-                              className="h-8 rounded-md bg-[#6366f1] px-3 text-xs font-bold text-white"
+                              className="h-8 rounded-md bg-[#f4f4f5] px-3 text-xs font-semibold text-[#0d0e11] hover:bg-white"
                             >
                               Save
                             </button>
                             <button
                               type="button"
                               onClick={() => setEditingId(null)}
-                              className="h-8 rounded-md border border-[#2f3545] px-2.5 text-xs text-[#9098a9]"
+                              className="h-8 rounded-md border border-[#26272c] px-2.5 text-xs text-[#a1a1aa] hover:text-white"
                             >
                               Cancel
                             </button>
@@ -1225,12 +1234,12 @@ export function AccountVaultModal({
                           <div className="flex flex-wrap items-center justify-between gap-3">
                             <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-xs font-bold text-[#f1f3f5]">{k.label}</span>
-                                <span className="text-[11px] text-[#8d95a6]">
+                                <span className="text-xs font-bold text-[#f4f4f5]">{k.label}</span>
+                                <span className="text-[11px] text-[#a1a1aa]">
                                   {PROVIDER_META[k.provider].name}
                                 </span>
                                 {k.isDefault && (
-                                  <span className="text-[11px] font-semibold text-indigo-300">
+                                  <span className="text-[11px] font-semibold text-[#e4e4e7]">
                                     · Default
                                   </span>
                                 )}
@@ -1238,7 +1247,7 @@ export function AccountVaultModal({
                                   · {statusBadge.text}
                                 </span>
                               </div>
-                              <div className="mt-1 flex items-center gap-2 font-mono text-[11px] text-[#a5aebf]">
+                              <div className="mt-1 flex items-center gap-2 font-mono text-[11px] text-[#a1a1aa]">
                                 <span>{revealed ? k.key : maskApiKey(k.key)}</span>
                                 <button
                                   type="button"
@@ -1246,17 +1255,17 @@ export function AccountVaultModal({
                                   onClick={() =>
                                     setRevealedIds((prev) => ({ ...prev, [k.id]: !prev[k.id] }))
                                   }
-                                  className="text-[#767f91] hover:text-white"
+                                  className="text-[#a1a1aa] hover:text-white"
                                 >
                                   {revealed ? (
-                                    <EyeOff className="h-3.5 w-3.5" />
+                                    <EyeOff className="h-3.5 w-3.5" strokeWidth={1.5} />
                                   ) : (
-                                    <Eye className="h-3.5 w-3.5" />
+                                    <Eye className="h-3.5 w-3.5" strokeWidth={1.5} />
                                   )}
                                 </button>
                               </div>
                               {k.statusMessage && (
-                                <p className="mt-0.5 text-[10px] text-[#8d95a6]">{k.statusMessage}</p>
+                                <p className="mt-0.5 text-[10px] text-[#a1a1aa]">{k.statusMessage}</p>
                               )}
                             </div>
 
@@ -1265,23 +1274,23 @@ export function AccountVaultModal({
                                 type="button"
                                 disabled={testingId === k.id}
                                 onClick={() => void handleTestKey(k)}
-                                className="flex h-8 items-center gap-1 rounded-md border border-[#2f3545] bg-[#1b1f29] px-2.5 text-[11px] font-medium text-[#e2e6ed] hover:border-indigo-400"
+                                className="flex h-8 items-center gap-1 rounded-md border border-[#26272c] bg-[#0d0e11] px-2.5 text-[11px] font-medium text-[#e4e4e7] transition-colors hover:border-[#3f4048] hover:text-white"
                               >
                                 {testingId === k.id ? (
-                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                  <Loader2 className="h-3 w-3 animate-spin" strokeWidth={1.5} />
                                 ) : (
-                                  <Check className="h-3 w-3 text-indigo-400" />
+                                  <Check className="h-3 w-3 text-emerald-400" strokeWidth={1.5} />
                                 )}
-                                Test
+                                Test Key &amp; Model
                               </button>
 
                               {!k.isDefault && (
                                 <button
                                   type="button"
                                   onClick={() => handleSetDefault(k)}
-                                  className="flex h-8 items-center gap-1 rounded-md border border-[#2f3545] bg-[#1b1f29] px-2.5 text-[11px] font-medium text-[#d4dae4] hover:border-indigo-400"
+                                  className="flex h-8 items-center gap-1 rounded-md border border-[#26272c] bg-[#0d0e11] px-2.5 text-[11px] font-medium text-[#d4d4d8] transition-colors hover:border-[#3f4048] hover:text-white"
                                 >
-                                  <Star className="h-3 w-3" />
+                                  <Star className="h-3 w-3" strokeWidth={1.5} />
                                   Set Default
                                 </button>
                               )}
@@ -1294,16 +1303,16 @@ export function AccountVaultModal({
                                   setEditKeyValue(k.key);
                                 }}
                                 aria-label="Edit key"
-                                className="flex h-8 w-8 items-center justify-center rounded-md border border-[#2f3545] bg-[#1b1f29] text-[#b0b7c4] hover:text-white"
+                                className="flex h-8 w-8 items-center justify-center rounded-md border border-[#26272c] bg-[#0d0e11] text-[#a1a1aa] transition-colors hover:border-[#3f4048] hover:text-white"
                               >
-                                <Pencil className="h-3.5 w-3.5" />
+                                <Pencil className="h-3.5 w-3.5" strokeWidth={1.5} />
                               </button>
 
                               {isDeleting ? (
                                 <button
                                   type="button"
                                   onClick={() => handleDeleteKey(k.id)}
-                                  className="h-8 rounded-md bg-red-600 px-2.5 text-[11px] font-semibold text-white hover:bg-red-500"
+                                  className="h-8 rounded-md bg-rose-600 px-2.5 text-[11px] font-semibold text-white hover:bg-rose-500"
                                 >
                                   Confirm
                                 </button>
@@ -1312,9 +1321,9 @@ export function AccountVaultModal({
                                   type="button"
                                   onClick={() => setConfirmDeleteId(k.id)}
                                   aria-label="Delete key"
-                                  className="flex h-8 w-8 items-center justify-center rounded-md border border-[#2f3545] bg-[#1b1f29] text-[#9098a9] hover:border-red-500/50 hover:text-red-300"
+                                  className="flex h-8 w-8 items-center justify-center rounded-md border border-[#26272c] bg-[#0d0e11] text-[#a1a1aa] transition-colors hover:border-rose-500/50 hover:text-rose-300"
                                 >
-                                  <Trash2 className="h-3.5 w-3.5" />
+                                  <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                                 </button>
                               )}
                             </div>
@@ -1330,12 +1339,12 @@ export function AccountVaultModal({
             /* Profiles & Backup Tab */
             <div className="space-y-5">
               {/* Backup Actions */}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#272b38] bg-[#14171f] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#26272c] bg-[#1b1c21] p-4">
                 <div>
-                  <h3 className="text-xs font-bold text-[#f1f3f5]">
+                  <h3 className="text-xs font-bold text-[#f4f4f5]">
                     Move Your Account Anywhere (.json Backup)
                   </h3>
-                  <p className="mt-0.5 text-[11px] text-[#8d95a6]">
+                  <p className="mt-0.5 text-[11px] text-[#a1a1aa]">
                     Download all profiles, saved API keys, and animation projects to restore on any other computer.
                   </p>
                 </div>
@@ -1343,17 +1352,17 @@ export function AccountVaultModal({
                   <button
                     type="button"
                     onClick={() => void handleExportBackup()}
-                    className="flex h-9 items-center gap-1.5 rounded-lg bg-[#6366f1] px-3.5 text-xs font-bold text-white hover:bg-[#818cf8]"
+                    className="flex h-9 items-center gap-1.5 rounded-lg bg-[#f4f4f5] px-3.5 text-xs font-semibold text-[#0d0e11] transition-colors hover:bg-white"
                   >
-                    <Download className="h-3.5 w-3.5" />
+                    <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
                     Export Backup
                   </button>
                   <button
                     type="button"
                     onClick={() => backupInputRef.current?.click()}
-                    className="flex h-9 items-center gap-1.5 rounded-lg border border-[#323846] bg-[#1b1f29] px-3.5 text-xs font-medium text-[#e2e6ed] hover:border-indigo-400"
+                    className="flex h-9 items-center gap-1.5 rounded-lg border border-[#26272c] bg-[#141519] px-3.5 text-xs font-medium text-[#e4e4e7] transition-colors hover:border-[#3f4048] hover:text-white"
                   >
-                    <Upload className="h-3.5 w-3.5" />
+                    <Upload className="h-3.5 w-3.5" strokeWidth={1.5} />
                     Import Backup
                   </button>
                   <input
@@ -1367,16 +1376,16 @@ export function AccountVaultModal({
               </div>
 
               {backupNotice && (
-                <p className="rounded-lg border border-indigo-400/40 bg-indigo-500/10 px-3.5 py-2 text-xs font-medium text-indigo-300">
+                <p className="rounded-lg border border-[#26272c] bg-[#1b1c21] px-3.5 py-2 text-xs font-medium text-[#e4e4e7]">
                   {backupNotice}
                 </p>
               )}
 
               {/* PIN Unlock Dialog */}
               {unlockTarget && (
-                <div className="space-y-2.5 rounded-xl border border-indigo-400/60 bg-[#181c26] p-4">
-                  <div className="flex items-center gap-2 text-xs font-bold text-indigo-300">
-                    <Lock className="h-4 w-4" />
+                <div className="space-y-2.5 rounded-xl border border-white/40 bg-[#1b1c21] p-4">
+                  <div className="flex items-center gap-2 text-xs font-bold text-[#f4f4f5]">
+                    <Lock className="h-4 w-4" strokeWidth={1.5} />
                     Enter PIN for {unlockTarget.username}
                   </div>
                   <div className="flex items-center gap-2">
@@ -1385,67 +1394,67 @@ export function AccountVaultModal({
                       value={unlockPin}
                       onChange={(e) => setUnlockPin(e.target.value)}
                       placeholder="4-digit PIN"
-                      className="h-9 w-40 rounded-md border border-[#323846] bg-[#0c0e13] px-3 font-mono text-xs text-white"
+                      className="h-9 w-40 rounded-md border border-[#26272c] bg-[#0d0e11] px-3 font-mono text-xs text-white"
                     />
                     <button
                       type="button"
                       onClick={() => void handleUnlockSubmit()}
-                      className="h-9 rounded-md bg-[#6366f1] px-4 text-xs font-bold text-white"
+                      className="h-9 rounded-md bg-[#f4f4f5] px-4 text-xs font-semibold text-[#0d0e11] hover:bg-white"
                     >
                       Unlock
                     </button>
                     <button
                       type="button"
                       onClick={() => setUnlockTarget(null)}
-                      className="h-9 rounded-md border border-[#323846] px-3 text-xs text-[#9098a9]"
+                      className="h-9 rounded-md border border-[#26272c] px-3 text-xs text-[#a1a1aa] hover:text-white"
                     >
                       Cancel
                     </button>
                   </div>
-                  {pinError && <p className="text-xs text-red-400">{pinError}</p>}
+                  {pinError && <p className="text-xs text-rose-400">{pinError}</p>}
                 </div>
               )}
 
               {/* Profile Switcher Grid */}
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-semibold text-[#c5cbd6]">Local Creator Profiles</h3>
+                  <h3 className="text-xs font-semibold text-[#d4d4d8]">Local Creator Profiles</h3>
                   <button
                     type="button"
                     onClick={() => setCreatingProfile((v) => !v)}
-                    className="flex items-center gap-1 rounded-md border border-[#2f3545] bg-[#181c25] px-2.5 py-1.5 text-xs font-medium text-indigo-300 hover:border-indigo-400"
+                    className="flex items-center gap-1 rounded-md border border-[#26272c] bg-[#1b1c21] px-2.5 py-1.5 text-xs font-medium text-[#e4e4e7] transition-colors hover:border-[#3f4048] hover:text-white"
                   >
-                    <Plus className="h-3.5 w-3.5" />
+                    <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
                     New Profile
                   </button>
                 </div>
 
                 {creatingProfile && (
-                  <div className="space-y-3 rounded-xl border border-[#2d3342] bg-[#151822] p-4">
+                  <div className="space-y-3 rounded-xl border border-[#26272c] bg-[#1b1c21] p-4">
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <label className="flex flex-col gap-1">
-                        <span className="text-[11px] text-[#a5aebf]">Display Name</span>
+                        <span className="text-[11px] text-[#a1a1aa]">Display Name</span>
                         <input
                           type="text"
                           value={newUsername}
                           onChange={(e) => setNewUsername(e.target.value)}
                           placeholder="e.g. Alex Studio"
-                          className="h-9 rounded-md border border-[#2f3545] bg-[#0c0e13] px-3 text-xs text-white"
+                          className="h-9 rounded-md border border-[#26272c] bg-[#0d0e11] px-3 text-xs text-white"
                         />
                       </label>
                       <label className="flex flex-col gap-1">
-                        <span className="text-[11px] text-[#a5aebf]">Optional PIN Lock</span>
+                        <span className="text-[11px] text-[#a1a1aa]">Optional PIN Lock</span>
                         <input
                           type="password"
                           value={newPin}
                           onChange={(e) => setNewPin(e.target.value)}
                           placeholder="Leave empty for no PIN"
-                          className="h-9 rounded-md border border-[#2f3545] bg-[#0c0e13] px-3 font-mono text-xs text-white"
+                          className="h-9 rounded-md border border-[#26272c] bg-[#0d0e11] px-3 font-mono text-xs text-white"
                         />
                       </label>
                     </div>
                     <div className="space-y-1.5">
-                      <span className="text-[11px] text-[#a5aebf]">Choose 2D Avatar</span>
+                      <span className="text-[11px] text-[#a1a1aa]">Choose 2D Avatar</span>
                       <div className="flex flex-wrap gap-2">
                         {PROFILE_AVATAR_OPTIONS.map((opt) => (
                           <button
@@ -1454,7 +1463,7 @@ export function AccountVaultModal({
                             onClick={() => setNewAvatarId(opt.id)}
                             className={`rounded-full p-0.5 transition-transform ${
                               newAvatarId === opt.id
-                                ? 'scale-105 ring-2 ring-indigo-500'
+                                ? 'scale-105 ring-2 ring-white/70'
                                 : 'opacity-75 hover:opacity-100'
                             }`}
                           >
@@ -1467,7 +1476,7 @@ export function AccountVaultModal({
                       <button
                         type="button"
                         onClick={() => setCreatingProfile(false)}
-                        className="rounded-md border border-[#2f3545] px-3 py-1.5 text-xs text-[#9098a9]"
+                        className="rounded-md border border-[#26272c] px-3 py-1.5 text-xs text-[#a1a1aa] hover:text-white"
                       >
                         Cancel
                       </button>
@@ -1475,7 +1484,7 @@ export function AccountVaultModal({
                         type="button"
                         disabled={!newUsername.trim()}
                         onClick={() => void handleCreateProfileSubmit()}
-                        className="rounded-md bg-[#6366f1] px-4 py-1.5 text-xs font-bold text-white disabled:opacity-40"
+                        className="rounded-md bg-[#f4f4f5] px-4 py-1.5 text-xs font-semibold text-[#0d0e11] hover:bg-white disabled:opacity-40"
                       >
                         Create Profile
                       </button>
@@ -1491,8 +1500,8 @@ export function AccountVaultModal({
                         key={p.id}
                         className={`flex items-center justify-between gap-3 rounded-xl border p-3 ${
                           isActive
-                            ? 'border-indigo-400/70 bg-indigo-500/10'
-                            : 'border-[#252a36] bg-[#13161d]'
+                            ? 'border-white/50 bg-[#1b1c21]'
+                            : 'border-[#26272c] bg-[#141519]'
                         }`}
                       >
                         <button
@@ -1502,11 +1511,11 @@ export function AccountVaultModal({
                         >
                           <ProfileAvatarIcon avatarId={p.avatarId} size={36} />
                           <div className="min-w-0">
-                            <p className="flex items-center gap-1.5 truncate text-xs font-bold text-[#f1f3f5]">
+                            <p className="flex items-center gap-1.5 truncate text-xs font-bold text-[#f4f4f5]">
                               {p.username}
-                              {p.pinHash && <Lock className="h-3 w-3 text-[#8d95a6]" />}
+                              {p.pinHash && <Lock className="h-3 w-3 text-[#a1a1aa]" strokeWidth={1.5} />}
                             </p>
-                            <p className="text-[11px] text-[#8d95a6]">
+                            <p className="text-[11px] text-[#a1a1aa]">
                               {p.apiKeys.length} keys ·{' '}
                               {p.freeBrowserMode ? 'Offline Mode' : 'API Key Mode'}
                             </p>
@@ -1515,7 +1524,7 @@ export function AccountVaultModal({
 
                         <div className="flex shrink-0 items-center gap-1.5">
                           {isActive && (
-                            <span className="text-[10px] font-bold text-indigo-300">ACTIVE</span>
+                            <span className="text-[10px] font-semibold text-[#e4e4e7]">Active</span>
                           )}
                           {profiles.length > 1 && !isActive && (
                             confirmDeleteProfileId === p.id ? (
@@ -1525,7 +1534,7 @@ export function AccountVaultModal({
                                   await onDeleteProfile(p.id);
                                   setConfirmDeleteProfileId(null);
                                 }}
-                                className="rounded bg-red-600 px-2 py-1 text-[10px] font-semibold text-white"
+                                className="rounded bg-rose-600 px-2 py-1 text-[10px] font-semibold text-white hover:bg-rose-500"
                               >
                                 Delete
                               </button>
@@ -1534,9 +1543,9 @@ export function AccountVaultModal({
                                 type="button"
                                 aria-label={`Delete ${p.username}`}
                                 onClick={() => setConfirmDeleteProfileId(p.id)}
-                                className="flex h-7 w-7 items-center justify-center rounded border border-[#2f3545] text-[#8d95a6] hover:text-red-300"
+                                className="flex h-7 w-7 items-center justify-center rounded border border-[#26272c] text-[#a1a1aa] hover:border-rose-500/50 hover:text-rose-300"
                               >
-                                <Trash2 className="h-3.5 w-3.5" />
+                                <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                               </button>
                             )
                           )}

@@ -238,7 +238,7 @@ export interface TimelineScene {
   mood?: SceneMoodId;
   transitionType?: SceneTransitionId;
   locationId?: string;
-  cameraFraming?: 'wide' | 'medium' | 'close-up' | 'over-the-shoulder' | 'low-angle';
+  cameraFraming?: 'wide' | 'medium' | 'close-up' | 'over-the-shoulder' | 'low-angle' | 'two-shot' | 'prop-insert';
   propOrCallout?: string;
   sfxCue?: 'whoosh' | 'boom' | 'rain' | 'spark' | 'none';
   characterMotion?: CharacterMotionId;

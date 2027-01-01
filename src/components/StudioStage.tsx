@@ -2,17 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Grid3x3,
   KeyRound,
+  Layers,
+  Mic,
   Pause,
   Play,
   SkipBack,
   SkipForward,
-  Sparkles,
   Square,
   Subtitles,
   Upload,
   Volume2,
   VolumeX,
-  Mic,
 } from 'lucide-react';
 import {
   AvatarConfig,
@@ -126,6 +126,15 @@ export function StudioStage({
   const [selectedVoiceName, setSelectedVoiceName] = useState<string>('');
   const [voiceSpeed, setVoiceSpeed] = useState<number>(1.0);
   const [voicePitch, setVoicePitch] = useState<number>(0.96);
+
+  useEffect(() => {
+    if (!voiceMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setVoiceMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [voiceMenuOpen]);
 
   const toggleMicRecord = async () => {
     setMicError(null);
@@ -565,11 +574,11 @@ export function StudioStage({
       : 'w-[125%] max-w-none';
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[#0a0b0e]">
+    <div className="flex h-full min-h-0 flex-col bg-[#0d0e11]">
       {/* Canvas Stage Area */}
       <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4 sm:p-6">
         <div
-          className={`relative aspect-video overflow-hidden rounded-lg bg-[#0c0d10] ring-1 ring-[#2a2f3c] shadow-2xl transition-all duration-150 ${zoomWidthClass}`}
+          className={`relative aspect-video overflow-hidden rounded-lg bg-[#0d0e11] ring-1 ring-[#2a2b31] shadow-2xl transition-all duration-150 ${zoomWidthClass}`}
         >
           <canvas
             ref={canvasRef}
@@ -583,7 +592,7 @@ export function StudioStage({
 
       {/* Device Voiceover Notice & 1-Click Narration MP3 Fallback Strip */}
       {!hasBakedAudio && (onAttachNarrationMp3 || onOpenApiKeys) && (
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[#1e222b] bg-[#0e1118] px-4 py-1.5 text-[11px] text-[#a5aebf]">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[#222328] bg-[#121317] px-4 py-1.5 text-[11px] text-[#a1a1aa]">
           <span>
             Live device speech preview active on Timeline · Add studio voice for exported video:
           </span>
@@ -593,9 +602,9 @@ export function StudioStage({
                 <button
                   type="button"
                   onClick={() => mp3UploadRef.current?.click()}
-                  className="studio-btn flex items-center gap-1 rounded border border-[#2f3545] bg-[#181c25] px-2.5 py-1 text-[11px] font-medium text-[#f1f5f9] whitespace-nowrap hover:border-indigo-400"
+                  className="studio-btn flex items-center gap-1 rounded border border-[#2e2f36] bg-[#1b1c21] px-2.5 py-1 text-[11px] font-medium text-[#f4f4f5] whitespace-nowrap hover:border-[#4b4d56]"
                 >
-                  <Upload className="h-3 w-3 text-indigo-400" />
+                  <Upload className="h-3 w-3 text-[#d4d4d8]" strokeWidth={1.5} />
                   Upload Narration MP3
                 </button>
                 <input
@@ -627,9 +636,9 @@ export function StudioStage({
               <button
                 type="button"
                 onClick={onOpenApiKeys}
-                className="studio-btn flex items-center gap-1 rounded border border-indigo-400/40 bg-indigo-500/10 px-2.5 py-1 text-[11px] font-semibold text-indigo-200 whitespace-nowrap hover:bg-indigo-500/20"
+                className="studio-btn flex items-center gap-1 rounded border border-[#2e2f36] bg-[#1b1c21] px-2.5 py-1 text-[11px] font-semibold text-[#e4e4e7] whitespace-nowrap hover:border-[#4b4d56]"
               >
-                <KeyRound className="h-3 w-3" />
+                <KeyRound className="h-3 w-3" strokeWidth={1.5} />
                 Optional TTS Key
               </button>
             )}
@@ -638,12 +647,12 @@ export function StudioStage({
       )}
 
       {/* Transport Controls Strip */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[#1e222b] bg-[#101217] px-4 py-2.5">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[#222328] bg-[#141519] px-4 py-2.5">
         {/* Left: Timecode */}
         <div className="flex items-center gap-2 font-mono text-xs tabular-nums">
-          <span className="font-semibold text-[#f1f3f5]">{fmtTime(currentTimeSec)}</span>
-          <span className="text-[#4a5263]">/</span>
-          <span className="text-[#8891a2]">{fmtTime(totalDuration)}</span>
+          <span className="font-semibold text-[#f4f4f5]">{fmtTime(currentTimeSec)}</span>
+          <span className="text-[#52525b]">/</span>
+          <span className="text-[#9ca3af]">{fmtTime(totalDuration)}</span>
         </div>
 
         {/* Center: Playback Buttons */}
@@ -652,21 +661,21 @@ export function StudioStage({
             type="button"
             onClick={() => jumpScene(-1)}
             aria-label="Previous scene"
-            className="flex h-8 w-8 items-center justify-center rounded-md text-[#b0b7c4] hover:bg-[#1c202a] hover:text-white"
+            className="flex h-8 w-8 items-center justify-center rounded-md text-[#a1a1aa] hover:bg-[#1e1f25] hover:text-white"
           >
-            <SkipBack className="h-4 w-4" />
+            <SkipBack className="h-4 w-4" strokeWidth={1.5} />
           </button>
 
           <button
             type="button"
             onClick={() => onPlayToggle(!isPlaying)}
             aria-label={isPlaying ? 'Pause' : 'Play'}
-            className="studio-btn flex h-9 w-9 items-center justify-center rounded-full bg-[#6366f1] text-white hover:bg-[#818cf8]"
+            className="studio-btn flex h-9 w-9 items-center justify-center rounded-full bg-[#f4f4f5] text-[#0d0e11] hover:bg-white"
           >
             {isPlaying ? (
-              <Pause className="h-4 w-4 fill-current" />
+              <Pause className="h-4 w-4 fill-current" strokeWidth={1.5} />
             ) : (
-              <Play className="ml-0.5 h-4 w-4 fill-current" />
+              <Play className="ml-0.5 h-4 w-4 fill-current" strokeWidth={1.5} />
             )}
           </button>
 
@@ -674,18 +683,18 @@ export function StudioStage({
             type="button"
             onClick={handleStop}
             aria-label="Stop"
-            className="flex h-8 w-8 items-center justify-center rounded-md text-[#b0b7c4] hover:bg-[#1c202a] hover:text-white"
+            className="flex h-8 w-8 items-center justify-center rounded-md text-[#a1a1aa] hover:bg-[#1e1f25] hover:text-white"
           >
-            <Square className="h-3.5 w-3.5 fill-current" />
+            <Square className="h-3.5 w-3.5 fill-current" strokeWidth={1.5} />
           </button>
 
           <button
             type="button"
             onClick={() => jumpScene(1)}
             aria-label="Next scene"
-            className="flex h-8 w-8 items-center justify-center rounded-md text-[#b0b7c4] hover:bg-[#1c202a] hover:text-white"
+            className="flex h-8 w-8 items-center justify-center rounded-md text-[#a1a1aa] hover:bg-[#1e1f25] hover:text-white"
           >
-            <SkipForward className="h-4 w-4" />
+            <SkipForward className="h-4 w-4" strokeWidth={1.5} />
           </button>
         </div>
 
@@ -696,8 +705,8 @@ export function StudioStage({
               value={colorGrade}
               onChange={(e) => onColorGradeChange(e.target.value as ColorGradeId)}
               aria-label="Color grade look"
-              title="Free Pro Color Grade LUT (baked into exports)"
-              className="h-8 rounded-md border border-[#252a36] bg-[#181c25] px-2 text-[11px] font-medium text-[#e2e8f0] hover:border-indigo-400"
+              title="Free Color Grade LUT (baked into exports)"
+              className="h-8 rounded-md border border-[#2a2b31] bg-[#1b1c21] px-2 text-[11px] font-medium text-[#e4e4e7] hover:border-[#4b4d56]"
             >
               {COLOR_GRADE_PRESETS.map((preset) => (
                 <option key={preset.id} value={preset.id}>
@@ -715,18 +724,28 @@ export function StudioStage({
               isRecordingMic
                 ? 'border-rose-500/60 bg-rose-500/15 text-rose-300'
                 : voiceMenuOpen
-                ? 'border-indigo-400/50 bg-indigo-500/15 text-indigo-200'
-                : 'border-transparent text-[#94a3b8] hover:bg-[#181c25] hover:text-white'
+                ? 'border-white/25 bg-white/10 text-white'
+                : 'border-transparent text-[#9ca3af] hover:bg-[#1b1c21] hover:text-white'
             }`}
           >
-            <Mic className={`h-3.5 w-3.5 ${isRecordingMic ? 'animate-pulse' : ''}`} />
+            <Mic strokeWidth={1.5} className={`h-3.5 w-3.5 ${isRecordingMic ? 'animate-pulse' : ''}`} />
             {isRecordingMic ? `Rec ${recSeconds}s` : 'Voice'}
           </button>
 
           {voiceMenuOpen && (
-            <div className="studio-modal-enter absolute bottom-10 right-0 z-40 w-72 space-y-3 rounded-xl border border-[#252a36] bg-[#12151c] p-3.5 shadow-2xl">
+            <>
+              <div
+                aria-hidden="true"
+                onClick={() => setVoiceMenuOpen(false)}
+                className="fixed inset-0 z-30"
+              />
+              <div
+                role="dialog"
+                aria-label="Natural Voice Picker"
+                className="studio-modal-enter absolute bottom-11 right-0 z-40 max-h-[320px] w-72 max-w-[calc(100vw-2rem)] space-y-3 overflow-y-auto rounded-xl border border-[#2c2d34] bg-[#141519] p-3.5 shadow-2xl"
+              >
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-[#f1f5f9]">Natural Voice Picker</span>
+                <span className="text-xs font-semibold text-[#f4f4f5]">Natural Voice Picker</span>
                 <button
                   type="button"
                   onClick={() =>
@@ -739,7 +758,7 @@ export function StudioStage({
                       }
                     )
                   }
-                  className="studio-btn rounded-md bg-[#6366f1] px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-[#818cf8]"
+                  className="studio-btn rounded-md bg-[#f4f4f5] px-2.5 py-1 text-[10px] font-bold text-[#0d0e11] hover:bg-white"
                 >
                   Preview Voice
                 </button>
@@ -748,7 +767,7 @@ export function StudioStage({
                 value={selectedVoiceName}
                 onChange={(e) => setSelectedVoiceName(e.target.value)}
                 aria-label="Select browser narration voice"
-                className="h-8 w-full rounded-md border border-[#252a36] bg-[#0b0d11] px-2 text-[11px] text-[#f1f5f9]"
+                className="h-8 w-full rounded-md border border-[#2a2b31] bg-[#0d0e11] px-2 text-[11px] text-[#f4f4f5]"
               >
                 {availableVoices.length === 0 ? (
                   <option value="">System default voice</option>
@@ -760,10 +779,10 @@ export function StudioStage({
                   ))
                 )}
               </select>
-              <label className="block space-y-1 text-[10px] text-[#94a3b8]">
+              <label className="block space-y-1 text-[10px] text-[#9ca3af]">
                 <span className="flex justify-between tabular-nums">
                   <span>Speed</span>
-                  <span className="font-mono text-[#f1f5f9]">{voiceSpeed.toFixed(2)}×</span>
+                  <span className="font-mono text-[#f4f4f5]">{voiceSpeed.toFixed(2)}×</span>
                 </span>
                 <input
                   type="range"
@@ -772,13 +791,13 @@ export function StudioStage({
                   step={0.01}
                   value={voiceSpeed}
                   onChange={(e) => setVoiceSpeed(Number(e.target.value))}
-                  className="w-full accent-[#6366f1]"
+                  className="w-full accent-[#f4f4f5]"
                 />
               </label>
-              <label className="block space-y-1 text-[10px] text-[#94a3b8]">
+              <label className="block space-y-1 text-[10px] text-[#9ca3af]">
                 <span className="flex justify-between tabular-nums">
                   <span>Warmth / Pitch</span>
-                  <span className="font-mono text-[#f1f5f9]">{voicePitch.toFixed(2)}</span>
+                  <span className="font-mono text-[#f4f4f5]">{voicePitch.toFixed(2)}</span>
                 </span>
                 <input
                   type="range"
@@ -787,17 +806,17 @@ export function StudioStage({
                   step={0.01}
                   value={voicePitch}
                   onChange={(e) => setVoicePitch(Number(e.target.value))}
-                  className="w-full accent-[#6366f1]"
+                  className="w-full accent-[#f4f4f5]"
                 />
               </label>
 
               {onAttachNarrationMp3 && (
-                <div className="space-y-1.5 border-t border-[#252a36] pt-2.5">
+                <div className="space-y-1.5 border-t border-[#26272c] pt-2.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-semibold text-[#e2e8f0]">
+                    <span className="text-[10px] font-semibold text-[#e4e4e7]">
                       Studio Mic Recorder (Free)
                     </span>
-                    <span className="font-mono text-[10px] text-[#94a3b8] tabular-nums">
+                    <span className="font-mono text-[10px] text-[#9ca3af] tabular-nums">
                       {isRecordingMic ? `${recSeconds}s` : 'Auto-cleaned'}
                     </span>
                   </div>
@@ -807,10 +826,10 @@ export function StudioStage({
                     className={`studio-btn flex w-full items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] font-semibold ${
                       isRecordingMic
                         ? 'bg-rose-500 text-white hover:bg-rose-600'
-                        : 'border border-[#3a4254] bg-[#181c25] text-[#f1f5f9] hover:border-indigo-400'
+                        : 'border border-[#2e2f36] bg-[#1b1c21] text-[#f4f4f5] hover:border-[#4b4d56]'
                     }`}
                   >
-                    <Mic className={`h-3.5 w-3.5 ${isRecordingMic ? 'animate-pulse' : 'text-indigo-400'}`} />
+                    <Mic strokeWidth={1.5} className={`h-3.5 w-3.5 ${isRecordingMic ? 'animate-pulse' : 'text-[#d4d4d8]'}`} />
                     {isRecordingMic ? 'Stop & Attach to Scene' : 'Record Voiceover for Scene'}
                   </button>
                   {micError && (
@@ -818,7 +837,8 @@ export function StudioStage({
                   )}
                 </div>
               )}
-            </div>
+              </div>
+            </>
           )}
 
           <button
@@ -828,10 +848,10 @@ export function StudioStage({
             className={`flex h-8 w-8 items-center justify-center rounded-md border text-xs ${
               muted
                 ? 'border-rose-500/40 bg-rose-500/10 text-rose-300'
-                : 'border-transparent text-[#94a3b8] hover:bg-[#181c25] hover:text-white'
+                : 'border-transparent text-[#9ca3af] hover:bg-[#1b1c21] hover:text-white'
             }`}
           >
-            {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+            {muted ? <VolumeX className="h-4 w-4" strokeWidth={1.5} /> : <Volume2 className="h-4 w-4" strokeWidth={1.5} />}
           </button>
 
           <button
@@ -840,11 +860,11 @@ export function StudioStage({
             title="Toggle subtitle preview"
             className={`flex h-8 items-center gap-1 rounded-md border px-2 text-[11px] font-medium ${
               showSubtitles
-                ? 'border-indigo-400/50 bg-indigo-500/15 text-indigo-200'
-                : 'border-transparent text-[#94a3b8] hover:bg-[#181c25] hover:text-white'
+                ? 'border-white/25 bg-white/10 text-white'
+                : 'border-transparent text-[#9ca3af] hover:bg-[#1b1c21] hover:text-white'
             }`}
           >
-            <Subtitles className="h-3.5 w-3.5" />
+            <Subtitles className="h-3.5 w-3.5" strokeWidth={1.5} />
             CC
           </button>
 
@@ -856,11 +876,11 @@ export function StudioStage({
               title="Toggle Subtle Paper Grain + Crisp Ink Contrast"
               className={`flex h-8 items-center gap-1 rounded-md border px-2 text-[11px] font-medium whitespace-nowrap ${
                 paperGrainInkContrast
-                  ? 'border-indigo-400/50 bg-indigo-500/15 text-indigo-200'
-                  : 'border-transparent text-[#94a3b8] hover:bg-[#181c25] hover:text-white'
+                  ? 'border-white/25 bg-white/10 text-white'
+                  : 'border-transparent text-[#9ca3af] hover:bg-[#1b1c21] hover:text-white'
               }`}
             >
-              <Sparkles className="h-3.5 w-3.5" />
+              <Layers className="h-3.5 w-3.5" strokeWidth={1.5} />
               Ink Paper
             </button>
           )}
@@ -871,11 +891,11 @@ export function StudioStage({
             title="Toggle safe-frame guides"
             className={`flex h-8 items-center gap-1 rounded-md border px-2 text-[11px] font-medium ${
               showGuides
-                ? 'border-indigo-400/50 bg-indigo-500/15 text-indigo-200'
-                : 'border-transparent text-[#94a3b8] hover:bg-[#181c25] hover:text-white'
+                ? 'border-white/25 bg-white/10 text-white'
+                : 'border-transparent text-[#9ca3af] hover:bg-[#1b1c21] hover:text-white'
             }`}
           >
-            <Grid3x3 className="h-3.5 w-3.5" />
+            <Grid3x3 className="h-3.5 w-3.5" strokeWidth={1.5} />
             Guides
           </button>
 
@@ -883,7 +903,7 @@ export function StudioStage({
             value={zoom}
             onChange={(e) => setZoom(e.target.value as typeof zoom)}
             aria-label="Stage zoom level"
-            className="h-8 rounded-md border border-[#282d38] bg-[#161920] px-2 font-mono text-[11px] text-[#d4dae4]"
+            className="h-8 rounded-md border border-[#2a2b31] bg-[#1b1c21] px-2 font-mono text-[11px] text-[#e4e4e7]"
           >
             <option value="fit">Fit</option>
             <option value="75">75%</option>

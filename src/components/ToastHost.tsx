@@ -26,12 +26,12 @@ export function ToastHost({ toasts, onDismiss }: ToastHostProps) {
       {toasts.map((toast) => {
         const style =
           toast.variant === 'success'
-            ? 'border-emerald-500/45 bg-[#0f1715]/95 text-emerald-100'
+            ? 'border-emerald-500/35 bg-[#121815] text-emerald-100'
             : toast.variant === 'warning'
-            ? 'border-indigo-500/50 bg-[#1a150c]/95 text-indigo-100'
+            ? 'border-amber-500/35 bg-[#1a1612] text-amber-100'
             : toast.variant === 'error'
-            ? 'border-red-500/50 bg-[#1b1012]/95 text-red-100'
-            : 'border-[#384052] bg-[#141720]/95 text-[#f1f3f5]';
+            ? 'border-rose-500/40 bg-[#1a1214] text-rose-100'
+            : 'border-[#2e2f36] bg-[#141519] text-[#f4f4f5]';
 
         const Icon =
           toast.variant === 'success'
@@ -46,18 +46,18 @@ export function ToastHost({ toasts, onDismiss }: ToastHostProps) {
           toast.variant === 'success'
             ? 'text-emerald-400'
             : toast.variant === 'warning'
-            ? 'text-indigo-400'
+            ? 'text-amber-400'
             : toast.variant === 'error'
-            ? 'text-red-400'
-            : 'text-sky-400';
+            ? 'text-rose-400'
+            : 'text-[#d4d4d8]';
 
         return (
           <div
             key={toast.id}
             role={toast.variant === 'error' || toast.variant === 'warning' ? 'alert' : 'status'}
-            className={`studio-modal-enter pointer-events-auto flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 shadow-2xl backdrop-blur-sm ${style}`}
+            className={`studio-modal-enter pointer-events-auto flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 shadow-2xl ${style}`}
           >
-            <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${iconColor}`} />
+            <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${iconColor}`} strokeWidth={1.5} />
             <div className="min-w-0 flex-1">
               <p className="text-xs font-semibold leading-snug">{toast.title}</p>
               {toast.detail && (
@@ -70,7 +70,7 @@ export function ToastHost({ toasts, onDismiss }: ToastHostProps) {
               aria-label="Dismiss notification"
               className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-white/60 hover:bg-white/10 hover:text-white"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-3.5 w-3.5" strokeWidth={1.5} />
             </button>
           </div>
         );

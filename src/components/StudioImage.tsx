@@ -64,21 +64,25 @@ export function StudioImage({
   imgClassName = '',
   ...rest
 }: StudioImageProps) {
+  const [displayedSrc, setDisplayedSrc] = useState<string | undefined>(() =>
+    src && decodedImageCache.has(src) ? src : src
+  );
   const [loaded, setLoaded] = useState<boolean>(() =>
     Boolean(src && decodedImageCache.has(src))
   );
 
   useEffect(() => {
     if (!src) {
+      setDisplayedSrc(undefined);
       setLoaded(false);
       return;
     }
     if (decodedImageCache.has(src)) {
+      setDisplayedSrc(src);
       setLoaded(true);
       return;
     }
     let alive = true;
-    setLoaded(false);
     const probe = new Image();
     probe.decoding = 'async';
     probe.src = src;
@@ -87,37 +91,59 @@ export function StudioImage({
         .decode()
         .then(() => {
           decodedImageCache.add(src);
-          if (alive) setLoaded(true);
+          if (alive) {
+            setDisplayedSrc(src);
+            setLoaded(true);
+          }
         })
         .catch(() => {
-          if (alive) setLoaded(true);
+          if (alive) {
+            setDisplayedSrc(src);
+            setLoaded(true);
+          }
         });
+    } else {
+      probe.onload = () => {
+        decodedImageCache.add(src);
+        if (alive) {
+          setDisplayedSrc(src);
+          setLoaded(true);
+        }
+      };
+      probe.onerror = () => {
+        if (alive) {
+          setDisplayedSrc(src);
+          setLoaded(true);
+        }
+      };
     }
     return () => {
       alive = false;
     };
   }, [src]);
 
+  const activeSrc = displayedSrc ?? src;
+
   return (
     <div className={`relative h-full w-full overflow-hidden bg-zinc-900 ${wrapperClassName}`}>
-      {!loaded && (
+      {!loaded && !displayedSrc && (
         <div
           aria-hidden="true"
           className="studio-shimmer absolute inset-0 bg-gradient-to-br from-[#181c25] via-[#12151c] to-[#0b0d11]"
         />
       )}
-      {src && (
+      {activeSrc && (
         <img
-          src={src}
+          src={activeSrc}
           alt={alt}
           decoding="async"
           referrerPolicy="no-referrer"
           onLoad={() => {
-            if (src) decodedImageCache.add(src);
+            decodedImageCache.add(activeSrc);
             setLoaded(true);
           }}
-          className={`${className} ${imgClassName} transition-opacity duration-200 ${
-            loaded ? 'opacity-100' : 'opacity-0'
+          className={`${className} ${imgClassName} transition-opacity duration-150 ${
+            loaded || displayedSrc ? 'opacity-100' : 'opacity-0'
           }`}
           {...rest}
         />

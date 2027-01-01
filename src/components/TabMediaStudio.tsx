@@ -7,12 +7,12 @@ import {
   Film,
   Image as ImageIcon,
   KeyRound,
+  Layers,
   Loader2,
+  PenTool,
   Scissors,
-  Sparkles,
   UserSquare2,
   Video,
-  Wand2,
 } from 'lucide-react';
 import {
   ApiSettings,
@@ -347,7 +347,7 @@ export function TabMediaStudio({
           </p>
         </div>
 
-        <div className="flex items-center gap-1 rounded-lg border border-[#252a36] bg-[#12151c] p-1">
+        <div className="flex items-center gap-1 rounded-lg border border-[#26272c] bg-[#141519] p-1">
           <button
             type="button"
             onClick={() => {
@@ -356,11 +356,11 @@ export function TabMediaStudio({
             }}
             className={`flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors ${
               subMode === 'photo'
-                ? 'bg-[#6366f1] text-white'
-                : 'text-[#94a3b8] hover:text-white'
+                ? 'bg-[#f4f4f5] text-[#0d0e11]'
+                : 'text-[#a1a1aa] hover:text-white'
             }`}
           >
-            <Camera className="h-3.5 w-3.5" />
+            <Camera className="h-3.5 w-3.5" strokeWidth={1.5} />
             Photo / Character
           </button>
           <button
@@ -371,11 +371,11 @@ export function TabMediaStudio({
             }}
             className={`flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors ${
               subMode === 'video'
-                ? 'bg-[#6366f1] text-white'
-                : 'text-[#94a3b8] hover:text-white'
+                ? 'bg-[#f4f4f5] text-[#0d0e11]'
+                : 'text-[#a1a1aa] hover:text-white'
             }`}
           >
-            <Video className="h-3.5 w-3.5" />
+            <Video className="h-3.5 w-3.5" strokeWidth={1.5} />
             AI Video Clip
           </button>
         </div>
@@ -383,14 +383,14 @@ export function TabMediaStudio({
 
       {/* Zero-Key Honest Notice Banner */}
       {((subMode === 'photo' && !activeImgProvider) || (subMode === 'video' && !activeVidProvider)) && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-500/40 bg-indigo-950/30 px-4 py-3 text-xs text-indigo-100">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#2e2a20] bg-[#171612] px-4 py-3 text-xs text-[#e4e4e7]">
           <div className="space-y-0.5">
-            <p className="font-semibold text-indigo-300">
+            <p className="font-semibold text-[#f4f4f5]">
               {subMode === 'photo'
                 ? `API key required for custom AI character photos (${savedKeyCount} keys saved)`
                 : 'Video AI API key required for fluid clip generation'}
             </p>
-            <p className="text-[11px] text-indigo-200/85">
+            <p className="text-[11px] text-[#a1a1aa]">
               {subMode === 'photo'
                 ? 'Grab a free Google AI Studio (Gemini) API key in My API Keys — no credit card required — then return here to generate custom “What If” characters.'
                 : 'Free-tier API keys cover custom character photos & scripts; fluid AI video clips require a paid Veo, Fal Kling, Runway, or Luma key. You can still animate any generated photo for $0 on the 60fps Timeline.'}
@@ -399,9 +399,9 @@ export function TabMediaStudio({
           <button
             type="button"
             onClick={onOpenApiKeys}
-            className="studio-btn flex shrink-0 items-center gap-1.5 rounded-lg bg-[#6366f1] px-3.5 py-2 text-[11px] font-semibold text-white hover:bg-[#818cf8]"
+            className="studio-btn flex shrink-0 items-center gap-1.5 rounded-lg bg-[#f4f4f5] px-3.5 py-2 text-[11px] font-semibold text-[#0d0e11] hover:bg-white"
           >
-            <KeyRound className="h-3.5 w-3.5" />
+            <KeyRound className="h-3.5 w-3.5" strokeWidth={1.5} />
             Open My API Keys
           </button>
         </div>
@@ -410,10 +410,10 @@ export function TabMediaStudio({
       {/* Main 2-Column Studio Grid */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Left: Look & Character Customizer */}
-        <div className="space-y-4 rounded-xl border border-[#252a36] bg-[#12151c] p-4 lg:col-span-5">
+        <div className="space-y-4 rounded-xl border border-[#26272c] bg-[#141519] p-4 lg:col-span-5">
           {/* Style Preset Chips */}
           <div className="space-y-1.5">
-            <span className="text-xs font-semibold text-[#f1f5f9]">1. Story Art Style</span>
+            <span className="text-xs font-semibold text-[#f4f4f5]">1. Story Art Style</span>
             <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
               {STYLE_PRESETS.map((s) => (
                 <button
@@ -422,8 +422,8 @@ export function TabMediaStudio({
                   onClick={() => setStyleId(s.id)}
                   className={`studio-btn rounded-lg border px-2.5 py-1.5 text-[11px] font-medium ${
                     styleId === s.id
-                      ? 'border-indigo-400 bg-indigo-500/15 text-indigo-200'
-                      : 'border-[#252a36] bg-[#0b0d11] text-[#94a3b8] hover:border-[#3a4254] hover:text-white'
+                      ? 'border-white/50 bg-white/10 text-white'
+                      : 'border-[#26272c] bg-[#0d0e11] text-[#a1a1aa] hover:border-[#3f4048] hover:text-white'
                   }`}
                 >
                   {s.label}
@@ -541,14 +541,14 @@ export function TabMediaStudio({
 
           {/* Framing & Reference Lock */}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex gap-1 rounded-md border border-[#252a36] bg-[#0b0d11] p-0.5">
+            <div className="flex gap-1 rounded-md border border-[#26272c] bg-[#0d0e11] p-0.5">
               {(['1:1', '16:9'] as const).map((r) => (
                 <button
                   key={r}
                   type="button"
                   onClick={() => setAspectRatio(r)}
                   className={`rounded px-2.5 py-1 text-[11px] font-semibold ${
-                    aspectRatio === r ? 'bg-[#181c25] text-indigo-300' : 'text-[#94a3b8]'
+                    aspectRatio === r ? 'bg-[#26272c] text-white' : 'text-[#a1a1aa]'
                   }`}
                 >
                   {r === '1:1' ? '1:1 Cutout' : '16:9 Scene'}
@@ -556,12 +556,12 @@ export function TabMediaStudio({
               ))}
             </div>
             {referenceImage && (
-              <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-[#cbd5e1]">
+              <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-[#d4d4d8]">
                 <input
                   type="checkbox"
                   checked={useRefLock}
                   onChange={(e) => setUseRefLock(e.target.checked)}
-                  className="accent-[#6366f1]"
+                  className="accent-[#f4f4f5]"
                 />
                 Lock face to hero ref
               </label>
@@ -570,7 +570,7 @@ export function TabMediaStudio({
 
           {/* Custom Look Details */}
           <label className="block space-y-1">
-            <span className="text-[11px] font-medium text-[#cbd5e1]">
+            <span className="text-[11px] font-medium text-[#d4d4d8]">
               Custom Look / Scene Details (optional)
             </span>
             <textarea
@@ -578,15 +578,15 @@ export function TabMediaStudio({
               value={customDetail}
               onChange={(e) => setCustomDetail(e.target.value)}
               placeholder="e.g. small scar on left cheek, cracked glasses, holding glowing watch, rain drops..."
-              className="w-full resize-none rounded-lg border border-[#252a36] bg-[#0b0d11] p-2.5 text-xs text-[#f1f5f9] placeholder-[#525a6b] focus:border-indigo-500 focus:outline-none"
+              className="w-full resize-none rounded-lg border border-[#26272c] bg-[#0d0e11] p-2.5 text-xs text-[#f4f4f5] placeholder-[#52525b] focus:border-[#52525b] focus:outline-none"
             />
           </label>
 
           {/* Engine Selector */}
           <label className="block space-y-1">
-            <span className="flex items-center justify-between text-[11px] text-[#94a3b8]">
+            <span className="flex items-center justify-between text-[11px] text-[#a1a1aa]">
               <span>{subMode === 'photo' ? 'Image API Engine' : 'Video API Engine'}</span>
-              <span className="font-mono text-[10px] text-emerald-300">
+              <span className="font-mono text-[10px] text-[#a1a1aa]">
                 {subMode === 'photo' ? 'Free Tier Supported' : 'Optional Paid API'}
               </span>
             </span>
@@ -595,7 +595,7 @@ export function TabMediaStudio({
                 value={activeImgProvider ?? ''}
                 disabled={availableImageProviders.length === 0}
                 onChange={(e) => setSelectedImageProvider(e.target.value as ImageProvider)}
-                className="h-9 w-full rounded-lg border border-[#252a36] bg-[#0b0d11] px-2.5 text-xs text-[#f1f5f9] disabled:opacity-50"
+                className="h-9 w-full rounded-lg border border-[#26272c] bg-[#0d0e11] px-2.5 text-xs text-[#f4f4f5] disabled:opacity-50"
               >
                 {availableImageProviders.length === 0 ? (
                   <option value="">No image API key saved yet</option>
@@ -612,7 +612,7 @@ export function TabMediaStudio({
                 value={activeVidProvider ?? ''}
                 disabled={availableVideoProviders.length === 0}
                 onChange={(e) => setSelectedVideoProvider(e.target.value as VideoProvider)}
-                className="h-9 w-full rounded-lg border border-[#252a36] bg-[#0b0d11] px-2.5 text-xs text-[#f1f5f9] disabled:opacity-50"
+                className="h-9 w-full rounded-lg border border-[#26272c] bg-[#0d0e11] px-2.5 text-xs text-[#f4f4f5] disabled:opacity-50"
               >
                 {availableVideoProviders.length === 0 ? (
                   <option value="">No video API key saved yet</option>
@@ -632,14 +632,14 @@ export function TabMediaStudio({
             type="button"
             disabled={generating}
             onClick={() => void (subMode === 'photo' ? handleGeneratePhoto() : handleGenerateVideo())}
-            className="studio-btn flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#6366f1] px-4 text-xs font-bold text-white hover:bg-[#818cf8] disabled:opacity-60"
+            className="studio-btn flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#f4f4f5] px-4 text-xs font-semibold text-[#0d0e11] hover:bg-white disabled:opacity-60"
           >
             {generating ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />
             ) : subMode === 'photo' ? (
-              <Sparkles className="h-4 w-4" />
+              <Layers className="h-4 w-4" strokeWidth={1.5} />
             ) : (
-              <Film className="h-4 w-4" />
+              <Film className="h-4 w-4" strokeWidth={1.5} />
             )}
             {generating
               ? subMode === 'photo'
@@ -659,25 +659,25 @@ export function TabMediaStudio({
 
         {/* Right: Preview Stage & One-Click Actions */}
         <div className="flex flex-col gap-4 lg:col-span-7">
-          <div className="flex min-h-[380px] flex-col overflow-hidden rounded-xl border border-[#252a36] bg-[#12151c]">
-            <div className="flex items-center justify-between border-b border-[#252a36] px-4 py-2.5 text-xs">
-              <span className="font-semibold text-[#f1f5f9]">
+          <div className="flex min-h-[380px] flex-col overflow-hidden rounded-xl border border-[#26272c] bg-[#141519]">
+            <div className="flex items-center justify-between border-b border-[#26272c] px-4 py-2.5 text-xs">
+              <span className="font-semibold text-[#f4f4f5]">
                 {activeItem ? activeItem.label : 'Output Preview'}
               </span>
               <button
                 type="button"
                 onClick={() => void handleCopyPrompt()}
-                className="flex items-center gap-1 text-[11px] font-medium text-indigo-300 hover:underline"
+                className="flex items-center gap-1 text-[11px] font-medium text-[#d4d4d8] hover:text-white"
               >
-                {copiedPrompt ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                {copiedPrompt ? <Check className="h-3 w-3" strokeWidth={1.5} /> : <Copy className="h-3 w-3" strokeWidth={1.5} />}
                 {copiedPrompt ? 'Copied Prompt' : 'Copy Prompt'}
               </button>
             </div>
 
             <div className="checkerboard-bg relative flex flex-1 items-center justify-center p-4">
               {generating ? (
-                <div className="studio-shimmer flex h-64 w-full max-w-md flex-col items-center justify-center gap-2 rounded-xl border border-[#252a36] bg-[#0b0d11]/90 text-xs text-[#cbd5e1]">
-                  <Loader2 className="h-6 w-6 animate-spin text-indigo-400" />
+                <div className="flex h-64 w-full max-w-md flex-col items-center justify-center gap-2 rounded-xl border border-[#26272c] bg-[#0d0e11]/95 text-xs text-[#d4d4d8]">
+                  <Loader2 className="h-6 w-6 animate-spin text-[#f4f4f5]" strokeWidth={1.5} />
                   <span>
                     {subMode === 'photo'
                       ? 'Rendering custom anime artwork via your API key...'
@@ -702,11 +702,11 @@ export function TabMediaStudio({
                 )
               ) : (
                 <div className="max-w-sm space-y-2 text-center">
-                  <Wand2 className="mx-auto h-8 w-8 text-[#525a6b]" />
-                  <p className="text-xs font-semibold text-[#cbd5e1]">
+                  <PenTool className="mx-auto h-7 w-7 text-[#71717a]" strokeWidth={1.5} />
+                  <p className="text-xs font-semibold text-[#d4d4d8]">
                     Customize your &ldquo;What If&rdquo; look and hit Generate
                   </p>
-                  <p className="text-[11px] text-[#94a3b8]">
+                  <p className="text-[11px] text-[#a1a1aa]">
                     Your generated character photos can be cut out from green screen in one click and animated free with walks, zooms, speed lines, and lip-flap on the Timeline.
                   </p>
                 </div>
@@ -715,35 +715,35 @@ export function TabMediaStudio({
 
             {/* One-Click Actions */}
             {activeItem && (
-              <div className="flex flex-wrap items-center gap-2 border-t border-[#252a36] bg-[#0f1218] p-3">
+              <div className="flex flex-wrap items-center gap-2 border-t border-[#26272c] bg-[#141519] p-3">
                 {activeItem.kind === 'photo' && (
                   <>
                     <button
                       type="button"
                       onClick={() => onApplyToScene(activeItem.url, activeItem.label, 'sprite')}
-                      className="studio-btn flex items-center gap-1.5 rounded-lg bg-[#6366f1] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#818cf8]"
+                      className="studio-btn flex items-center gap-1.5 rounded-lg bg-[#f4f4f5] px-3 py-1.5 text-[11px] font-semibold text-[#0d0e11] hover:bg-white"
                     >
-                      <UserSquare2 className="h-3.5 w-3.5" />
+                      <UserSquare2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                       Animate Free (60fps Hero)
                     </button>
                     <button
                       type="button"
                       onClick={() => onApplyToScene(activeItem.url, activeItem.label, 'background')}
-                      className="studio-btn flex items-center gap-1.5 rounded-lg border border-[#3a4254] bg-[#181c25] px-3 py-1.5 text-[11px] font-medium text-[#f1f5f9] hover:border-indigo-400"
+                      className="studio-btn flex items-center gap-1.5 rounded-lg border border-[#2e2f36] bg-[#1b1c21] px-3 py-1.5 text-[11px] font-medium text-[#f4f4f5] hover:border-[#3f4048]"
                     >
-                      <ImageIcon className="h-3.5 w-3.5" />
+                      <ImageIcon className="h-3.5 w-3.5" strokeWidth={1.5} />
                       Use as Scene BG
                     </button>
                     <button
                       type="button"
                       disabled={cuttingOut}
                       onClick={() => void handleRemoveGreenScreen()}
-                      className="studio-btn flex items-center gap-1.5 rounded-lg border border-[#3a4254] bg-[#181c25] px-3 py-1.5 text-[11px] font-medium text-emerald-300 hover:border-emerald-400 disabled:opacity-50"
+                      className="studio-btn flex items-center gap-1.5 rounded-lg border border-[#2e2f36] bg-[#1b1c21] px-3 py-1.5 text-[11px] font-medium text-[#e4e4e7] hover:border-[#3f4048] disabled:opacity-50"
                     >
                       {cuttingOut ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.5} />
                       ) : (
-                        <Scissors className="h-3.5 w-3.5" />
+                        <Scissors className="h-3.5 w-3.5" strokeWidth={1.5} />
                       )}
                       Cutout #00FF00
                     </button>
@@ -755,25 +755,25 @@ export function TabMediaStudio({
                     onClick={() =>
                       onApplyToScene(activeItem.url, activeItem.label, 'background', activeItem.url)
                     }
-                    className="studio-btn flex items-center gap-1.5 rounded-lg bg-[#6366f1] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#818cf8]"
+                    className="studio-btn flex items-center gap-1.5 rounded-lg bg-[#f4f4f5] px-3 py-1.5 text-[11px] font-semibold text-[#0d0e11] hover:bg-white"
                   >
-                    <Film className="h-3.5 w-3.5" />
+                    <Film className="h-3.5 w-3.5" strokeWidth={1.5} />
                     Send Video to Timeline
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={handleSaveCurrent}
-                  className="studio-btn rounded-lg border border-[#3a4254] bg-[#181c25] px-3 py-1.5 text-[11px] font-medium text-[#e2e8f0] hover:border-indigo-400"
+                  className="studio-btn rounded-lg border border-[#2e2f36] bg-[#1b1c21] px-3 py-1.5 text-[11px] font-medium text-[#e4e4e7] hover:border-[#3f4048]"
                 >
                   Save to Assets
                 </button>
                 <button
                   type="button"
                   onClick={handleDownload}
-                  className="studio-btn ml-auto flex items-center gap-1 rounded-lg border border-[#3a4254] bg-[#181c25] px-3 py-1.5 text-[11px] font-medium text-[#e2e8f0] hover:border-indigo-400"
+                  className="studio-btn ml-auto flex items-center gap-1 rounded-lg border border-[#2e2f36] bg-[#1b1c21] px-3 py-1.5 text-[11px] font-medium text-[#e4e4e7] hover:border-[#3f4048]"
                 >
-                  <Download className="h-3.5 w-3.5" />
+                  <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
                   Download
                 </button>
               </div>
@@ -782,8 +782,8 @@ export function TabMediaStudio({
 
           {/* Session History Strip */}
           {history.length > 0 && (
-            <div className="space-y-2 rounded-xl border border-[#252a36] bg-[#12151c] p-3">
-              <p className="text-[11px] font-semibold text-[#94a3b8]">
+            <div className="space-y-2 rounded-xl border border-[#26272c] bg-[#141519] p-3">
+              <p className="text-[11px] font-semibold text-[#a1a1aa]">
                 Generated This Session ({history.length})
               </p>
               <div className="flex gap-2 overflow-x-auto pb-1">
@@ -794,13 +794,13 @@ export function TabMediaStudio({
                     onClick={() => setActiveItem(item)}
                     className={`relative h-16 w-16 shrink-0 overflow-hidden rounded-lg border ${
                       activeItem?.id === item.id
-                        ? 'border-indigo-400'
-                        : 'border-[#252a36] hover:border-[#3a4254]'
+                        ? 'border-white/60'
+                        : 'border-[#26272c] hover:border-[#3f4048]'
                     }`}
                   >
                     {item.kind === 'video' ? (
-                      <div className="flex h-full w-full items-center justify-center bg-[#0b0d11] text-indigo-300">
-                        <Film className="h-5 w-5" />
+                      <div className="flex h-full w-full items-center justify-center bg-[#0d0e11] text-[#d4d4d8]">
+                        <Film className="h-5 w-5" strokeWidth={1.5} />
                       </div>
                     ) : (
                       <img src={item.url} alt={item.label} className="h-full w-full object-cover" />

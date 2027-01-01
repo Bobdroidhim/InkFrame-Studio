@@ -417,13 +417,15 @@ function validateAndNormalizeBeatPlan(
     return { ok: false, errors: ['At least 3 beats with non-empty narration text are required.'] };
   }
 
-  // Scale beat durations cleanly for long runtimes (> 6m) while keeping <=6s snappy pacing for short/standard videos
+  // Scale beat durations cleanly for 1m (~60s) and long runtimes (> 6m)
   const targetTotalSec = Math.max(30, lengthMinutes * 60);
   const currentTotalSec = beats.reduce((sum, b) => sum + b.durationSec, 0);
-  if (lengthMinutes > 6 && currentTotalSec > 0) {
+  if ((lengthMinutes <= 1 || lengthMinutes > 6) && currentTotalSec > 0) {
     const scaleRatio = targetTotalSec / currentTotalSec;
+    const minDur = lengthMinutes <= 1 ? 3.2 : 4;
+    const maxDur = lengthMinutes <= 1 ? 6.4 : 85;
     beats.forEach((b) => {
-      b.durationSec = Math.max(4, Math.min(85, Math.round(b.durationSec * scaleRatio * 10) / 10));
+      b.durationSec = Math.max(minDur, Math.min(maxDur, Math.round(b.durationSec * scaleRatio * 10) / 10));
     });
   }
 
@@ -501,7 +503,7 @@ export function buildLocalStructuredBeatPlan(params: {
   ];
 
   const desiredFastBeats =
-    lengthMinutes <= 1 ? 12 : lengthMinutes <= 3 ? 22 : lengthMinutes <= 5 ? 30 : baseScenes.length;
+    lengthMinutes <= 1 ? Math.min(12, Math.max(8, baseScenes.length)) : lengthMinutes <= 3 ? 22 : lengthMinutes <= 5 ? 30 : baseScenes.length;
 
   const beats: AutoBuildBeat[] = [];
   for (let i = 0; i < desiredFastBeats; i++) {
@@ -526,7 +528,9 @@ export function buildLocalStructuredBeatPlan(params: {
         : camCycle[i % camCycle.length];
 
     const dur =
-      lengthMinutes <= 5
+      lengthMinutes <= 1
+        ? Number(Math.max(3.6, Math.min(6.4, 60 / desiredFastBeats + (i % 3 === 0 ? -0.4 : i % 3 === 1 ? 0.4 : 0))).toFixed(1))
+        : lengthMinutes <= 5
         ? Number((3.6 + (i % 4) * 0.6).toFixed(1)) // Strictly within 3.0s - 6.0s
         : Math.max(4.5, src.durationSec);
 

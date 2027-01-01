@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { RotateCcw, Sparkles, X } from 'lucide-react';
+import { Clapperboard, RotateCcw, X } from 'lucide-react';
 import { SUBTITLE_STYLES } from '../lib/constants';
 import { SubtitleStyleId } from '../types/studio';
 import { useModalAccessibility } from '../hooks/useModalAccessibility';
@@ -36,7 +36,7 @@ export function SettingsModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
       onClick={onClose}
     >
       <div
@@ -45,29 +45,29 @@ export function SettingsModal({
         aria-modal="true"
         aria-labelledby="settings-modal-title"
         tabIndex={-1}
-        className="w-full max-w-md overflow-hidden rounded-xl border border-[#2a2f3c] bg-[#111318] shadow-2xl focus:outline-none"
+        className="w-full max-w-md overflow-hidden rounded-xl border border-[#26272c] bg-[#141519] shadow-2xl focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-[#222630] px-5 py-4">
-          <h2 id="settings-modal-title" className="font-display text-base font-bold text-[#f1f3f5]">
+        <div className="flex items-center justify-between border-b border-[#26272c] px-5 py-4">
+          <h2 id="settings-modal-title" className="font-display text-base font-bold text-[#f4f4f5]">
             Studio Settings
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close settings"
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#2a2f3c] bg-[#171a21] text-[#9098a9] hover:text-white"
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#26272c] bg-[#1b1c21] text-[#a1a1aa] hover:text-white"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" strokeWidth={1.5} />
           </button>
         </div>
 
         <div className="space-y-5 p-5">
           {/* Prominent Replay Tutorial Action */}
-          <div className="space-y-2.5 rounded-xl border border-indigo-400/40 bg-indigo-500/10 p-4">
-            <p className="text-xs font-semibold text-indigo-300">Need a refresher?</p>
-            <p className="text-xs leading-relaxed text-[#d4dae4]">
-              Replay the animated 5-step walkthrough covering free API keys, 1-Click Beginner Mode, poses, lip-sync, and video export.
+          <div className="space-y-2.5 rounded-xl border border-[#2e2f36] bg-[#1b1c21] p-4">
+            <p className="text-xs font-semibold text-[#f4f4f5]">Need a refresher?</p>
+            <p className="text-xs leading-relaxed text-[#a1a1aa]">
+              Replay the 5-step walkthrough covering free API keys, Auto-Studio, poses, lip-sync, and video export.
             </p>
             <div className="flex flex-col gap-2">
               <button
@@ -76,10 +76,10 @@ export function SettingsModal({
                   onClose();
                   onLaunchTutorial();
                 }}
-                className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#6366f1] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#818cf8]"
+                className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#f4f4f5] px-4 py-2.5 text-xs font-semibold text-[#0d0e11] hover:bg-white"
               >
-                <Sparkles className="h-4 w-4" />
-                View Animated Tutorial / Quick-Start Guide
+                <Clapperboard className="h-4 w-4" strokeWidth={1.5} />
+                View Quick-Start Walkthrough
               </button>
               {onReplayIntro && (
                 <button
@@ -88,9 +88,9 @@ export function SettingsModal({
                     onClose();
                     onReplayIntro();
                   }}
-                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#3a4254] bg-[#171a21] px-4 py-2 text-xs font-semibold text-[#e2e8f0] hover:border-indigo-400 hover:text-white"
+                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#2e2f36] bg-[#141519] px-4 py-2 text-xs font-semibold text-[#e4e4e7] hover:border-[#3f4048] hover:text-white"
                 >
-                  <RotateCcw className="h-3.5 w-3.5 text-indigo-300" />
+                  <RotateCcw className="h-3.5 w-3.5 text-[#a1a1aa]" strokeWidth={1.5} />
                   Replay Intro
                 </button>
               )}
@@ -98,23 +98,23 @@ export function SettingsModal({
           </div>
 
           {/* Startup Toggle */}
-          <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-[#242833] bg-[#14171e] px-3.5 py-3">
+          <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-[#26272c] bg-[#1b1c21] px-3.5 py-3">
             <div>
-              <p className="text-xs font-semibold text-[#f1f3f5]">Auto-launch tutorial on startup</p>
-              <p className="text-[11px] text-[#8891a2]">Show the Quick-Start guide when opening InkFrame Studio.</p>
+              <p className="text-xs font-semibold text-[#f4f4f5]">Auto-launch tutorial on startup</p>
+              <p className="text-[11px] text-[#a1a1aa]">Show the Quick-Start guide when opening InkFrame Studio.</p>
             </div>
             <input
               type="checkbox"
               checked={showTutorialOnStartup}
               onChange={(e) => onToggleTutorialOnStartup(e.target.checked)}
-              className="h-4 w-4 accent-[#6366f1]"
+              className="h-4 w-4 accent-[#f4f4f5]"
             />
           </label>
 
           {/* Default Subtitle Style */}
           <div className="space-y-2">
-            <span className="text-xs font-semibold text-[#c5cbd6]">Default Subtitle Style</span>
-            <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#0c0e13] p-1">
+            <span className="text-xs font-semibold text-[#d4d4d8]">Default Subtitle Style</span>
+            <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#0d0e11] p-1">
               {SUBTITLE_STYLES.map((st) => (
                 <button
                   key={st.id}
@@ -123,8 +123,8 @@ export function SettingsModal({
                   onClick={() => onSubtitleStyleChange(st.id)}
                   className={`rounded-md py-1.5 text-xs font-medium transition-colors ${
                     subtitleStyle === st.id
-                      ? 'bg-[#252a36] text-indigo-300'
-                      : 'text-[#8891a2] hover:text-white'
+                      ? 'bg-[#26272c] text-white'
+                      : 'text-[#a1a1aa] hover:text-white'
                   }`}
                 >
                   {st.label}
@@ -134,14 +134,14 @@ export function SettingsModal({
           </div>
 
           {/* Quick Links */}
-          <div className="flex items-center justify-between gap-2 border-t border-[#222630] pt-4">
+          <div className="flex items-center justify-between gap-2 border-t border-[#26272c] pt-4">
             <button
               type="button"
               onClick={() => {
                 onClose();
                 onOpenApiKeys();
               }}
-              className="rounded-lg border border-[#2c313d] bg-[#171a21] px-3.5 py-2 text-xs font-medium text-[#e2e6ed] hover:border-indigo-400"
+              className="rounded-lg border border-[#26272c] bg-[#1b1c21] px-3.5 py-2 text-xs font-medium text-[#e4e4e7] hover:border-[#3f4048]"
             >
               Manage API Keys
             </button>
@@ -152,9 +152,9 @@ export function SettingsModal({
                 onResetProject();
                 onClose();
               }}
-              className="flex items-center gap-1.5 rounded-lg border border-[#2c313d] bg-[#171a21] px-3.5 py-2 text-xs font-medium text-[#a5aebf] hover:border-red-500/40 hover:text-red-300"
+              className="flex items-center gap-1.5 rounded-lg border border-[#26272c] bg-[#1b1c21] px-3.5 py-2 text-xs font-medium text-[#a1a1aa] hover:border-rose-500/40 hover:text-rose-300"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
+              <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
               Reset Project
             </button>
           </div>

@@ -4,10 +4,10 @@ import {
   Dices,
   Download,
   FlipHorizontal2,
+  Layers,
   Loader2,
   Lock,
   Plus,
-  Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -289,33 +289,33 @@ export function TabCharacterMaker({
           <button
             type="button"
             onClick={handleRandomize}
-            className="studio-btn flex items-center gap-2 rounded-lg border border-[#2c313d] bg-[#181b22] px-3.5 py-2 text-xs font-medium text-[#e2e6ed] whitespace-nowrap hover:border-indigo-400"
+            className="studio-btn flex items-center gap-2 rounded-lg border border-[#26272c] bg-[#141519] px-3.5 py-2 text-xs font-medium text-[#e4e4e7] whitespace-nowrap hover:border-[#3f4048]"
           >
-            <Dices className="h-3.5 w-3.5 text-indigo-400" />
+            <Dices className="h-3.5 w-3.5 text-[#a1a1aa]" strokeWidth={1.5} />
             Randomize
           </button>
           <button
             type="button"
             onClick={() => void handleDownloadPng()}
-            className="studio-btn flex items-center gap-2 rounded-lg border border-[#2c313d] bg-[#181b22] px-3.5 py-2 text-xs font-medium text-[#e2e6ed] whitespace-nowrap hover:border-[#434a5c]"
+            className="studio-btn flex items-center gap-2 rounded-lg border border-[#26272c] bg-[#141519] px-3.5 py-2 text-xs font-medium text-[#e4e4e7] whitespace-nowrap hover:border-[#3f4048]"
           >
-            <Download className="h-3.5 w-3.5" />
+            <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
             Download PNG
           </button>
           <button
             type="button"
             onClick={() => void handleSaveCurrentSprite()}
-            className="studio-btn flex items-center gap-2 rounded-lg bg-[#6366f1] px-4 py-2 text-xs font-semibold text-white whitespace-nowrap hover:bg-[#818cf8]"
+            className="studio-btn flex items-center gap-2 rounded-lg bg-[#f4f4f5] px-4 py-2 text-xs font-semibold text-[#0d0e11] whitespace-nowrap hover:bg-white"
           >
-            <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+            <Plus className="h-3.5 w-3.5" strokeWidth={2} />
             Send to Stage
           </button>
         </div>
       </div>
 
       {queueStatus.busy && queueStatus.message && (
-        <div className="flex items-center gap-2.5 rounded-xl border border-indigo-400/40 bg-indigo-500/10 px-4 py-2.5 text-xs text-indigo-200">
-          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-indigo-400" />
+        <div className="flex items-center gap-2.5 rounded-xl border border-[#2e2f36] bg-[#141519] px-4 py-2.5 text-xs text-[#d4d4d8]">
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#e4e4e7]" strokeWidth={1.5} />
           <span className="font-medium tabular-nums">{queueStatus.message}</span>
         </div>
       )}
@@ -368,13 +368,13 @@ export function TabCharacterMaker({
               )}
 
               {aiPortraitUrl && (
-                <div className="absolute right-2.5 top-2.5 z-10 flex items-center gap-1 rounded-md border border-white/15 bg-black/75 p-0.5 backdrop-blur-xs">
+                <div className="absolute right-2.5 top-2.5 z-10 flex items-center gap-1 rounded-md border border-white/15 bg-black/80 p-0.5">
                   <button
                     type="button"
                     aria-pressed={previewLayer === 'sprite'}
                     onClick={() => setPreviewLayer('sprite')}
                     className={`rounded px-2 py-0.5 text-[10px] font-semibold ${
-                      previewLayer === 'sprite' ? 'bg-[#6366f1] text-white' : 'text-[#cbd5e1]'
+                      previewLayer === 'sprite' ? 'bg-[#f4f4f5] text-[#0d0e11]' : 'text-[#a1a1aa]'
                     }`}
                   >
                     2D Sprite
@@ -384,7 +384,7 @@ export function TabCharacterMaker({
                     aria-pressed={previewLayer === 'ai'}
                     onClick={() => setPreviewLayer('ai')}
                     className={`rounded px-2 py-0.5 text-[10px] font-semibold ${
-                      previewLayer === 'ai' ? 'bg-[#6366f1] text-white' : 'text-[#cbd5e1]'
+                      previewLayer === 'ai' ? 'bg-[#f4f4f5] text-[#0d0e11]' : 'text-[#a1a1aa]'
                     }`}
                   >
                     AI Portrait
@@ -393,24 +393,24 @@ export function TabCharacterMaker({
               )}
 
               {generating && (
-                <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-[#0c0d10]/85 px-6 text-center backdrop-blur-xs">
-                  <Loader2 className="h-8 w-8 animate-spin text-indigo-400" />
-                  <p className="text-sm font-medium text-[#f1f3f5]">
+                <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-[#0d0e11]/90 px-6 text-center">
+                  <Loader2 className="h-7 w-7 animate-spin text-[#f4f4f5]" strokeWidth={1.5} />
+                  <p className="text-sm font-medium text-[#f4f4f5]">
                     {queueStatus.message || `Illustrating ${activeExpression.shortLabel} anime portrait...`}
                   </p>
                 </div>
               )}
 
               {savedToast && (
-                <div className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 rounded-md border border-indigo-400/40 bg-[#0c0d10]/90 px-3 py-1.5 text-xs font-medium text-indigo-300">
+                <div className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 rounded-md border border-[#3f4048] bg-[#141519]/95 px-3 py-1.5 text-xs font-medium text-[#f4f4f5]">
                   {savedToast}
                 </div>
               )}
             </div>
 
             {/* Stage Controls Strip */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#272b35] bg-[#14161b] px-4 py-3">
-              <div className="flex items-center gap-1 rounded-lg bg-[#0d0f13] p-1">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#26272c] bg-[#141519] px-4 py-3">
+              <div className="flex items-center gap-1 rounded-lg bg-[#0d0e11] p-1">
                 {(
                   [
                     { id: 'dark-sky', label: 'Dark Sky' },
@@ -430,7 +430,7 @@ export function TabCharacterMaker({
                       avatarConfig.backgroundMode === mode.id
                         ? mode.id === 'chroma'
                           ? 'bg-[#00FF00] font-semibold text-[#052e05]'
-                          : 'bg-[#262b36] text-[#f1f3f5]'
+                          : 'bg-[#26272c] text-[#f4f4f5]'
                         : 'text-[#8c95a6] hover:text-[#e2e6ed]'
                     }`}
                   >
@@ -445,22 +445,22 @@ export function TabCharacterMaker({
                 onClick={() => updateAvatar({ flipHorizontal: !avatarConfig.flipHorizontal })}
                 className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
                   avatarConfig.flipHorizontal
-                    ? 'border-indigo-400 bg-indigo-500/15 text-indigo-300'
-                    : 'border-[#2c313d] bg-[#181b22] text-[#b0b7c4] hover:text-[#f1f3f5]'
+                    ? 'border-white/50 bg-white/10 text-white'
+                    : 'border-[#26272c] bg-[#18191e] text-[#a1a1aa] hover:text-[#f4f4f5]'
                 }`}
               >
-                <FlipHorizontal2 className="h-3.5 w-3.5" />
+                <FlipHorizontal2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                 Flip
               </button>
             </div>
           </div>
 
           {/* Base Character Reference Uploader */}
-          <div className="rounded-xl border border-[#272b35] bg-[#14161b] p-4">
+          <div className="rounded-xl border border-[#26272c] bg-[#141519] p-4">
             <div className="mb-3 flex items-center justify-between gap-2">
               <div>
-                <h2 className="text-sm font-semibold text-[#f1f3f5]">Base Character Reference</h2>
-                <p className="text-xs text-[#8891a2]">
+                <h2 className="text-sm font-semibold text-[#f4f4f5]">Base Character Reference</h2>
+                <p className="text-xs text-[#a1a1aa]">
                   Optional image reference sent with paid Gemini/OpenAI generations.
                 </p>
               </div>
@@ -472,7 +472,7 @@ export function TabCharacterMaker({
                   onReferenceChange(captured);
                   showNotice('Locked current anime portrait as reference');
                 }}
-                className="rounded-md border border-[#2c313d] bg-[#1b1f27] px-2.5 py-1.5 text-[11px] font-medium text-[#d4dae4] whitespace-nowrap transition-colors hover:border-indigo-400/60"
+                className="rounded-md border border-[#26272c] bg-[#1b1c21] px-2.5 py-1.5 text-[11px] font-medium text-[#d4d4d8] whitespace-nowrap transition-colors hover:border-[#3f4048]"
               >
                 Lock Current
               </button>
@@ -516,15 +516,15 @@ export function TabCharacterMaker({
                 }}
                 className={`flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed px-4 py-5 text-center transition-colors ${
                   isDragging
-                    ? 'border-indigo-400 bg-indigo-500/10'
-                    : 'border-[#333947] bg-[#0e1015] hover:border-[#4c5569]'
+                    ? 'border-white/50 bg-white/10'
+                    : 'border-[#2e2f36] bg-[#0d0e11] hover:border-[#4b4d58]'
                 }`}
               >
-                <Upload className="h-5 w-5 text-[#8891a2]" />
-                <p className="text-xs font-medium text-[#d4dae4]">
+                <Upload className="h-5 w-5 text-[#a1a1aa]" strokeWidth={1.5} />
+                <p className="text-xs font-medium text-[#e4e4e7]">
                   Drag &amp; drop a reference face, or click to browse
                 </p>
-                <p className="text-[11px] text-[#6d7688]">PNG, JPG, or WebP</p>
+                <p className="text-[11px] text-[#71717a]">PNG, JPG, or WebP</p>
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -540,12 +540,12 @@ export function TabCharacterMaker({
         {/* Right: Expressions, Custom Pose, Anchor Editor & Attributes */}
         <div className="space-y-5 xl:col-span-6">
           {/* Expressions & Generate */}
-          <div className="space-y-3 rounded-xl border border-[#272b35] bg-[#14161b] p-4">
+          <div className="space-y-3 rounded-xl border border-[#26272c] bg-[#141519] p-4">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-[#f1f3f5]">
+              <h2 className="text-sm font-semibold text-[#f4f4f5]">
                 Anime Expression &amp; Acting Preset
               </h2>
-              <span className="font-mono text-[11px] tabular-nums text-[#8891a2]">
+              <span className="font-mono text-[11px] tabular-nums text-[#a1a1aa]">
                 Seed #{seed}
               </span>
             </div>
@@ -561,8 +561,8 @@ export function TabCharacterMaker({
                     onClick={() => updateAvatar({ expression: expr.id as ExpressionId })}
                     className={`rounded-lg border px-3 py-2.5 text-left text-xs font-medium transition-colors ${
                       active
-                        ? 'border-indigo-400 bg-indigo-500/15 text-indigo-300'
-                        : 'border-[#282d38] bg-[#0e1015] text-[#c5cbd6] hover:border-[#3e4556] hover:text-[#f1f3f5]'
+                        ? 'border-white/50 bg-white/10 text-white'
+                        : 'border-[#26272c] bg-[#0d0e11] text-[#a1a1aa] hover:border-[#3f4048] hover:text-[#f4f4f5]'
                     }`}
                   >
                     {expr.label}
@@ -573,23 +573,23 @@ export function TabCharacterMaker({
 
             <div className="grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-3">
               <label className="flex flex-col gap-1 sm:col-span-2">
-                <span className="text-xs font-medium text-[#b0b7c4]">Custom Pose / Action</span>
+                <span className="text-xs font-medium text-[#a1a1aa]">Custom Pose / Action</span>
                 <input
                   type="text"
                   value={customPose}
                   onChange={(e) => setCustomPose(e.target.value)}
                   placeholder="e.g. Looking over shoulder in rain, golden sparks..."
-                  className="h-10 rounded-lg border border-[#2c313d] bg-[#0e1015] px-3 text-xs text-[#f1f3f5] placeholder-[#555d6e]"
+                  className="h-10 rounded-lg border border-[#26272c] bg-[#0d0e11] px-3 text-xs text-[#f4f4f5] placeholder-[#52525b]"
                 />
               </label>
               <label className="flex flex-col gap-1">
-                <span className="text-xs font-medium text-[#b0b7c4]">Seed Lock</span>
+                <span className="text-xs font-medium text-[#a1a1aa]">Seed Lock</span>
                 <input
                   type="number"
                   min={1}
                   value={seed}
                   onChange={(e) => onSeedChange(Math.max(1, Number(e.target.value) || 100000))}
-                  className="h-10 rounded-lg border border-[#2c313d] bg-[#0e1015] px-3 font-mono text-xs tabular-nums text-indigo-300"
+                  className="h-10 rounded-lg border border-[#26272c] bg-[#0d0e11] px-3 font-mono text-xs tabular-nums text-[#e4e4e7]"
                 />
               </label>
             </div>
@@ -598,12 +598,12 @@ export function TabCharacterMaker({
               type="button"
               onClick={() => void handleGenerateAnimePortrait()}
               disabled={generating}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#6366f1] px-4 py-2.5 text-xs font-semibold text-white whitespace-nowrap transition-colors hover:bg-[#818cf8] disabled:opacity-60"
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#f4f4f5] px-4 py-2.5 text-xs font-semibold text-[#0d0e11] whitespace-nowrap transition-colors hover:bg-white disabled:opacity-60"
             >
               {generating ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />
               ) : (
-                <Sparkles className="h-4 w-4" />
+                <Layers className="h-4 w-4" strokeWidth={1.5} />
               )}
               {isPaidAiActive
                 ? `Generate HD Anime Portrait (${settings.activeImageProvider})`
@@ -611,16 +611,16 @@ export function TabCharacterMaker({
             </button>
 
             {errorMsg && (
-              <div className="flex items-start justify-between gap-2 rounded-lg border border-indigo-500/35 bg-indigo-950/35 px-3 py-2 text-xs text-indigo-200">
+              <div className="flex items-start justify-between gap-2 rounded-lg border border-amber-500/30 bg-[#1a1612] px-3 py-2 text-xs text-amber-200">
                 <span className="flex items-start gap-1.5">
-                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-400" />
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" strokeWidth={1.5} />
                   {errorMsg}
                 </span>
                 <button
                   type="button"
                   disabled={generating}
                   onClick={() => void handleGenerateAnimePortrait()}
-                  className="shrink-0 rounded border border-indigo-400/40 px-2 py-0.5 text-[11px] font-semibold text-indigo-200 hover:bg-indigo-500/20"
+                  className="shrink-0 rounded border border-amber-400/40 px-2 py-0.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/15"
                 >
                   Retry
                 </button>
@@ -746,8 +746,8 @@ export function TabCharacterMaker({
                           onClick={() => row.onPick(s.hex)}
                           className={`h-6 w-6 rounded-md border transition-transform hover:scale-110 ${
                             active
-                              ? 'border-white ring-2 ring-indigo-500'
-                              : 'border-[#333947]'
+                              ? 'border-white ring-2 ring-white/50'
+                              : 'border-[#3f4048]'
                           }`}
                           style={{ backgroundColor: s.hex }}
                         />
@@ -758,24 +758,24 @@ export function TabCharacterMaker({
               ))}
             </div>
 
-            <label className="flex flex-col gap-1.5 border-t border-[#222630] pt-3">
-              <span className="text-xs font-medium text-[#c5cbd6]">Editable Character Anchor Prompt</span>
+            <label className="flex flex-col gap-1.5 border-t border-[#26272c] pt-3">
+              <span className="text-xs font-medium text-[#d4d4d8]">Editable Character Anchor Prompt</span>
               <textarea
                 rows={2}
                 value={effectiveAnchor}
                 onChange={(e) => onCharacterAnchorChange(e.target.value)}
-                className="w-full resize-none rounded-lg border border-[#2c313d] bg-[#0e1015] p-2.5 font-mono text-[11px] leading-relaxed text-[#e2e6ed]"
+                className="w-full resize-none rounded-lg border border-[#26272c] bg-[#0d0e11] p-2.5 font-mono text-[11px] leading-relaxed text-[#e4e4e7]"
               />
             </label>
           </div>
 
           {/* Locked Dark Anime Style Suffix */}
-          <div className="rounded-xl border border-[#272b35] bg-[#12141a] p-4">
-            <div className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-indigo-300">
-              <Lock className="h-3.5 w-3.5" />
+          <div className="rounded-xl border border-[#26272c] bg-[#141519] p-4">
+            <div className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-[#e4e4e7]">
+              <Lock className="h-3.5 w-3.5 text-[#a1a1aa]" strokeWidth={1.5} />
               Locked Dark Anime / Webtoon Style Suffix
             </div>
-            <p className="font-mono text-[11px] leading-relaxed text-[#9098a9]">
+            <p className="font-mono text-[11px] leading-relaxed text-[#a1a1aa]">
               {ART_STYLE_LOCK}
             </p>
           </div>

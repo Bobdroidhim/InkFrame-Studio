@@ -79,12 +79,16 @@ const VALID_POSES: VectorCharacterPose[] = [
   'low-angle-feet',
 ];
 
-const VALID_FRAMING: Array<'wide' | 'medium' | 'close-up' | 'over-the-shoulder' | 'low-angle'> = [
+type VectorCameraFraming = NonNullable<TimelineScene['cameraFraming']>;
+
+const VALID_FRAMING: VectorCameraFraming[] = [
   'wide',
   'medium',
   'close-up',
   'over-the-shoulder',
   'low-angle',
+  'two-shot',
+  'prop-insert',
 ];
 
 const VALID_CAMERAS: CameraMotionId[] = [
@@ -285,24 +289,59 @@ function inferTopicProfile(prompt: string): {
   return { kind: 'everyday', keyProp: 'coffee-cup', secondaryProp: 'trophy', actionNoun: 'strange twist' };
 }
 
+function mapRoomIdToBackgroundPreset(roomId: string): string {
+  const lower = (roomId || '').toLowerCase();
+  if (/exam|doctor|clinic|hospital|medical/.test(lower)) return 'hospital-corridor';
+  if (/school|hall|class|locker|office|boardroom|court/.test(lower)) return 'highschool-hallway';
+  if (/rooftop|roof|balcony/.test(lower)) return 'night-rooftop';
+  if (/street|alley|downtown|city|park|station/.test(lower)) return 'cyber-alley';
+  return 'suburban-street';
+}
+
 function inferSmartFraming(params: {
   rawFraming?: string;
   expression: ExpressionId;
   pose: VectorCharacterPose;
   hasPartner: boolean;
+  hasProp: boolean;
   index: number;
-}): 'wide' | 'medium' | 'close-up' | 'over-the-shoulder' | 'low-angle' {
+  prevFraming?: VectorCameraFraming;
+}): VectorCameraFraming {
+  let picked: VectorCameraFraming;
   if (
     params.rawFraming &&
-    VALID_FRAMING.includes(params.rawFraming as 'wide' | 'medium' | 'close-up' | 'over-the-shoulder' | 'low-angle')
+    VALID_FRAMING.includes(params.rawFraming as VectorCameraFraming)
   ) {
-    return params.rawFraming as 'wide' | 'medium' | 'close-up' | 'over-the-shoulder' | 'low-angle';
+    picked = params.rawFraming as VectorCameraFraming;
+  } else if (params.pose === 'low-angle-feet') {
+    picked = 'low-angle';
+  } else if (params.hasProp && params.index % 5 === 2) {
+    picked = 'prop-insert';
+  } else if (params.expression === 'shocked' || params.expression === 'angry') {
+    picked = 'close-up';
+  } else if (params.hasPartner && params.index % 3 === 1) {
+    picked = params.index % 2 === 0 ? 'two-shot' : 'over-the-shoulder';
+  } else if (params.index % 4 === 0 || params.pose === 'walking') {
+    picked = 'wide';
+  } else {
+    picked = 'medium';
   }
-  if (params.pose === 'low-angle-feet') return 'low-angle';
-  if (params.expression === 'shocked' || params.expression === 'angry') return 'close-up';
-  if (params.hasPartner && params.index % 3 === 1) return 'over-the-shoulder';
-  if (params.index % 4 === 0 || params.pose === 'walking') return 'wide';
-  return 'medium';
+
+  // Guarantee no two consecutive scenes share the exact same camera framing
+  if (params.prevFraming && picked === params.prevFraming) {
+    const candidates: VectorCameraFraming[] = [
+      ...(params.hasPartner ? (['two-shot', 'over-the-shoulder'] as VectorCameraFraming[]) : []),
+      ...(params.hasProp ? (['prop-insert'] as VectorCameraFraming[]) : []),
+      'close-up',
+      'medium',
+      'wide',
+      'low-angle',
+    ];
+    picked =
+      candidates.find((c) => c !== params.prevFraming) ||
+      VALID_FRAMING[(VALID_FRAMING.indexOf(picked) + 1) % VALID_FRAMING.length];
+  }
+  return picked;
 }
 
 function buildLocalVectorBatch(params: {
@@ -331,7 +370,7 @@ function buildLocalVectorBatch(params: {
     otherPose?: VectorCharacterPose;
     otherCast?: string;
     prop: string;
-    framing: 'wide' | 'medium' | 'close-up' | 'over-the-shoulder' | 'low-angle';
+    framing: VectorCameraFraming;
     camera: CameraMotionId;
     expr: ExpressionId;
     lookAt: VectorScenePlacement['lookAt'];
@@ -340,7 +379,7 @@ function buildLocalVectorBatch(params: {
   }> = [
     {
       title: 'Morning Gone Sideways',
-      narration: `You wake up expecting zero drama, right before ${shortTopic} hits your morning.`,
+      narration: `You wake up expecting zero drama, right before ${shortTopic} flips your whole morning upside down.`,
       pose: 'shocked',
       prop: topic.secondaryProp,
       framing: 'wide',
@@ -352,12 +391,12 @@ function buildLocalVectorBatch(params: {
     },
     {
       title: 'Quick Reality Check',
-      narration: `You blink twice and grab your notes, praying nobody else notices yet.`,
+      narration: `You blink twice and grab your notes, praying nobody else in the room notices yet.`,
       pose: 'pointing',
       otherPose: 'standing',
       otherCast: friend,
       prop: topic.keyProp,
-      framing: 'medium',
+      framing: 'two-shot',
       camera: 'zoom-in',
       expr: 'talking',
       lookAt: 'prop',
@@ -365,7 +404,7 @@ function buildLocalVectorBatch(params: {
     },
     {
       title: 'Overhearing the Rumor',
-      narration: `${friendName} leans over and whispers that everyone saw the whole thing happen.`,
+      narration: `${friendName} leans over and whispers that everyone already saw the whole thing happen live.`,
       pose: 'standing',
       otherPose: 'pointing',
       otherCast: friend,
@@ -379,7 +418,7 @@ function buildLocalVectorBatch(params: {
     },
     {
       title: 'Sneaking Down the Hall',
-      narration: `Every step squeaks across the floor while you race to beat the clock.`,
+      narration: `Every step squeaks across the floor while you race to beat the morning clock.`,
       pose: 'low-angle-feet',
       prop: 'none',
       framing: 'low-angle',
@@ -403,11 +442,11 @@ function buildLocalVectorBatch(params: {
       sfx: 'spark',
     },
     {
-      title: 'Sudden Close Call',
-      narration: `Your heart drops when a giant red alert pops right across your screen.`,
+      title: 'Sudden Red Alert',
+      narration: `Your heart drops the exact second a giant flashing alert fills your screen.`,
       pose: 'shocked',
       prop: 'laptop',
-      framing: 'close-up',
+      framing: 'prop-insert',
       camera: 'shake',
       expr: 'angry',
       lookAt: 'prop',
@@ -416,12 +455,12 @@ function buildLocalVectorBatch(params: {
     },
     {
       title: 'Sketching Plan B',
-      narration: `You huddle behind the desk and sketch out a ridiculous last-minute backup plan.`,
+      narration: `You huddle behind the desk and sketch out a ridiculous last-minute backup plan together.`,
       pose: 'sitting',
       otherPose: 'standing',
       otherCast: friend,
       prop: 'note',
-      framing: 'wide',
+      framing: 'two-shot',
       camera: 'pan-left',
       expr: 'pointing',
       lookAt: 'prop',
@@ -430,7 +469,7 @@ function buildLocalVectorBatch(params: {
     },
     {
       title: 'Testing the Volume',
-      narration: `One tiny test goes sideways and echoes straight through the whole building.`,
+      narration: `One tiny test goes way too loud and echoes straight through every hallway.`,
       pose: 'pointing',
       prop: topic.kind === 'school' ? 'chalkboard' : 'megaphone',
       framing: 'close-up',
@@ -442,7 +481,7 @@ function buildLocalVectorBatch(params: {
     },
     {
       title: 'Face-to-Face Standoff',
-      narration: `${authorityName} locks eyes with you across the desk, waiting for one honest answer.`,
+      narration: `${authorityName} locks eyes with you across the desk, waiting for one honest explanation.`,
       pose: 'standing',
       otherPose: 'pointing',
       otherCast: authority,
@@ -455,7 +494,7 @@ function buildLocalVectorBatch(params: {
     },
     {
       title: 'Racing Out the Door',
-      narration: `Instead of freezing up, ${heroName} sprints toward the exit with seconds left.`,
+      narration: `Instead of freezing up, ${heroName} sprints toward the exit with seconds left on the timer.`,
       pose: 'walking',
       prop: 'radio-notes',
       framing: 'wide',
@@ -466,12 +505,12 @@ function buildLocalVectorBatch(params: {
     },
     {
       title: 'Unlikely Breakthrough',
-      narration: `Right when everything should crash, the weirdest detail flips in your favor.`,
+      narration: `Right when everything should crash, the weirdest detail flips completely in your favor.`,
       pose: 'pointing',
       otherPose: 'shocked',
       otherCast: friend,
       prop: 'trophy',
-      framing: 'medium',
+      framing: 'prop-insert',
       camera: 'crash-zoom',
       expr: 'laughing',
       lookAt: 'prop',
@@ -480,7 +519,7 @@ function buildLocalVectorBatch(params: {
     },
     {
       title: 'The Honest Aftermath',
-      narration: `You catch your breath and realize ${shortTopic} actually taught you something real.`,
+      narration: `You finally catch your breath and realize ${shortTopic} taught you something unforgettable.`,
       pose: 'standing',
       otherPose: 'standing',
       otherCast: friend,
@@ -493,10 +532,10 @@ function buildLocalVectorBatch(params: {
     },
     {
       title: 'Group Chat Blowup',
-      narration: `Before dinner even hits, forty messages stack up asking how you survived today.`,
+      narration: `Before dinner even hits, forty messages pop up asking how you survived the afternoon.`,
       pose: 'sitting',
       prop: 'phone',
-      framing: 'close-up',
+      framing: 'prop-insert',
       camera: 'zoom-in',
       expr: 'laughing',
       lookAt: 'prop',
@@ -505,7 +544,7 @@ function buildLocalVectorBatch(params: {
     },
     {
       title: 'Plot Twist on the Steps',
-      narration: `Walking back outside, you spot one last clue waiting right beside your shoes.`,
+      narration: `Stepping outside, you spot one last bright sticky clue waiting beside your shoes.`,
       pose: 'low-angle-feet',
       prop: 'note',
       framing: 'low-angle',
@@ -517,12 +556,12 @@ function buildLocalVectorBatch(params: {
     },
     {
       title: 'Counting the Damage',
-      narration: `Between the bill and the cleanup, tomorrow definitely needs a smarter rulebook.`,
+      narration: `Between the cleanup and the chaos, tomorrow definitely needs a much smarter rulebook.`,
       pose: 'sitting',
       otherPose: 'standing',
       otherCast: authority,
       prop: 'money-bag',
-      framing: 'over-the-shoulder',
+      framing: 'two-shot',
       camera: 'pull-out',
       expr: 'sad',
       lookAt: 'speaker',
@@ -530,7 +569,7 @@ function buildLocalVectorBatch(params: {
     },
     {
       title: 'Rule Number One',
-      narration: `From now on you double-check the fine print before saying yes to anything.`,
+      narration: `From now on you always read every single line before saying yes to anything.`,
       pose: 'pointing',
       prop: 'briefcase',
       framing: 'medium',
@@ -553,16 +592,16 @@ function buildLocalVectorBatch(params: {
 
     let narration = template.narration;
     if (isFirst) {
-      narration = `What if ${shortTopic}? On day one you laugh it off—until noon.`;
+      narration = `What if ${shortTopic}? On day one you laugh it off—until noon hits hard.`;
     } else if (isLast) {
       narration = `By the final bell, you master the chaos and never take normal mornings lightly.`;
     } else if (cycle > 0) {
-      narration = `Round ${cycle + 1} raises the stakes: ${narration.charAt(0).toLowerCase()}${narration.slice(1)}`;
+      narration = `Later that afternoon, ${narration.charAt(0).toLowerCase()}${narration.slice(1)}`;
     }
 
     const heroPose: VectorCharacterPose = isLast ? 'standing' : template.pose;
     const heroExpr: ExpressionId = isLast ? 'talking' : template.expr;
-    const framing = isLast ? 'wide' : template.framing;
+    const framing: VectorCameraFraming = isLast ? 'wide' : template.framing;
 
     const placements: VectorScenePlacement[] = [
       {
@@ -576,14 +615,14 @@ function buildLocalVectorBatch(params: {
         lookAt: isLast ? 'center' : template.lookAt,
       },
     ];
-    if (template.otherCast && framing !== 'low-angle' && framing !== 'close-up') {
+    if (template.otherCast && framing !== 'low-angle' && framing !== 'close-up' && framing !== 'prop-insert') {
       placements.push({
         castId: template.otherCast,
         pose: template.otherPose || 'standing',
         xPercent: 22,
         scale: 0.96,
         flip: true,
-        talking: template.lookAt === 'speaker',
+        talking: false,
         expression: heroExpr === 'laughing' ? 'shocked' : 'talking',
         lookAt: 'speaker',
       });
@@ -615,7 +654,7 @@ interface RawVectorSceneSpec {
   chapterTitle: string;
   narration: string;
   roomId: string;
-  cameraFraming?: 'wide' | 'medium' | 'close-up' | 'over-the-shoulder' | 'low-angle';
+  cameraFraming?: VectorCameraFraming;
   cameraMotion?: CameraMotionId;
   propId?: string;
   propLabel?: string;
@@ -630,7 +669,8 @@ function hydrateVectorScene(
   index: number,
   totalScenes: number,
   bible: VectorStoryBible,
-  rooms: VectorRoomAsset[]
+  rooms: VectorRoomAsset[],
+  prevFraming?: VectorCameraFraming
 ): TimelineScene {
   const narration = (raw.narration || 'You stare at the room in front of you, wondering what comes next.').trim();
   const durationSec = durationFrom145Wpm(narration);
@@ -678,7 +718,9 @@ function hydrateVectorScene(
     expression: primaryExpr,
     pose: placements[0]?.pose || 'standing',
     hasPartner,
+    hasProp: propId !== 'none',
     index,
+    prevFraming,
   });
   const camMotion = VALID_CAMERAS.includes(raw.cameraMotion as CameraMotionId)
     ? raw.cameraMotion!
@@ -699,6 +741,17 @@ function hydrateVectorScene(
   );
   const act = bible.acts[actIdx];
 
+  const derivedMotion =
+    placements[0]?.pose === 'walking'
+      ? index % 2 === 0
+        ? 'walk-left-right'
+        : 'walk-right-left'
+      : framing === 'close-up'
+      ? 'close-up-step-in'
+      : framing === 'wide'
+      ? 'step-back'
+      : 'stand-idle';
+
   return {
     id: `vscene-${Date.now()}-${index}`,
     chapterNumber: index + 1,
@@ -706,13 +759,14 @@ function hydrateVectorScene(
     chapterTitle: (raw.chapterTitle || `Beat ${index + 1}`).trim(),
     narration,
     expression: primaryExpr,
-    backgroundPreset: 'suburban-street',
+    backgroundPreset: mapRoomIdToBackgroundPreset(room?.id || ''),
     backgroundUrl: roomUrl,
     spriteUrl: roomUrl,
     spriteOpenUrl: roomUrl,
     durationSec,
     cameraMotion: camMotion,
     cameraFraming: framing,
+    characterMotion: derivedMotion,
     characterX: placements[0]?.xPercent ?? 0,
     characterScale: placements[0]?.scale ?? 1,
     flipHorizontal: Boolean(placements[0]?.flip),
@@ -893,9 +947,22 @@ Keep cast to 3-4 distinct characters and rooms to 4-6 unique reusable locations.
             })),
             usedAi: true,
           };
+          if (!bible) {
+            throw new Error(
+              `The active ${settings.activeTextProvider} model returned invalid story JSON.`
+            );
+          }
+        } else {
+          throw new Error(
+            `The active ${settings.activeTextProvider} model did not return valid rooms JSON.`
+          );
         }
-      } catch {
-        // Fall back smoothly to deterministic storytime bible
+      } catch (aiErr) {
+        const msg = aiErr instanceof Error ? aiErr.message : String(aiErr);
+        callbacks?.onStepState?.(0, 'error', `AI Bible error: ${msg}`);
+        throw new Error(
+          `AI Story Bible failed (${settings.activeTextProvider}): ${msg}`
+        );
       }
     }
 
@@ -1011,17 +1078,17 @@ Keep cast to 3-4 distinct characters and rooms to 4-6 unique reusable locations.
     "chapterTitle": "3-5 word scene title",
     "narration": "punchy second-person 'you...' narration, 11-18 words (~145 wpm)",
     "roomId": "one of: ${roomList}",
-    "cameraFraming": "wide"|"medium"|"close-up"|"over-the-shoulder"|"low-angle",
+            "cameraFraming": "wide"|"medium"|"close-up"|"over-the-shoulder"|"low-angle"|"two-shot"|"prop-insert",
     "cameraMotion": "zoom-in"|"pull-out"|"crash-zoom"|"pan-left"|"pan-right"|"shake"|"static",
     "propId": "exam-table"|"radio-notes"|"brick-castle"|"note"|"phone"|"money-bag"|"laptop"|"book"|"trophy"|"coffee-cup"|"megaphone"|"briefcase"|"chalkboard"|"none",
     "callout": "optional 2-3 word comic stamp or empty",
     "sfxCue": "whoosh"|"boom"|"rain"|"spark"|"none",
     "placements": [
-      {"castId":"${bible.cast[0]?.id || 'hero'}","pose":"standing"|"sitting"|"lying-down"|"pointing"|"shocked"|"walking"|"low-angle-feet","xPercent":-16,"flip":false,"talking":true,"expression":"talking"|"shocked"|"angry"|"sad"|"pointing"|"laughing"|"neutral","lookAt":"center"|"left"|"right"|"prop"|"speaker"|"movement"}
+      {"castId":"${bible.cast[0]?.id || 'hero'}","pose":"standing"|"sitting"|"lying-down"|"pointing"|"shocked"|"walking"|"low-angle-feet","xPercent":-16,"flip":false,"talking":true,"expression":"talking"|"shocked"|"angry"|"sad"|"pointing"|"laughing","lookAt":"center"|"left"|"right"|"prop"|"speaker"|"movement"}
     ]
   }
 ]
-Cast available: ${castList}. Never repeat consecutive cameraFraming—alternate wide, medium, close-up, over-the-shoulder, and low-angle cuts naturally.`;
+Cast available: ${castList}. Never repeat consecutive cameraFraming—alternate wide, medium, close-up, two-shot, prop-insert, over-the-shoulder, and low-angle cuts naturally.`;
           const raw = await callFreeAiWithBackoff(
             settings,
             batchSys,
@@ -1042,9 +1109,14 @@ Cast available: ${castList}. Never repeat consecutive cameraFraming—alternate 
                 })
               );
             }
+          } else {
+            throw new Error(`Invalid scene batch JSON returned by ${settings.activeTextProvider}.`);
           }
-        } catch {
-          // Graceful fallback to local batch so build never stalls
+        } catch (batchErr) {
+          await persistCheckpoint();
+          const msg = batchErr instanceof Error ? batchErr.message : String(batchErr);
+          callbacks?.onStepState?.(2, 'error', `Batch ${b + 1} paused: ${msg}`);
+          throw new Error(`AI Scene Batch ${b + 1}/${totalBatches} failed: ${msg}`);
         }
       }
 
@@ -1058,9 +1130,20 @@ Cast available: ${castList}. Never repeat consecutive cameraFraming—alternate 
           prompt,
         });
 
-      const hydrated = finalBatch.map((spec, offset) =>
-        hydrateVectorScene(spec, startIndex + offset, totalScenes, bible, rooms)
-      );
+      let prevFraming: VectorCameraFraming | undefined =
+        existingScenes[existingScenes.length - 1]?.cameraFraming;
+      const hydrated = finalBatch.map((spec, offset) => {
+        const nextScene = hydrateVectorScene(
+          spec,
+          startIndex + offset,
+          totalScenes,
+          bible,
+          rooms,
+          prevFraming
+        );
+        prevFraming = nextScene.cameraFraming;
+        return nextScene;
+      });
       existingScenes.push(...hydrated);
 
       checkpoint.vectorScenes = existingScenes;
@@ -1071,6 +1154,21 @@ Cast available: ${castList}. Never repeat consecutive cameraFraming—alternate 
       if (b < totalBatches - 1 && canUseAiText) {
         await sleepWithAbort(Math.min(2500, rateLimitDelayMs), signal);
       }
+    }
+
+    // Keep 1m builds cleanly scaled near ~60s total runtime
+    if (lengthMinutes <= 1 && existingScenes.length > 0) {
+      const currentTotal = existingScenes.reduce((s, sc) => s + sc.durationSec, 0);
+      if (currentTotal > 0 && Math.abs(currentTotal - 60) > 4) {
+        const factor = 60 / currentTotal;
+        for (let idx = 0; idx < existingScenes.length; idx++) {
+          existingScenes[idx] = {
+            ...existingScenes[idx],
+            durationSec: Math.max(3.2, Math.min(6.8, Math.round(existingScenes[idx].durationSec * factor * 10) / 10)),
+          };
+        }
+      }
+      checkpoint.vectorScenes = existingScenes;
     }
 
     checkpoint.completedStep = 3;
@@ -1246,7 +1344,7 @@ export async function regenerateSingleVectorScene(params: {
   "chapterTitle": "3-5 word title",
   "narration": "punchy second-person 'you...' beat (12-20 words)",
   "roomId": "one of: ${roomList}",
-  "cameraFraming": "wide"|"medium"|"close-up"|"over-the-shoulder"|"low-angle",
+  "cameraFraming": "wide"|"medium"|"close-up"|"over-the-shoulder"|"low-angle"|"two-shot"|"prop-insert",
   "cameraMotion": "zoom-in"|"pull-out"|"crash-zoom"|"pan-left"|"pan-right"|"shake",
   "propId": "exam-table"|"radio-notes"|"brick-castle"|"note"|"phone"|"money-bag"|"laptop"|"book"|"trophy"|"coffee-cup"|"megaphone"|"briefcase"|"chalkboard"|"none",
   "callout": "optional 2-3 word comic stamp",
@@ -1268,7 +1366,8 @@ Cast: ${castList}`;
           scene.chapterNumber - 1,
           story.scenes.length,
           bible,
-          rooms
+          rooms,
+          scene.cameraFraming
         );
         return {
           ...hydrated,

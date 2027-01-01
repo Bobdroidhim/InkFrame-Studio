@@ -2,22 +2,25 @@ import { ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
   Circle,
+  Clapperboard,
   Clock,
   Dices,
   Download,
   Film,
   KeyRound,
+  Layers,
   Loader2,
-  Lock,
+  Mic,
   Play,
   RefreshCw,
   RotateCcw,
-  Sparkles,
+  ShieldCheck,
   Square,
   Upload,
   Video,
-  Wand2,
+  Volume2,
 } from 'lucide-react';
 import {
   DURATION_PRESETS,
@@ -42,6 +45,7 @@ import {
   StudioAsset,
   VisualRenderMode,
 } from '../types/studio';
+import type { VaultApiKey } from '../types/vault';
 import {
   ANIME_STYLE_SUFFIX,
   PollinationsQueueStatus,
@@ -67,6 +71,7 @@ import {
 } from '../lib/indexedDb';
 import { POSE_PACK_SPECS, runAutoBuildOrchestrator } from '../lib/autoBuildPipeline';
 import { runVectorDirectorPipeline } from '../lib/vectorDirectorPipeline';
+import { testKeyAndModelPing } from '../lib/keyTester';
 import {
   ThumbnailStyleId,
   buildAutoThumbnailHook,
@@ -89,6 +94,8 @@ interface BeginnerAutoStudioProps {
   onOpenTimeline: () => void;
   onOpenExport: () => void;
   savedKeyCount?: number;
+  apiKeys?: VaultApiKey[];
+  onUpdateKeyStatus?: (keyId: string, status: VaultApiKey['status'], statusMessage: string) => void;
   onOpenApiKeys?: () => void;
   onSwitchCreatorMode?: (freeOffline: boolean) => void;
   onToast?: (toast: { title: string; detail?: string; variant?: ToastVariant }) => void;
@@ -102,6 +109,51 @@ interface BuildStepCard {
   status: BuildStepStatus;
 }
 
+type CreatorPresetStyle = 'anime-cutout' | 'vector-storytime' | 'explainer' | 'custom-art';
+type VoiceChoiceMode = 'device' | 'upload' | 'record';
+
+const CREATOR_PRESET_CARDS: Array<{
+  id: CreatorPresetStyle;
+  label: string;
+  tag: string;
+  desc: string;
+  renderMode: VisualRenderMode;
+  styleId: HandDrawnStyleId;
+}> = [
+  {
+    id: 'anime-cutout',
+    label: 'Anime Cutout',
+    tag: '2D Expressive',
+    desc: 'Crisp anime sprites, speed lines & bold camera cuts.',
+    renderMode: 'anime-cutout',
+    styleId: 'manhwa',
+  },
+  {
+    id: 'vector-storytime',
+    label: 'Vector Storytime',
+    tag: 'Multi-Cast Puppets',
+    desc: 'Jointed cast puppets, 7 camera angles & auto props.',
+    renderMode: 'vector-puppet',
+    styleId: 'webcomic',
+  },
+  {
+    id: 'explainer',
+    label: 'Stick-Figure Explainer',
+    tag: 'Fast Story Beats',
+    desc: 'Punchy visual props, chalkboard cuts & crisp beats.',
+    renderMode: 'vector-puppet',
+    styleId: 'flash',
+  },
+  {
+    id: 'custom-art',
+    label: 'Custom Art',
+    tag: 'Upload PNGs',
+    desc: 'Animate your own sprites & backdrops on Timeline.',
+    renderMode: 'anime-cutout',
+    styleId: 'manhwa',
+  },
+];
+
 const COMPLETE_AI_PROMPTS = [
   'A lone courier named Kai discovers he can freeze raindrops in midair during a city-wide blackout and uncovers an orbital conspiracy hunting anyone with anomalous bloodlines.',
   'An ordinary transfer student hears encrypted countdown whispers inside fluorescent hallways until a broken mirror wakes an ancient shrine spirit inside her shadow.',
@@ -112,59 +164,19 @@ const COMPLETE_AI_PROMPTS = [
 function createInitialSteps(visualMode: VisualRenderMode = 'anime-cutout'): BuildStepCard[] {
   if (visualMode === 'vector-puppet') {
     return [
-      {
-        label: 'Step A · Story Bible',
-        detail: 'Outline, Hero Cast & Chapter Acts',
-        status: 'idle',
-      },
-      {
-        label: 'Step B · Vector Rooms',
-        detail: 'Clean flat-vector sanitized SVGs',
-        status: 'idle',
-      },
-      {
-        label: 'Step C · Batched Scenes',
-        detail: '8–10 scenes/call, saved every batch',
-        status: 'idle',
-      },
-      {
-        label: 'Step D · Voiceover Sync',
-        detail: '145 wpm narration & SFX cues',
-        status: 'idle',
-      },
-      {
-        label: 'Assemble Puppet Stage',
-        detail: '60fps puppets, props & callouts',
-        status: 'idle',
-      },
+      { label: 'Writing Script', detail: 'Story outline, cast & chapters', status: 'idle' },
+      { label: 'Drawing Rooms', detail: 'Clean flat-vector sanitized SVGs', status: 'idle' },
+      { label: 'Directing Scenes', detail: 'Batched beats, poses & 7 angles', status: 'idle' },
+      { label: 'Syncing Voice', detail: '145 wpm narration & SFX cues', status: 'idle' },
+      { label: 'Building Timeline', detail: 'Ready to preview & export', status: 'idle' },
     ];
   }
   return [
-    {
-      label: 'Script & Beat Plan',
-      detail: '3–6s beats & deduplicated locations',
-      status: 'idle',
-    },
-    {
-      label: '6-Pose Character Pack',
-      detail: 'Consistency-locked transparent hero sprites',
-      status: 'idle',
-    },
-    {
-      label: 'Unique Scene Backgrounds',
-      detail: 'One render per unique location, cached',
-      status: 'idle',
-    },
-    {
-      label: 'Voiceover Audio',
-      detail: 'OpenAI MP3s or live device voice preview',
-      status: 'idle',
-    },
-    {
-      label: 'Assemble 4-Track Timeline',
-      detail: 'Populate & open ready-to-play stage',
-      status: 'idle',
-    },
+    { label: 'Writing Script', detail: '3–6s beats & deduplicated rooms', status: 'idle' },
+    { label: 'Hero Pose Pack', detail: '6 locked transparent hero poses', status: 'idle' },
+    { label: 'Scene Backdrops', detail: 'One render per unique location', status: 'idle' },
+    { label: 'Voiceover Sync', detail: 'MP3 or live device speech timing', status: 'idle' },
+    { label: 'Building Timeline', detail: 'Ready to preview & export', status: 'idle' },
   ];
 }
 
@@ -179,16 +191,18 @@ export function BeginnerAutoStudio({
   onOpenTimeline,
   onOpenExport,
   savedKeyCount = 0,
+  apiKeys = [],
+  onUpdateKeyStatus,
   onOpenApiKeys,
   onSwitchCreatorMode,
   onToast,
 }: BeginnerAutoStudioProps) {
   const buildMode = story.autoBuildMode || 'complete-ai';
-  const visualRenderMode: VisualRenderMode = story.visualRenderMode || 'anime-cutout';
+  const visualRenderMode: VisualRenderMode = story.visualRenderMode || 'vector-puppet';
   const completeAiPrompt = story.completeAiPrompt ?? COMPLETE_AI_PROMPTS[0];
   const title = story.title || 'What If You Were a God, But Raised by Humans?';
   const protagonist = story.protagonistName ?? 'Kai';
-  const durationMin = story.lengthMinutes || 10;
+  const durationMin = story.lengthMinutes || 1;
   const preferredQuality: AssetResolutionTier = story.preferredQuality || '4k';
   const rateLimitDelayMs = story.rateLimitDelayMs ?? 1500;
   const styleId: HandDrawnStyleId =
@@ -200,6 +214,21 @@ export function BeginnerAutoStudio({
   const autoSpeedLines = story.autoSpeedLines !== false;
   const autoBgmEnabled = story.autoBgmEnabled !== false;
   const autoOutroCard = story.autoOutroCard !== false;
+
+  const [creatorStyle, setCreatorStyle] = useState<CreatorPresetStyle>(() => {
+    if (visualRenderMode === 'vector-puppet') {
+      return styleId === 'flash' ? 'explainer' : 'vector-storytime';
+    }
+    return 'anime-cutout';
+  });
+  const [voiceChoice, setVoiceChoice] = useState<VoiceChoiceMode>('device');
+  const [uploadedAudioName, setUploadedAudioName] = useState<string | null>(null);
+  const [uploadedAudioDataUrl, setUploadedAudioDataUrl] = useState<string | null>(null);
+  const [isRecordingInline, setIsRecordingInline] = useState(false);
+  const [recSec, setRecSec] = useState(0);
+  const inlineRecorderRef = useRef<MediaRecorder | null>(null);
+  const inlineRecChunksRef = useRef<Blob[]>([]);
+  const inlineRecTimerRef = useRef<number | null>(null);
 
   const [previewAura, setPreviewAura] = useState(avatarConfig.expression === 'god-mode');
   const [portraitLoading, setPortraitLoading] = useState(false);
@@ -213,6 +242,12 @@ export function BeginnerAutoStudio({
     rateLimited: false,
     message: null,
   });
+
+  const [testingKeyNow, setTestingKeyNow] = useState(false);
+  const [liveKeyTestResult, setLiveKeyTestResult] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
 
   const [building, setBuilding] = useState(false);
   const [finished, setFinished] = useState(false);
@@ -232,14 +267,24 @@ export function BeginnerAutoStudio({
   const [currentItemLabel, setCurrentItemLabel] = useState('');
   const [etaSeconds, setEtaSeconds] = useState<number | null>(null);
   const [steps, setSteps] = useState<BuildStepCard[]>(() =>
-    createInitialSteps(story.visualRenderMode || 'anime-cutout')
+    createInitialSteps(story.visualRenderMode || 'vector-puppet')
   );
+  const [advancedOpen, setAdvancedOpen] = useState(false);
 
   useEffect(() => {
     if (!building && !finished) {
       setSteps(createInitialSteps(visualRenderMode));
     }
   }, [visualRenderMode, building, finished]);
+
+  useEffect(() => {
+    return () => {
+      if (inlineRecTimerRef.current) window.clearInterval(inlineRecTimerRef.current);
+      if (inlineRecorderRef.current?.state === 'recording') {
+        inlineRecorderRef.current.stop();
+      }
+    };
+  }, []);
 
   const [thumbUrl, setThumbUrl] = useState<string | null>(null);
   const [thumbHook, setThumbHook] = useState<string>(
@@ -261,38 +306,89 @@ export function BeginnerAutoStudio({
   const usePollinationsDefault = shouldUseTextOnlyFreeTier(settings);
   const hasPaidVideoGenerator =
     !settings.freeBrowserMode && settings.activeVideoProvider !== 'none';
-  const showZeroKeyNotice = !settings.freeBrowserMode && savedKeyCount === 0;
 
-  const costBadge = useMemo(() => {
-    if (settings.freeBrowserMode) {
+  // Active key & connection status calculation for top pill
+  const activeTextProvider = settings.activeTextProvider;
+  const activeTextKeyRecord = useMemo(() => {
+    if (settings.freeBrowserMode || activeTextProvider === 'browser') return null;
+    return (
+      apiKeys.find((k) => k.provider === activeTextProvider && k.isDefault) ||
+      apiKeys.find((k) => k.provider === activeTextProvider) ||
+      null
+    );
+  }, [apiKeys, activeTextProvider, settings.freeBrowserMode]);
+
+  const activeRawKey = useMemo(() => {
+    if (activeTextKeyRecord?.key) return activeTextKeyRecord.key.trim();
+    if (activeTextProvider === 'gemini') return settings.geminiKey.trim();
+    if (activeTextProvider === 'openrouter') return settings.openrouterKey.trim();
+    if (activeTextProvider === 'openai') return settings.openaiKey.trim();
+    if (activeTextProvider === 'anthropic') return settings.anthropicKey.trim();
+    return '';
+  }, [activeTextKeyRecord, activeTextProvider, settings]);
+
+  const keyStatusPill = useMemo(() => {
+    if (settings.freeBrowserMode || activeTextProvider === 'browser') {
       return {
-        label: 'Offline Free',
-        tone: 'border-indigo-400/45 bg-indigo-500/12 text-indigo-200',
+        label: 'Offline Mode (Free · No Key Needed)',
+        tone: 'border-[#2b2c32] bg-[#1a1b20] text-[#e4e4e7]',
+        errorDetail: null as string | null,
+        isApiMode: false,
       };
     }
-    if (savedKeyCount === 0) {
+
+    const providerLabel =
+      activeTextProvider === 'gemini'
+        ? 'Gemini'
+        : activeTextProvider === 'openrouter'
+        ? 'OpenRouter'
+        : activeTextProvider.toUpperCase();
+
+    if (!activeRawKey) {
       return {
-        label: 'Add API Key Needed',
-        tone: 'border-red-500/45 bg-red-500/12 text-red-200',
+        label: `API Key Missing (${providerLabel})`,
+        tone: 'border-rose-500/40 bg-rose-950/30 text-rose-200',
+        errorDetail: `No ${providerLabel} API key found. Add a free key or switch to Offline Mode.`,
+        isApiMode: true,
       };
     }
-    if (settings.activeTextProvider === 'gemini') {
+
+    if (liveKeyTestResult) {
+      return liveKeyTestResult.ok
+        ? {
+            label: `API Connected: ${providerLabel}`,
+            tone: 'border-emerald-500/35 bg-emerald-950/25 text-emerald-200',
+            errorDetail: null,
+            isApiMode: true,
+          }
+        : {
+            label: `API Error (${providerLabel}): ${liveKeyTestResult.message}`,
+            tone: 'border-rose-500/40 bg-rose-950/30 text-rose-200',
+            errorDetail: liveKeyTestResult.message,
+            isApiMode: true,
+          };
+    }
+
+    if (activeTextKeyRecord?.status === 'invalid' || activeTextKeyRecord?.status === 'quota') {
       return {
-        label: 'BYO Gemini Free Tier',
-        tone: 'border-emerald-500/45 bg-emerald-500/12 text-emerald-200',
+        label: `API Issue (${providerLabel}): ${activeTextKeyRecord.statusMessage || 'Check key'}`,
+        tone: 'border-rose-500/40 bg-rose-950/30 text-rose-200',
+        errorDetail: activeTextKeyRecord.statusMessage || 'Key verification failed.',
+        isApiMode: true,
       };
     }
-    if (settings.activeTextProvider === 'openrouter') {
-      return {
-        label: 'BYO OpenRouter :free',
-        tone: 'border-emerald-500/45 bg-emerald-500/12 text-emerald-200',
-      };
-    }
+
     return {
-      label: 'Uses Saved API Key',
-      tone: 'border-sky-500/45 bg-sky-500/12 text-sky-200',
+      label: `API Connected: ${providerLabel}`,
+      tone: 'border-emerald-500/35 bg-emerald-950/25 text-emerald-200',
+      errorDetail: null,
+      isApiMode: true,
     };
-  }, [settings.freeBrowserMode, settings.activeTextProvider, savedKeyCount]);
+  }, [settings.freeBrowserMode, activeTextProvider, activeRawKey, liveKeyTestResult, activeTextKeyRecord]);
+
+  useEffect(() => {
+    setLiveKeyTestResult(null);
+  }, [activeTextProvider, activeRawKey, settings.openrouterTextModel, settings.geminiTextModel]);
 
   useEffect(() => {
     return subscribePollinationsQueue(setQueueStatus);
@@ -311,6 +407,40 @@ export function BeginnerAutoStudio({
       buildAbortRef.current?.abort();
     };
   }, []);
+
+  const handleQuickTestKey = async () => {
+    if (settings.freeBrowserMode || activeTextProvider === 'browser') {
+      onOpenApiKeys?.();
+      return;
+    }
+    if (!activeRawKey) {
+      onOpenApiKeys?.();
+      return;
+    }
+    setTestingKeyNow(true);
+    const modelId =
+      activeTextProvider === 'openrouter'
+        ? settings.openrouterTextModel
+        : activeTextProvider === 'gemini'
+        ? settings.geminiTextModel
+        : undefined;
+    const result = await testKeyAndModelPing(
+      activeTextProvider as 'gemini' | 'openrouter' | 'openai' | 'anthropic',
+      activeRawKey,
+      modelId
+    );
+    const ok = result.status === 'valid';
+    setLiveKeyTestResult({ ok, message: result.message });
+    if (activeTextKeyRecord && onUpdateKeyStatus) {
+      onUpdateKeyStatus(activeTextKeyRecord.id, result.status, result.message);
+    }
+    onToast?.({
+      title: ok ? 'API Key & Model Connected' : 'API Key / Model Issue',
+      detail: result.message,
+      variant: ok ? 'success' : result.status === 'quota' ? 'warning' : 'error',
+    });
+    setTestingKeyNow(false);
+  };
 
   const handleDrawHeroPreview = async () => {
     setPortraitLoading(true);
@@ -357,7 +487,7 @@ export function BeginnerAutoStudio({
       if (resolved.rateLimited && resolved.isFallback) {
         const msg =
           resolved.notice ||
-          'Pollinations rate-limit active (1 image / 45s). Wait for cooldown before retrying.';
+          'Image cooldown active (1 image / 45s). Wait a moment before retrying.';
         setPortraitNotice(msg);
         onToast?.({ title: 'Image cooldown active', detail: msg, variant: 'warning' });
       } else {
@@ -399,28 +529,90 @@ export function BeginnerAutoStudio({
     if (!file) return;
     const dataUrl = await blobToDataUrl(file);
     await putCachedMedia(`audio:custom:${Date.now()}`, dataUrl, 'audio');
+    setUploadedAudioDataUrl(dataUrl);
+    setUploadedAudioName(file.name);
+    setVoiceChoice('upload');
+
     const targetProject = builtProjectRef ?? story;
-    const nextScenes = targetProject.scenes.map((sc, idx) =>
-      idx === 0 ? { ...sc, audioUrl: dataUrl } : sc
-    );
-    const updatedProject: StoryProject = {
-      ...targetProject,
-      scenes: nextScenes,
-      updatedAt: Date.now(),
-    };
-    setBuiltProjectRef(updatedProject);
-    onProjectBuilt(updatedProject, []);
+    if (targetProject.scenes.length > 0) {
+      const nextScenes = targetProject.scenes.map((sc, idx) =>
+        idx === 0 ? { ...sc, audioUrl: dataUrl } : sc
+      );
+      const updatedProject: StoryProject = {
+        ...targetProject,
+        scenes: nextScenes,
+        updatedAt: Date.now(),
+      };
+      setBuiltProjectRef(updatedProject);
+      onProjectBuilt(updatedProject, []);
+    }
     onToast?.({
-      title: 'Narration MP3 baked for export',
-      detail: `${file.name} attached to Scene 01`,
+      title: 'Voice audio ready',
+      detail: `${file.name} attached`,
       variant: 'success',
     });
   };
 
-  const handleBuildEntireVideo = async (resumeMode = false, exportAfterBuild = false) => {
+  const toggleInlineMicRecord = async () => {
+    if (isRecordingInline && inlineRecorderRef.current) {
+      inlineRecorderRef.current.stop();
+      setIsRecordingInline(false);
+      if (inlineRecTimerRef.current) window.clearInterval(inlineRecTimerRef.current);
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      inlineRecChunksRef.current = [];
+      const rec = new MediaRecorder(stream);
+      inlineRecorderRef.current = rec;
+      rec.ondataavailable = (ev) => {
+        if (ev.data.size > 0) inlineRecChunksRef.current.push(ev.data);
+      };
+      rec.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(inlineRecChunksRef.current, { type: rec.mimeType || 'audio/webm' });
+        const dataUrl = await blobToDataUrl(blob);
+        setUploadedAudioDataUrl(dataUrl);
+        setUploadedAudioName(`Recorded Voice (${recSec || 1}s)`);
+        setVoiceChoice('record');
+        onToast?.({
+          title: 'Voice recording saved',
+          detail: 'Will attach automatically when your video builds.',
+          variant: 'success',
+        });
+      };
+      rec.start();
+      setIsRecordingInline(true);
+      setRecSec(0);
+      inlineRecTimerRef.current = window.setInterval(() => setRecSec((s) => s + 1), 1000);
+    } catch {
+      onToast?.({
+        title: 'Microphone access needed',
+        detail: 'Allow mic access in your browser or use Upload MP3 / Device Voice.',
+        variant: 'warning',
+      });
+    }
+  };
+
+  const handleBuildEntireVideo = async (
+    resumeMode = false,
+    exportAfterBuild = false,
+    forceOfflineOverride = false
+  ) => {
     buildAbortRef.current?.abort();
     const controller = new AbortController();
     buildAbortRef.current = controller;
+
+    const effectiveSettings: ApiSettings = forceOfflineOverride
+      ? {
+          ...settings,
+          freeBrowserMode: true,
+          activeTextProvider: 'browser',
+          activeImageProvider: 'browser',
+          activeVideoProvider: 'none',
+        }
+      : settings;
 
     const activeCheckpoint = resumeMode ? resumeCheckpoint : null;
     const effectiveVisualMode: VisualRenderMode =
@@ -430,16 +622,14 @@ export function BeginnerAutoStudio({
     setFinished(false);
     setErrorMsg(null);
     setPortraitNotice(null);
-    setOverallPct(resumeMode && activeCheckpoint ? activeCheckpoint.completedStep * 18 : 2);
+    setOverallPct(resumeMode && activeCheckpoint ? activeCheckpoint.completedStep * 18 : 4);
     setEtaSeconds(null);
     setCurrentItemLabel(
       resumeMode && activeCheckpoint
         ? effectiveVisualMode === 'vector-puppet' && activeCheckpoint.vectorTotalBatches
-          ? `Resuming Vector Batch ${(activeCheckpoint.vectorCompletedBatches ?? 0) + 1}/${activeCheckpoint.vectorTotalBatches}...`
+          ? `Writing Script & Directing Batch ${(activeCheckpoint.vectorCompletedBatches ?? 0) + 1}/${activeCheckpoint.vectorTotalBatches}...`
           : `Resuming from Step ${activeCheckpoint.completedStep + 1}/5...`
-        : effectiveVisualMode === 'vector-puppet'
-        ? 'Starting Vector Puppet Scene Director...'
-        : 'Starting automated 5-step film build...'
+        : 'Writing Script...'
     );
 
     if (!resumeMode) {
@@ -505,7 +695,7 @@ export function BeginnerAutoStudio({
               consistentSeed: activeCheckpoint?.consistentSeed ?? currentSeed,
               rateLimitDelayMs,
               avatarConfig: { ...avatarConfig, styleId },
-              settings,
+              settings: effectiveSettings,
               storyBase: { ...story, autoBuildMode: buildMode, visualRenderMode: 'vector-puppet' },
               initialCheckpoint: activeCheckpoint,
               signal: controller.signal,
@@ -550,7 +740,7 @@ export function BeginnerAutoStudio({
               rateLimitDelayMs,
               avatarConfig: { ...avatarConfig, styleId },
               referenceImage,
-              settings,
+              settings: effectiveSettings,
               storyBase: story,
               initialCheckpoint: activeCheckpoint,
               signal: controller.signal,
@@ -600,13 +790,22 @@ export function BeginnerAutoStudio({
       await clearAutoBuildCheckpoint();
       setResumeCheckpoint(null);
 
+      // Attach custom uploaded or recorded voiceover if provided in Step 2
+      let builtScenes = result.project.scenes;
+      if (uploadedAudioDataUrl && builtScenes.length > 0 && !builtScenes[0].audioUrl) {
+        builtScenes = builtScenes.map((sc, idx) =>
+          idx === 0 ? { ...sc, audioUrl: uploadedAudioDataUrl } : sc
+        );
+      }
+
       const autoHook = buildAutoThumbnailHook(result.project.title);
       const ifNationPreset =
         applyIfNationAuto && effectiveVisualMode !== 'vector-puppet'
-          ? applyIFNationDirectorPreset(result.project.scenes)
+          ? applyIFNationDirectorPreset(builtScenes)
           : null;
       const finalProject: StoryProject = {
         ...result.project,
+        scenes: builtScenes,
         ...(ifNationPreset ?? {}),
         visualRenderMode: effectiveVisualMode,
         subtitleStyle: applyIfNationAuto ? 'youtube' : result.project.subtitleStyle,
@@ -631,13 +830,10 @@ export function BeginnerAutoStudio({
 
       setFinished(true);
       onToast?.({
-        title:
-          effectiveVisualMode === 'vector-puppet'
-            ? `Vector Puppet Film built (${finalProject.scenes.length} beats)`
-            : `Complete AI Film built (${finalProject.scenes.length} beats)`,
+        title: `Video ready (${finalProject.scenes.length} scenes)`,
         detail: exportAfterBuild
-          ? 'Ready to render MP4/WebM (or Export by Chapter / Act for 15m+ films)!'
-          : 'Opening 4-track Timeline ready to play or export.',
+          ? 'Ready to render MP4, Thumbnail & .srt captions!'
+          : 'Ready to Preview & Export on Timeline.',
         variant: 'success',
       });
       onOpenTimeline();
@@ -647,6 +843,9 @@ export function BeginnerAutoStudio({
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Auto-build failed.';
       setErrorMsg(msg);
+      if (keyStatusPill.isApiMode) {
+        setLiveKeyTestResult({ ok: false, message: msg });
+      }
       setSteps((prev) =>
         prev.map((s, idx) =>
           idx === activeStepIdx && s.status === 'running'
@@ -658,7 +857,7 @@ export function BeginnerAutoStudio({
       if (latestCp && latestCp.completedStep < 5) {
         setResumeCheckpoint(latestCp);
       }
-      onToast?.({ title: 'Auto-build interrupted', detail: msg, variant: 'error' });
+      onToast?.({ title: 'Generation stopped', detail: msg, variant: 'error' });
     } finally {
       setBuilding(false);
     }
@@ -673,6 +872,24 @@ export function BeginnerAutoStudio({
   }));
   const hasAnyPoseThumbs = poseThumbEntries.some((p) => Boolean(p.url));
 
+  const handleSelectCreatorPreset = (preset: (typeof CREATOR_PRESET_CARDS)[number]) => {
+    setCreatorStyle(preset.id);
+    onStoryPatch({
+      visualRenderMode: preset.renderMode,
+      styleId: preset.styleId,
+    });
+    onAvatarChange({ ...avatarConfig, styleId: preset.styleId });
+  };
+
+  // Clear 4-milestone label for Step 3 status bar
+  const highLevelStage = useMemo(() => {
+    if (finished) return 'Ready to Preview & Export';
+    if (!building) return 'Ready';
+    if (overallPct < 25) return 'Writing Script...';
+    if (overallPct < 78) return 'Directing Scenes...';
+    return 'Building Timeline...';
+  }, [building, finished, overallPct]);
+
   return (
     <div className="mx-auto max-w-6xl space-y-6 pb-10">
       <input
@@ -683,16 +900,72 @@ export function BeginnerAutoStudio({
         onChange={(e) => void handleAttachGlobalMp3(e)}
       />
 
+      {/* TOP-OF-STUDIO MODE & KEY STATUS BAR */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#26272c] bg-[#141519] px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div
+            className={`inline-flex items-center gap-2 rounded-md border px-2.5 py-1 text-xs font-medium ${keyStatusPill.tone}`}
+          >
+            <span>{keyStatusPill.label}</span>
+          </div>
+
+          {keyStatusPill.errorDetail && (
+            <span className="text-xs font-medium text-rose-300">
+              {keyStatusPill.errorDetail}
+            </span>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {keyStatusPill.isApiMode && activeRawKey && (
+            <button
+              type="button"
+              disabled={testingKeyNow}
+              onClick={() => void handleQuickTestKey()}
+              className="studio-btn flex items-center gap-1.5 rounded-lg border border-[#2e2f36] bg-[#1b1c21] px-3 py-1.5 text-xs font-semibold text-[#e4e4e7] hover:border-[#4b4d56]"
+            >
+              {testingKeyNow ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.5} />
+              ) : (
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" strokeWidth={1.5} />
+              )}
+              Test Key
+            </button>
+          )}
+
+          {onSwitchCreatorMode && (
+            <button
+              type="button"
+              onClick={() => onSwitchCreatorMode(!settings.freeBrowserMode)}
+              className="rounded-lg border border-[#2e2f36] bg-[#1b1c21] px-3 py-1.5 text-xs font-medium text-[#d4d4d8] hover:border-[#4b4d56] hover:text-white"
+            >
+              {settings.freeBrowserMode ? 'Switch to API Key Mode' : 'Switch to Offline Mode'}
+            </button>
+          )}
+
+          {onOpenApiKeys && (
+            <button
+              type="button"
+              onClick={onOpenApiKeys}
+              className="flex items-center gap-1.5 rounded-lg border border-[#2e2f36] bg-[#1b1c21] px-3 py-1.5 text-xs font-semibold text-[#f4f4f5] hover:border-[#4b4d56]"
+            >
+              <KeyRound className="h-3.5 w-3.5" strokeWidth={1.5} />
+              API Keys ({savedKeyCount})
+            </button>
+          )}
+        </div>
+      </div>
+
       {/* Saved Checkpoint Resume Banner */}
       {resumeCheckpoint && !building && resumeCheckpoint.completedStep < 5 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/40 bg-emerald-950/35 px-4 py-3 text-xs text-emerald-100">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#2e3037] bg-[#18191e] px-4 py-3 text-xs text-[#e4e4e7]">
           <div className="min-w-0 space-y-0.5">
-            <p className="font-semibold text-emerald-200">
+            <p className="font-semibold text-white">
               {resumeCheckpoint.visualRenderMode === 'vector-puppet' && resumeCheckpoint.vectorTotalBatches
-                ? `Saved Vector Director checkpoint (${resumeCheckpoint.vectorCompletedBatches ?? 0}/${resumeCheckpoint.vectorTotalBatches} batches · ${resumeCheckpoint.vectorScenes?.length ?? 0} scenes)`
-                : `Incomplete build checkpoint saved (Step ${resumeCheckpoint.completedStep}/5 complete)`}
+                ? `Saved progress (${resumeCheckpoint.vectorCompletedBatches ?? 0}/${resumeCheckpoint.vectorTotalBatches} batches · ${resumeCheckpoint.vectorScenes?.length ?? 0} scenes)`
+                : `Incomplete build saved (Step ${resumeCheckpoint.completedStep}/5)`}
             </p>
-            <p className="truncate text-[11px] text-emerald-200/80">
+            <p className="truncate text-[11px] text-[#9ca3af]">
               {resumeCheckpoint.prompt}
             </p>
           </div>
@@ -700,15 +973,15 @@ export function BeginnerAutoStudio({
             <button
               type="button"
               onClick={() => void handleBuildEntireVideo(true)}
-              className="studio-btn flex items-center gap-1.5 rounded-lg bg-emerald-400 px-3 py-1.5 text-xs font-bold text-[#041d12] whitespace-nowrap hover:bg-emerald-300"
+              className="studio-btn flex items-center gap-1.5 rounded-lg bg-[#f4f4f5] px-3 py-1.5 text-xs font-bold text-[#0d0e11] whitespace-nowrap hover:bg-white"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
+              <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
               Resume Build
             </button>
             <button
               type="button"
               onClick={() => void handleDiscardCheckpoint()}
-              className="rounded-lg border border-emerald-400/35 px-2.5 py-1.5 text-[11px] font-medium text-emerald-200 hover:bg-emerald-900/40"
+              className="rounded-lg border border-[#32333b] px-2.5 py-1.5 text-[11px] font-medium text-[#d4d4d8] hover:border-[#4b4d56] hover:text-white"
             >
               Discard
             </button>
@@ -716,613 +989,538 @@ export function BeginnerAutoStudio({
         </div>
       )}
 
-      {/* Zero-Key Inline Prompt Inside Auto-Studio */}
-      {showZeroKeyNotice && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-500/45 bg-indigo-950/40 px-4 py-3 text-xs text-indigo-100">
-          <div className="flex items-start gap-2.5">
-            <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-indigo-400" />
-            <div>
-              <p className="font-semibold text-indigo-300">
-                API Key Mode active without saved keys
-              </p>
-              <p className="text-[11px] text-indigo-100/85">
-                Paste a free Gemini / OpenRouter API key to unlock AI beat plans &amp; art, or switch to Built-in Offline Mode in 1 click.
-              </p>
-            </div>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            {onOpenApiKeys && (
-              <button
-                type="button"
-                onClick={onOpenApiKeys}
-                className="rounded-lg border border-indigo-400/50 bg-[#161922] px-3 py-1.5 text-[11px] font-semibold text-indigo-300 whitespace-nowrap hover:bg-[#1f2431]"
-              >
-                Add / Paste API Key
-              </button>
-            )}
-            {onSwitchCreatorMode && (
-              <button
-                type="button"
-                onClick={() => onSwitchCreatorMode(true)}
-                className="rounded-lg bg-[#6366f1] px-3 py-1.5 text-[11px] font-bold text-white whitespace-nowrap hover:bg-[#818cf8]"
-              >
-                Switch to Offline Mode
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
-      {savedKeyCount === 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#252a36] bg-[#12151c] px-4 py-2.5 text-xs text-[#94a3b8]">
-          <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 shrink-0 text-[#6366f1]" />
-            <span>
-              <strong className="font-semibold text-[#f1f5f9]">Free Offline Mode:</strong> No API key saved—running the upgraded 12+ beat genre-aware blueprint with matched 2D artwork. Add a free Gemini or OpenRouter key anytime for custom AI directing.
-            </span>
-          </div>
-          {onOpenApiKeys && (
-            <button
-              type="button"
-              onClick={onOpenApiKeys}
-              className="shrink-0 text-[11px] font-semibold text-[#818cf8] hover:underline"
-            >
-              Add Free Key →
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* Studio Header + Cost Badge + Primary Action */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#1d212b] pb-5">
-        <div className="space-y-1.5">
-          <p className="text-xs font-semibold tracking-wide text-[#818cf8]">
-            Complete AI Mode · Prompt → 4-Track Animated Video
-          </p>
-          <h1
-            className="font-display text-2xl font-bold tracking-tight text-[#f1f3f5] sm:text-3xl"
-            style={{ textWrap: 'balance' }}
-          >
-            From one prompt to a complete multi-act 4K anime film
-          </h1>
-          <p className="max-w-2xl text-sm leading-relaxed text-[#8d95a6]">
-            Scripts fast visual beats, locks a 6-pose transparent Hero Pack, deduplicates scene locations, and auto-assembles all 4 Timeline tracks—using your saved key or 100% Free Offline Mode.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span
-            className={`rounded-md border px-2.5 py-1.5 text-[11px] font-semibold whitespace-nowrap ${costBadge.tone}`}
-          >
-            {costBadge.label}
-          </span>
-
-          {building && (
-            <button
-              type="button"
-              onClick={handleCancelBuild}
-              className="studio-btn flex items-center gap-1.5 rounded-lg border border-red-500/40 bg-red-950/35 px-3.5 py-3 text-xs font-semibold text-red-200 whitespace-nowrap hover:bg-red-950/60"
-            >
-              <Square className="h-3.5 w-3.5 fill-current" />
-              Cancel
-            </button>
-          )}
-          <button
-            type="button"
-            disabled={building || !canGenerate}
-            onClick={() => void handleBuildEntireVideo(false, false)}
-            className="studio-btn flex items-center gap-2 rounded-lg border border-indigo-400/50 bg-[#171b26] px-4 py-3 text-sm font-semibold text-indigo-100 whitespace-nowrap hover:border-indigo-400 hover:bg-[#1e2433] disabled:opacity-60"
-          >
-            {building ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Wand2 className="h-4 w-4 text-indigo-300" />
-            )}
-            {building ? 'Building Video...' : 'Build & Open Timeline'}
-          </button>
-          <button
-            type="button"
-            disabled={building || !canGenerate}
-            onClick={() => void handleBuildEntireVideo(false, true)}
-            title="Runs all 5 steps (script, characters, backgrounds, voice, IFNation FX) and opens Export Video automatically"
-            className="studio-btn flex items-center gap-2 rounded-lg bg-[#6366f1] px-5 py-3 text-sm font-bold text-white whitespace-nowrap shadow-sm hover:bg-[#818cf8] disabled:opacity-60"
-          >
-            {building ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Download className="h-4 w-4" />
-            )}
-            {building ? 'Directing & Assembling...' : 'Build & Export Video'}
-          </button>
-        </div>
-      </div>
-
-      {/* Mode Selector Bar + Vector Puppet Mode (IFNation Style) Toggle + API Pace */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#222633] bg-[#101218] px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 rounded-lg bg-[#090b0f] p-1">
-            <button
-              type="button"
-              aria-pressed={buildMode === 'complete-ai'}
-              onClick={() => onStoryPatch({ autoBuildMode: 'complete-ai' })}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
-                buildMode === 'complete-ai'
-                  ? 'bg-[#6366f1] text-white'
-                  : 'text-[#8891a2] hover:text-white'
-              }`}
-            >
-              Complete AI Mode (Prompt-to-Film)
-            </button>
-            <button
-              type="button"
-              aria-pressed={buildMode === 'quick'}
-              onClick={() => onStoryPatch({ autoBuildMode: 'quick' })}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
-                buildMode === 'quick'
-                  ? 'bg-[#232836] text-indigo-300'
-                  : 'text-[#8891a2] hover:text-white'
-              }`}
-            >
-              Quick Title Mode
-            </button>
-          </div>
-
-          <div
-            role="group"
-            aria-label="Visual renderer mode"
-            className="flex items-center gap-1 rounded-lg border border-[#262b38] bg-[#090b0f] p-1"
-          >
-            <button
-              type="button"
-              aria-pressed={visualRenderMode === 'anime-cutout'}
-              onClick={() => onStoryPatch({ visualRenderMode: 'anime-cutout' })}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
-                visualRenderMode === 'anime-cutout'
-                  ? 'bg-[#1f2433] text-[#f1f5f9]'
-                  : 'text-[#8891a2] hover:text-white'
-              }`}
-            >
-              Anime Cutout Mode
-            </button>
-            <button
-              type="button"
-              aria-pressed={visualRenderMode === 'vector-puppet'}
-              onClick={() => onStoryPatch({ visualRenderMode: 'vector-puppet' })}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
-                visualRenderMode === 'vector-puppet'
-                  ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40'
-                  : 'text-[#8891a2] hover:text-white'
-              }`}
-            >
-              Vector Puppet Mode (IFNation Style)
-            </button>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-4 text-xs text-[#9098a9]">
-          <label className="flex items-center gap-2">
-            <span className="text-[11px] text-[#8d95a6]">API Pace:</span>
-            <select
-              value={rateLimitDelayMs}
-              onChange={(e) => onStoryPatch({ rateLimitDelayMs: Number(e.target.value) })}
-              aria-label="Rate-limit API delay"
-              className="h-7 rounded border border-[#282e3c] bg-[#090b0f] px-2 text-[11px] font-medium text-[#e2e6ed]"
-            >
-              <option value={500}>500ms (Fast)</option>
-              <option value={1500}>1500ms (Default)</option>
-              <option value={3000}>3000ms (Safe)</option>
-              <option value={6000}>6000ms (Ultra-Safe)</option>
-            </select>
-          </label>
-          <span className="flex items-center gap-1.5 font-mono tabular-nums">
-            <Clock className="h-3.5 w-3.5 text-indigo-400" />
-            Target Runtime: {formatDurationLabel(durationMin * 60)}
-          </span>
-        </div>
-      </div>
-
       {queueStatus.busy && queueStatus.message && (
-        <div className="flex items-center gap-2.5 rounded-xl border border-indigo-400/40 bg-indigo-500/10 px-4 py-2.5 text-xs text-indigo-200">
-          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-indigo-400" />
+        <div className="flex items-center gap-2.5 rounded-xl border border-[#2c2d34] bg-[#16171c] px-4 py-2.5 text-xs text-[#e4e4e7]">
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#d4d4d8]" strokeWidth={1.5} />
           <span className="font-medium tabular-nums">{queueStatus.message}</span>
         </div>
       )}
 
-      {/* Main 12-Column Split Studio Bench */}
+      {/* MAIN 3-STEP BEGINNER WORKFLOW */}
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
-        {/* Left 7 Cols: Story Direction, Duration Engine, Quality & Polish */}
-        <section className="space-y-5 rounded-xl border border-[#222633] bg-[#101218] p-6 xl:col-span-7">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1d212b] pb-3">
-            <h2 className="font-display text-sm font-semibold text-[#f1f3f5]">
-              01. {buildMode === 'complete-ai' ? 'Master Animation Prompt' : 'Story Script & Hook'}
-            </h2>
-            <span className="font-mono text-[11px] text-[#8891a2]">
-              {usePollinationsDefault
-                ? settings.freeBrowserMode || settings.activeTextProvider === 'browser'
-                  ? 'Built-in Blueprint + 60fps Engine'
-                  : `${settings.activeTextProvider} script + Safe Image Fallback`
-                : `${settings.activeTextProvider} / ${settings.activeImageProvider}`}
-              {hasPaidVideoGenerator ? ` · ${settings.activeVideoProvider.toUpperCase()} Optional` : ' · Motion-Comic 60fps'}
-            </span>
-          </div>
-
-          {buildMode === 'complete-ai' ? (
-            <div className="space-y-3">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
-                <label className="flex flex-col gap-1.5 sm:col-span-9">
-                  <span className="text-xs font-medium text-[#c5cbd6]">
-                    Describe your entire animated story, world, protagonist, and climax
-                  </span>
-                  <textarea
-                    rows={4}
-                    value={completeAiPrompt}
-                    title={completeAiPrompt}
-                    onChange={(e) => onStoryPatch({ completeAiPrompt: e.target.value })}
-                    placeholder="Describe your plot, tone, setting, hero abilities, and ending twist..."
-                    className="w-full resize-y rounded-lg border border-[#2a2f3d] bg-[#090b0f] p-3.5 text-sm leading-relaxed text-[#f1f3f5] placeholder-[#525a6b]"
-                  />
-                </label>
-                <label className="flex flex-col gap-1.5 sm:col-span-3">
-                  <span className="text-xs font-medium text-[#c5cbd6]">Hero Name</span>
-                  <input
-                    type="text"
-                    value={protagonist}
-                    title={protagonist}
-                    onChange={(e) => onStoryPatch({ protagonistName: e.target.value })}
-                    placeholder="Kai"
-                    className="h-11 rounded-lg border border-[#2a2f3d] bg-[#090b0f] px-3 text-sm text-[#f1f3f5]"
-                  />
-                </label>
+        {/* Left 7 Cols: Step 1 + Step 2 + Step 3 CTA */}
+        <div className="space-y-5 xl:col-span-7">
+          {/* STEP 1 · PICK STYLE & TYPE IDEA */}
+          <section className="space-y-4 rounded-xl border border-[#26272c] bg-[#141519] p-5 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#222328] pb-3">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#f4f4f5] font-mono text-xs font-bold text-[#0d0e11]">
+                  1
+                </span>
+                <h2 className="font-display text-base font-bold tracking-[-0.02em] text-[#f4f4f5]">
+                  Pick Style &amp; Write Story Idea
+                </h2>
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="mr-1 text-[11px] text-[#7c8597]">Starters:</span>
-                {COMPLETE_AI_PROMPTS.map((idea, idx) => (
-                  <button
-                    key={idea}
-                    type="button"
-                    title={idea}
-                    onClick={() => onStoryPatch({ completeAiPrompt: idea })}
-                    className="studio-btn rounded-md border border-[#242936] bg-[#0b0d12] px-2.5 py-1 text-[11px] text-[#b5bcc9] hover:border-indigo-400/60 hover:text-white"
-                  >
-                    Prompt #{idx + 1}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
-                <label className="flex flex-col gap-1.5 sm:col-span-9">
-                  <span className="text-xs font-medium text-[#c5cbd6]">Video Hook Title</span>
-                  <input
-                    type="text"
-                    value={title}
-                    title={title}
-                    onChange={(e) => onStoryPatch({ title: e.target.value })}
-                    placeholder="What If You Were a God, But Raised by Humans?"
-                    className="h-11 w-full rounded-lg border border-[#2a2f3d] bg-[#090b0f] px-3.5 text-sm font-medium text-[#f1f3f5] placeholder-[#525a6b]"
-                  />
-                </label>
-                <label className="flex flex-col gap-1.5 sm:col-span-3">
-                  <span className="text-xs font-medium text-[#c5cbd6]">Hero Name</span>
-                  <input
-                    type="text"
-                    value={protagonist}
-                    title={protagonist}
-                    onChange={(e) => onStoryPatch({ protagonistName: e.target.value })}
-                    placeholder="Kai"
-                    className="h-11 w-full rounded-lg border border-[#2a2f3d] bg-[#090b0f] px-3 text-sm text-[#f1f3f5]"
-                  />
-                </label>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="mr-1 text-[11px] text-[#7c8597]">Prompts:</span>
-                {STORY_IDEA_SEEDS.map((idea) => (
-                  <button
-                    key={idea}
-                    type="button"
-                    onClick={() => onStoryPatch({ title: idea })}
-                    className="studio-btn rounded-md border border-[#242936] bg-[#0b0d12] px-2.5 py-1 text-[11px] text-[#b5bcc9] hover:border-indigo-400/60 hover:text-white"
-                  >
-                    {idea}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-
-          {/* Any-Duration Picker */}
-          <div className="space-y-2 border-t border-[#1d212b] pt-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[#c5cbd6]">
-                Full Video Duration (Presets or Custom Minutes)
-              </span>
-              <label className="flex items-center gap-2 text-[11px] text-[#9098a9]">
-                <span>Custom mins:</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={180}
-                  value={durationMin}
-                  onChange={(e) =>
-                    onStoryPatch({
-                      lengthMinutes: Math.max(1, Math.min(180, Number(e.target.value) || 1)),
-                    })
-                  }
-                  aria-label="Custom video duration in minutes"
-                  className="h-7 w-16 rounded border border-[#2c313d] bg-[#090b0f] px-2 font-mono text-xs text-indigo-300 tabular-nums"
-                />
-              </label>
-            </div>
-            <div className="grid grid-cols-4 gap-1.5 rounded-lg bg-[#090b0f] p-1 sm:grid-cols-7">
-              {DURATION_PRESETS.map((preset) => (
+              <div className="flex items-center gap-1 rounded-lg border border-[#26272c] bg-[#0d0e11] p-0.5 text-[11px]">
                 <button
-                  key={preset.minutes}
                   type="button"
-                  aria-pressed={durationMin === preset.minutes}
-                  onClick={() => onStoryPatch({ lengthMinutes: preset.minutes })}
-                  className={`rounded-md py-2 text-xs font-semibold whitespace-nowrap tabular-nums transition-colors ${
-                    durationMin === preset.minutes
-                      ? 'bg-[#232836] text-indigo-300'
-                      : 'text-[#8891a2] hover:text-white'
+                  aria-pressed={buildMode === 'complete-ai'}
+                  onClick={() => onStoryPatch({ autoBuildMode: 'complete-ai' })}
+                  className={`rounded-md px-2.5 py-1 font-semibold transition-colors ${
+                    buildMode === 'complete-ai'
+                      ? 'bg-[#26272e] text-white'
+                      : 'text-[#9ca3af] hover:text-white'
                   }`}
                 >
-                  {preset.label}
+                  Story Prompt
                 </button>
-              ))}
+                <button
+                  type="button"
+                  aria-pressed={buildMode === 'quick'}
+                  onClick={() => onStoryPatch({ autoBuildMode: 'quick' })}
+                  className={`rounded-md px-2.5 py-1 font-semibold transition-colors ${
+                    buildMode === 'quick'
+                      ? 'bg-[#26272e] text-white'
+                      : 'text-[#9ca3af] hover:text-white'
+                  }`}
+                >
+                  Quick Hook Title
+                </button>
+              </div>
             </div>
-          </div>
 
-          {/* Quality Tier, Voice & Score */}
-          <div className="grid grid-cols-1 gap-3.5 border-t border-[#1d212b] pt-5 md:grid-cols-2">
-            <label className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-[#c5cbd6]">Master Resolution</span>
-              <select
-                value={preferredQuality}
-                onChange={(e) =>
-                  onStoryPatch({ preferredQuality: e.target.value as AssetResolutionTier })
-                }
-                className="h-10 w-full rounded-lg border border-[#2a2f3d] bg-[#090b0f] px-3 text-xs font-medium text-[#f1f3f5]"
-              >
-                <option value="4k">4K UHD 3840×2160</option>
-                <option value="1080p">1080p HD 1920×1080</option>
-                <option value="720p">720p HD 1280×720</option>
-              </select>
-            </label>
-
-            <label className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-[#c5cbd6]">Narrator Voice</span>
-              <select
-                value={narratorId}
-                onChange={(e) =>
-                  onStoryPatch({ narratorPreset: e.target.value as NarratorPresetId })
-                }
-                className="h-10 w-full rounded-lg border border-[#2a2f3d] bg-[#090b0f] px-3 text-xs font-medium text-[#f1f3f5]"
-              >
-                {NARRATOR_PRESETS.map((preset) => (
-                  <option key={preset.id} value={preset.id}>
-                    {preset.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="flex flex-col gap-1.5 md:col-span-2">
-              <span className="text-xs font-medium text-[#c5cbd6]">Soundtrack Mood</span>
-              <select
-                value={bgmMood}
-                onChange={(e) =>
-                  onStoryPatch({ bgmMood: e.target.value as MusicTrackMoodId })
-                }
-                aria-label="Soundtrack mood"
-                className="h-10 w-full rounded-lg border border-[#2a2f3d] bg-[#090b0f] px-3 text-xs font-medium text-[#f1f3f5]"
-              >
-                <option value="dark-piano">Dark Piano Suspense</option>
-                <option value="epic-synth">Epic Orchestral Synth</option>
-                <option value="lofi-mystery">Mystery Lo-Fi Beat</option>
-              </select>
-            </label>
-          </div>
-
-          {/* Visual Art Direction */}
-          <div className="space-y-2.5 border-t border-[#1d212b] pt-5">
-            <span className="text-xs font-medium text-[#c5cbd6]">Art Style Preset</span>
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-              {HAND_DRAWN_STYLES.map((style) => {
-                const active = styleId === style.id;
+            {/* 4 Beginner Styles */}
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              {CREATOR_PRESET_CARDS.map((card) => {
+                const active = creatorStyle === card.id;
                 return (
                   <button
-                    key={style.id}
+                    key={card.id}
                     type="button"
                     aria-pressed={active}
-                    title={`${style.name} — ${style.tagline}`}
-                    onClick={() => {
-                      onStoryPatch({ styleId: style.id });
-                      onAvatarChange({ ...avatarConfig, styleId: style.id });
-                    }}
-                    className={`studio-card flex flex-col gap-2 rounded-lg border p-3 text-left ${
+                    onClick={() => handleSelectCreatorPreset(card)}
+                    className={`flex flex-col justify-between rounded-xl border p-3 text-left transition ${
                       active
-                        ? 'border-indigo-400 bg-indigo-500/10'
-                        : 'border-[#232836] bg-[#0b0d12] hover:border-[#3c4354]'
+                        ? 'border-white/60 bg-[#1e1f25] text-white'
+                        : 'border-[#26272c] bg-[#0f1014] text-[#d4d4d8] hover:border-[#3f4048]'
                     }`}
                   >
-                    <div className="flex h-4 w-full overflow-hidden rounded-sm border border-black/40">
-                      {style.palettePreview.map((hex) => (
-                        <div key={hex} className="h-full flex-1" style={{ backgroundColor: hex }} />
-                      ))}
-                    </div>
                     <div>
-                      <p className="text-xs font-bold text-[#f1f3f5]">{style.name}</p>
-                      <p className="mt-0.5 text-[11px] leading-snug text-[#8d95a6]">
-                        {style.tagline}
-                      </p>
+                      <span className="text-[11px] font-medium text-[#9ca3af]">
+                        {card.tag}
+                      </span>
+                      <p className="mt-0.5 text-xs font-bold text-white">{card.label}</p>
                     </div>
+                    <p className="mt-1.5 text-[11px] leading-snug text-[#9ca3af]">{card.desc}</p>
                   </button>
                 );
               })}
             </div>
-          </div>
 
-          {/* Motion-Comic & Polish Options (Balanced 1-column stack for 5 items) */}
-          <div className="space-y-3 border-t border-[#1d212b] pt-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[#c5cbd6]">Pro Motion-Comic &amp; Video Polish</span>
+            {/* Story Idea Input + Hero Name */}
+            {buildMode === 'complete-ai' ? (
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
+                  <label className="flex flex-col gap-1.5 sm:col-span-9">
+                    <span className="text-xs font-medium text-[#d4d4d8]">
+                      What happens in your video?
+                    </span>
+                    <textarea
+                      rows={3}
+                      value={completeAiPrompt}
+                      title={completeAiPrompt}
+                      onChange={(e) => onStoryPatch({ completeAiPrompt: e.target.value })}
+                      placeholder="Example: What if every lie you told floated over your head at school?"
+                      className="w-full resize-y rounded-lg border border-[#2a2b31] bg-[#0d0e11] p-3 text-sm leading-relaxed text-[#f4f4f5] placeholder-[#6b7280]"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1.5 sm:col-span-3">
+                    <span className="text-xs font-medium text-[#d4d4d8]">Hero Name</span>
+                    <input
+                      type="text"
+                      value={protagonist}
+                      title={protagonist}
+                      onChange={(e) => onStoryPatch({ protagonistName: e.target.value })}
+                      placeholder="Kai"
+                      className="h-11 rounded-lg border border-[#2a2b31] bg-[#0d0e11] px-3 text-sm text-[#f4f4f5]"
+                    />
+                  </label>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="mr-1 text-[11px] text-[#9ca3af]">Ideas:</span>
+                  {COMPLETE_AI_PROMPTS.map((idea, idx) => (
+                    <button
+                      key={idea}
+                      type="button"
+                      title={idea}
+                      onClick={() => onStoryPatch({ completeAiPrompt: idea })}
+                      className="studio-btn rounded-md border border-[#26272c] bg-[#0f1014] px-2.5 py-1 text-[11px] text-[#d4d4d8] hover:border-[#4b4d56] hover:text-white"
+                    >
+                      Idea #{idx + 1}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
+                  <label className="flex flex-col gap-1.5 sm:col-span-9">
+                    <span className="text-xs font-medium text-[#d4d4d8]">Video Title / Hook</span>
+                    <input
+                      type="text"
+                      value={title}
+                      title={title}
+                      onChange={(e) => onStoryPatch({ title: e.target.value })}
+                      placeholder="What If You Were a God, But Raised by Humans?"
+                      className="h-11 w-full rounded-lg border border-[#2a2b31] bg-[#0d0e11] px-3.5 text-sm font-medium text-[#f4f4f5] placeholder-[#6b7280]"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1.5 sm:col-span-3">
+                    <span className="text-xs font-medium text-[#d4d4d8]">Hero Name</span>
+                    <input
+                      type="text"
+                      value={protagonist}
+                      title={protagonist}
+                      onChange={(e) => onStoryPatch({ protagonistName: e.target.value })}
+                      placeholder="Kai"
+                      className="h-11 w-full rounded-lg border border-[#2a2b31] bg-[#0d0e11] px-3 text-sm text-[#f4f4f5]"
+                    />
+                  </label>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="mr-1 text-[11px] text-[#9ca3af]">Starters:</span>
+                  {STORY_IDEA_SEEDS.map((idea) => (
+                    <button
+                      key={idea}
+                      type="button"
+                      onClick={() => onStoryPatch({ title: idea })}
+                      className="studio-btn rounded-md border border-[#26272c] bg-[#0f1014] px-2.5 py-1 text-[11px] text-[#d4d4d8] hover:border-[#4b4d56] hover:text-white"
+                    >
+                      {idea}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Video Duration */}
+            <div className="space-y-2 border-t border-[#222328] pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-xs font-medium text-[#d4d4d8]">
+                  <Clock className="h-3.5 w-3.5 text-[#9ca3af]" strokeWidth={1.5} />
+                  Video Length ({formatDurationLabel(durationMin * 60)})
+                </span>
+                <label className="flex items-center gap-2 text-[11px] text-[#9ca3af]">
+                  <span>Custom mins:</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={180}
+                    value={durationMin}
+                    onChange={(e) =>
+                      onStoryPatch({
+                        lengthMinutes: Math.max(1, Math.min(180, Number(e.target.value) || 1)),
+                      })
+                    }
+                    aria-label="Custom video duration in minutes"
+                    className="h-7 w-16 rounded border border-[#2a2b31] bg-[#0d0e11] px-2 font-mono text-xs text-white tabular-nums"
+                  />
+                </label>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5 rounded-lg border border-[#26272c] bg-[#0d0e11] p-1 sm:grid-cols-7">
+                {DURATION_PRESETS.map((preset) => (
+                  <button
+                    key={preset.minutes}
+                    type="button"
+                    aria-pressed={durationMin === preset.minutes}
+                    onClick={() => onStoryPatch({ lengthMinutes: preset.minutes })}
+                    className={`rounded-md py-2 text-xs font-semibold whitespace-nowrap tabular-nums transition-colors ${
+                      durationMin === preset.minutes
+                        ? 'bg-[#f4f4f5] text-[#0d0e11]'
+                        : 'text-[#9ca3af] hover:text-white'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {/* STEP 2 · CHOOSE VOICE */}
+          <section className="space-y-4 rounded-xl border border-[#26272c] bg-[#141519] p-5 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#222328] pb-3">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#f4f4f5] font-mono text-xs font-bold text-[#0d0e11]">
+                  2
+                </span>
+                <h2 className="font-display text-base font-bold tracking-[-0.02em] text-[#f4f4f5]">
+                  Pick a Voice
+                </h2>
+              </div>
+              {uploadedAudioName && (
+                <span className="rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
+                  Attached: {uploadedAudioName}
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
               <button
                 type="button"
-                onClick={() => {
-                  onStoryPatch({
-                    autoBgmEnabled: true,
-                    bgmMood: 'dark-piano',
-                    autoSpeedLines: true,
-                    autoChapterCards: true,
-                    autoOutroCard: true,
-                    paperGrainInkContrast: true,
-                    colorGrade: 'cyber-noir',
-                    subtitleStyle: 'youtube',
-                    cinematicBars: false,
-                  });
-                  onToast?.({
-                    title: 'Complete IFNation Mode enabled',
-                    detail: 'WHAT IF cold-open, split-panel twists, energy arcs, dark piano BGM, Cyber Noir grade & bold captions ready.',
-                    variant: 'success',
-                  });
-                }}
-                className="studio-btn flex items-center gap-1 rounded-md border border-indigo-400/40 bg-indigo-500/15 px-2.5 py-1 text-[11px] font-semibold text-indigo-200 hover:bg-indigo-500/25"
-              >
-                <Sparkles className="h-3 w-3" />
-                Enable Complete IFNation Mode
-              </button>
-            </div>
-            <div className="grid grid-cols-1 gap-2">
-              <label
-                className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${
-                  applyIfNationAuto
-                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
-                    : 'border-[#232836] bg-[#0b0d12] text-[#8d95a6]'
+                aria-pressed={voiceChoice === 'device'}
+                onClick={() => setVoiceChoice('device')}
+                className={`flex flex-col gap-1 rounded-xl border p-3 text-left transition ${
+                  voiceChoice === 'device'
+                    ? 'border-white/60 bg-[#1e1f25]'
+                    : 'border-[#26272c] bg-[#0f1014] hover:border-[#3f4048]'
                 }`}
               >
-                <input
-                  type="checkbox"
-                  checked={applyIfNationAuto}
-                  onChange={(e) => setApplyIfNationAuto(e.target.checked)}
-                  className="accent-emerald-500"
-                />
-                <span>Auto-apply Complete IFNation FX on every build</span>
-              </label>
-              {[
-                {
-                  label: 'Auto-Ducked Score + Tension Risers & Heartbeat',
-                  checked: autoBgmEnabled,
-                  onChange: (checked: boolean) => onStoryPatch({ autoBgmEnabled: checked }),
-                },
-                {
-                  label: 'Crash Zooms, Speed Lines & Manga Split-Panel Twists',
-                  checked: autoSpeedLines,
-                  onChange: (checked: boolean) => onStoryPatch({ autoSpeedLines: checked }),
-                },
-                {
-                  label: '2.35:1 Cinematic Letterbox Bars',
-                  checked: cinematicBars,
-                  onChange: (checked: boolean) => onStoryPatch({ cinematicBars: checked }),
-                },
-                {
-                  label: 'WHAT IF... Cold-Open & Chapter Title Cards',
-                  checked: autoChapterCards,
-                  onChange: (checked: boolean) => onStoryPatch({ autoChapterCards: checked }),
-                },
-                {
-                  label: 'Auto "To Be Continued + Subscribe" Outro',
-                  checked: autoOutroCard,
-                  onChange: (checked: boolean) => onStoryPatch({ autoOutroCard: checked }),
-                },
-              ].map((item) => (
-                <label
-                  key={item.label}
-                  className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
-                    item.checked
-                      ? 'border-indigo-400/40 bg-indigo-500/10 text-indigo-200'
-                      : 'border-[#232836] bg-[#0b0d12] text-[#8d95a6]'
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={item.checked}
-                    onChange={(e) => item.onChange(e.target.checked)}
-                    className="accent-[#6366f1]"
+                <div className="flex items-center gap-2 text-xs font-bold text-white">
+                  <Volume2 className="h-3.5 w-3.5 text-[#e4e4e7]" strokeWidth={1.5} />
+                  Device Voice (Free)
+                </div>
+                <p className="text-[11px] text-[#9ca3af]">
+                  Instant narration synced to captions and lip-flap.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                aria-pressed={voiceChoice === 'upload'}
+                onClick={() => mp3InputRef.current?.click()}
+                className={`flex flex-col gap-1 rounded-xl border p-3 text-left transition ${
+                  voiceChoice === 'upload'
+                    ? 'border-white/60 bg-[#1e1f25]'
+                    : 'border-[#26272c] bg-[#0f1014] hover:border-[#3f4048]'
+                }`}
+              >
+                <div className="flex items-center gap-2 text-xs font-bold text-white">
+                  <Upload className="h-3.5 w-3.5 text-[#e4e4e7]" strokeWidth={1.5} />
+                  Upload MP3
+                </div>
+                <p className="text-[11px] text-[#9ca3af]">
+                  Drop in any MP3 or WAV track to bake into MP4.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                aria-pressed={voiceChoice === 'record' || isRecordingInline}
+                onClick={() => void toggleInlineMicRecord()}
+                className={`flex flex-col gap-1 rounded-xl border p-3 text-left transition ${
+                  isRecordingInline
+                    ? 'border-rose-500 bg-rose-500/15'
+                    : voiceChoice === 'record'
+                    ? 'border-white/60 bg-[#1e1f25]'
+                    : 'border-[#26272c] bg-[#0f1014] hover:border-[#3f4048]'
+                }`}
+              >
+                <div className="flex items-center gap-2 text-xs font-bold text-white">
+                  <Mic
+                    strokeWidth={1.5}
+                    className={`h-3.5 w-3.5 ${isRecordingInline ? 'animate-pulse text-rose-400' : 'text-[#e4e4e7]'}`}
                   />
-                  <span>{item.label}</span>
-                </label>
-              ))}
+                  {isRecordingInline ? `Stop Recording (${recSec}s)` : 'Record My Voice'}
+                </div>
+                <p className="text-[11px] text-[#9ca3af]">
+                  {isRecordingInline
+                    ? 'Click again when finished speaking.'
+                    : 'Record right here or per scene on Timeline.'}
+                </p>
+              </button>
             </div>
 
-            {/* Every-Step IFNation Workflow Checklist */}
-            <div className="rounded-lg border border-[#232836] bg-[#0b0d12] p-3">
-              <p className="text-[11px] font-semibold text-[#e2e6ed]">Every Step: Complete IFNation Video</p>
-              <ol className="mt-2 space-y-1.5 text-[11px] text-[#94a3b8]">
-                <li className="flex items-start gap-2">
-                  <span className="font-mono text-indigo-300">1.</span>
-                  <span>
-                    <strong className="text-[#e2e6ed]">Free API Key:</strong> Add Gemini or OpenRouter in{' '}
-                    <button
-                      type="button"
-                      onClick={onOpenApiKeys}
-                      className="font-semibold text-indigo-300 underline decoration-indigo-400/50 underline-offset-2 hover:text-indigo-200"
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="flex flex-col gap-1.5">
+                <span className="text-xs font-medium text-[#d4d4d8]">Narrator Style</span>
+                <select
+                  value={narratorId}
+                  onChange={(e) =>
+                    onStoryPatch({ narratorPreset: e.target.value as NarratorPresetId })
+                  }
+                  className="h-9 w-full rounded-lg border border-[#2a2b31] bg-[#0d0e11] px-3 text-xs font-medium text-[#f4f4f5]"
+                >
+                  {NARRATOR_PRESETS.map((preset) => (
+                    <option key={preset.id} value={preset.id}>
+                      {preset.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="flex flex-col gap-1.5">
+                <span className="text-xs font-medium text-[#d4d4d8]">Background Music Mood</span>
+                <select
+                  value={bgmMood}
+                  onChange={(e) =>
+                    onStoryPatch({ bgmMood: e.target.value as MusicTrackMoodId })
+                  }
+                  aria-label="Soundtrack mood"
+                  className="h-9 w-full rounded-lg border border-[#2a2b31] bg-[#0d0e11] px-3 text-xs font-medium text-[#f4f4f5]"
+                >
+                  <option value="dark-piano">Dark Piano Suspense</option>
+                  <option value="epic-synth">Epic Orchestral Synth</option>
+                  <option value="lofi-mystery">Mystery Lo-Fi Beat</option>
+                </select>
+              </label>
+            </div>
+          </section>
+
+          {/* STEP 3 · GENERATE VIDEO NOW */}
+          <section className="space-y-4 rounded-xl border border-[#26272c] bg-[#141519] p-5 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#222328] pb-3">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#f4f4f5] font-mono text-xs font-bold text-[#0d0e11]">
+                  3
+                </span>
+                <h2 className="font-display text-base font-bold tracking-[-0.02em] text-[#f4f4f5]">
+                  Generate Video Now
+                </h2>
+              </div>
+              <button
+                type="button"
+                aria-expanded={advancedOpen}
+                onClick={() => setAdvancedOpen((v) => !v)}
+                className="flex items-center gap-1 text-xs font-medium text-[#a1a1aa] hover:text-white"
+              >
+                <span>{advancedOpen ? 'Hide Advanced Options' : 'Advanced Options'}</span>
+                <ChevronDown
+                  strokeWidth={1.5}
+                  className={`h-3.5 w-3.5 transition-transform duration-150 ${advancedOpen ? 'rotate-180' : ''}`}
+                />
+              </button>
+            </div>
+
+            {advancedOpen && (
+              <div className="space-y-3 rounded-xl border border-[#26272c] bg-[#0f1014] p-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[11px] font-medium text-[#d4d4d8]">Export Resolution</span>
+                    <select
+                      value={preferredQuality}
+                      onChange={(e) =>
+                        onStoryPatch({ preferredQuality: e.target.value as AssetResolutionTier })
+                      }
+                      className="h-9 rounded-lg border border-[#2a2b31] bg-[#0d0e11] px-2.5 text-xs text-[#f4f4f5]"
                     >
-                      My API Keys
-                    </button>{' '}
-                    for sharper scripts &amp; custom characters.
-                  </span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="font-mono text-indigo-300">2.</span>
-                  <span><strong className="text-[#e2e6ed]">Build Video:</strong> Enter your &ldquo;What If&rdquo; hook, pick length, and hit Build Story Video.</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="font-mono text-indigo-300">3.</span>
-                  <span><strong className="text-[#e2e6ed]">Every Character &amp; Scene (AI):</strong> Open <strong>Photo &amp; Video</strong> to generate every custom person, outfit, pose, and background with your API keys (free Gemini/OpenRouter for images; optional Veo/Fal/Runway/Luma for AI video clips).</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="font-mono text-indigo-300">4.</span>
-                  <span><strong className="text-[#e2e6ed]">Polish &amp; Voice:</strong> Use free browser TTS, optional OpenAI AI voice, or record your own voice in the Stage mic, then click <strong>IFNation FX</strong> on the Timeline.</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="font-mono text-indigo-300">5.</span>
-                  <span><strong className="text-[#e2e6ed]">Export &amp; Upload:</strong> Export MP4 (use 10-scene chapters for 20m–1h videos) + Subtitles (.srt) + auto-rendered Thumbnail &amp; YouTube Kit.</span>
-                </li>
-              </ol>
+                      <option value="4k">4K UHD (3840×2160 Export)</option>
+                      <option value="1080p">1080p Full HD (1920×1080)</option>
+                      <option value="720p">720p HD (1280×720 Fast)</option>
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[11px] font-medium text-[#d4d4d8]">API Rate-Limit Pace</span>
+                    <select
+                      value={rateLimitDelayMs}
+                      onChange={(e) => onStoryPatch({ rateLimitDelayMs: Number(e.target.value) })}
+                      className="h-9 rounded-lg border border-[#2a2b31] bg-[#0d0e11] px-2.5 text-xs text-[#f4f4f5]"
+                    >
+                      <option value={500}>500ms (Fast)</option>
+                      <option value={1500}>1500ms (Default)</option>
+                      <option value={3000}>3000ms (Safe)</option>
+                      <option value={6000}>6000ms (Ultra-Safe)</option>
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[11px] font-medium text-[#d4d4d8]">Story Seed #</span>
+                    <input
+                      type="number"
+                      min={1}
+                      value={currentSeed}
+                      onChange={(e) =>
+                        onStoryPatch({
+                          consistentSeed: Math.max(1, Number(e.target.value) || 100000),
+                        })
+                      }
+                      aria-label="Story Seed Lock"
+                      className="h-9 rounded-lg border border-[#2a2b31] bg-[#0d0e11] px-2.5 font-mono text-xs tabular-nums text-[#f4f4f5]"
+                    />
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                  {[
+                    {
+                      label: 'Auto-Ducked BGM + SFX',
+                      checked: autoBgmEnabled,
+                      onChange: (checked: boolean) => onStoryPatch({ autoBgmEnabled: checked }),
+                    },
+                    {
+                      label: 'Speed Lines & Impact Cuts',
+                      checked: autoSpeedLines,
+                      onChange: (checked: boolean) => onStoryPatch({ autoSpeedLines: checked }),
+                    },
+                    {
+                      label: 'Chapter Title Cards',
+                      checked: autoChapterCards,
+                      onChange: (checked: boolean) => onStoryPatch({ autoChapterCards: checked }),
+                    },
+                    {
+                      label: 'Outro End Card',
+                      checked: autoOutroCard,
+                      onChange: (checked: boolean) => onStoryPatch({ autoOutroCard: checked }),
+                    },
+                    {
+                      label: 'Auto Story FX Preset',
+                      checked: applyIfNationAuto,
+                      onChange: (checked: boolean) => setApplyIfNationAuto(checked),
+                    },
+                    {
+                      label: '2.35:1 Letterbox Bars',
+                      checked: cinematicBars,
+                      onChange: (checked: boolean) => onStoryPatch({ cinematicBars: checked }),
+                    },
+                  ].map((item) => (
+                    <label
+                      key={item.label}
+                      className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#222328] bg-[#141519] px-3 py-1.5 text-xs text-[#d4d4d8]"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={item.checked}
+                        onChange={(e) => item.onChange(e.target.checked)}
+                        className="accent-[#f4f4f5]"
+                      />
+                      <span>{item.label}</span>
+                    </label>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  {HAND_DRAWN_STYLES.map((style) => {
+                    const active = styleId === style.id;
+                    return (
+                      <button
+                        key={style.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => {
+                          onStoryPatch({ styleId: style.id });
+                          onAvatarChange({ ...avatarConfig, styleId: style.id });
+                        }}
+                        className={`rounded-lg border p-2 text-left text-[11px] ${
+                          active
+                            ? 'border-white/60 bg-[#1e1f25] text-white'
+                            : 'border-[#26272c] bg-[#141519] text-[#9ca3af]'
+                        }`}
+                      >
+                        {style.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* ONE BIG HIGH-CONTRAST PRIMARY BUTTON */}
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                disabled={building || !canGenerate}
+                onClick={() => void handleBuildEntireVideo(false, false)}
+                className="studio-btn flex flex-1 items-center justify-center gap-2.5 rounded-xl bg-[#f4f4f5] px-6 py-4 text-base font-extrabold text-[#0d0e11] hover:bg-white disabled:opacity-50"
+              >
+                {building ? (
+                  <Loader2 className="h-5 w-5 animate-spin" strokeWidth={1.5} />
+                ) : (
+                  <Play className="h-5 w-5 fill-current" strokeWidth={1.5} />
+                )}
+                {building ? highLevelStage : 'Generate Video Now'}
+              </button>
+
+              {building ? (
+                <button
+                  type="button"
+                  onClick={handleCancelBuild}
+                  className="studio-btn flex items-center gap-1.5 rounded-xl border border-rose-500/45 bg-rose-950/35 px-4 py-4 text-xs font-bold text-rose-200 hover:bg-rose-950/60"
+                >
+                  <Square className="h-3.5 w-3.5 fill-current" strokeWidth={1.5} />
+                  Stop
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!canGenerate}
+                  onClick={() => void handleBuildEntireVideo(false, true)}
+                  title="Builds the full video and opens Export right away"
+                  className="studio-btn flex items-center gap-1.5 rounded-xl border border-[#2e2f36] bg-[#1b1c21] px-4 py-4 text-xs font-semibold text-[#e4e4e7] hover:border-[#4b4d56] disabled:opacity-50"
+                >
+                  <Download className="h-4 w-4" strokeWidth={1.5} />
+                  Build &amp; Export
+                </button>
+              )}
             </div>
 
             {hasPaidVideoGenerator && (
-              <p className="flex items-center gap-1.5 text-[11px] text-[#9098a9]">
-                <Video className="h-3.5 w-3.5 text-indigo-400" />
-                Paid AI Video Engine ({settings.activeVideoProvider.toUpperCase()}) stays manual per-clip in Properties so Auto-Build incurs zero extra video charges.
+              <p className="flex items-center gap-1.5 text-[11px] text-[#9ca3af]">
+                <Video className="h-3.5 w-3.5 text-[#d4d4d8]" strokeWidth={1.5} />
+                Paid AI Video Engine ({settings.activeVideoProvider.toUpperCase()}) stays manual per clip in Properties so Auto-Build incurs zero extra charges.
               </p>
             )}
-          </div>
-        </section>
+          </section>
+        </div>
 
-        {/* Right 5 Cols: Interactive 3D-Tilt Hero Anchor Preview */}
-        <section className="space-y-4 rounded-xl border border-[#222633] bg-[#101218] p-6 xl:col-span-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1d212b] pb-3">
-            <span className="flex items-center gap-1.5 text-sm font-semibold text-[#f1f3f5]">
-              <Lock className="h-3.5 w-3.5 text-indigo-400" />
-              02. Locked Hero Design
+        {/* Right 5 Cols: Dominant 16:9 Live Preview */}
+        <section className="space-y-4 rounded-xl border border-[#26272c] bg-[#141519] p-6 xl:col-span-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#222328] pb-3">
+            <span className="text-sm font-semibold text-[#f4f4f5]">
+              16:9 Stage Preview
             </span>
-            <label className="flex items-center gap-1.5 text-[11px] text-[#8891a2]">
-              <span>Seed #</span>
-              <input
-                type="number"
-                min={1}
-                value={currentSeed}
-                onChange={(e) =>
-                  onStoryPatch({ consistentSeed: Math.max(1, Number(e.target.value) || 100000) })
-                }
-                aria-label="Story Seed Lock"
-                className="h-6 w-20 rounded border border-[#282e3c] bg-[#090b0f] px-1.5 font-mono text-[11px] tabular-nums text-indigo-300"
-              />
-            </label>
+            <span className="font-mono text-[11px] text-[#9ca3af]">
+              {creatorStyle === 'vector-storytime' || creatorStyle === 'explainer' ? 'Vector Puppets' : '2D Cutout'}
+            </span>
           </div>
 
           <div
@@ -1330,29 +1528,27 @@ export function BeginnerAutoStudio({
               const rect = e.currentTarget.getBoundingClientRect();
               const nx = (e.clientX - rect.left) / rect.width - 0.5;
               const ny = (e.clientY - rect.top) / rect.height - 0.5;
-              setTilt({ rx: -ny * 9, ry: nx * 11 });
+              setTilt({ rx: -ny * 7, ry: nx * 9 });
             }}
             onPointerLeave={() => setTilt({ rx: 0, ry: 0 })}
-            className={`relative aspect-square w-full overflow-hidden rounded-xl border transition-shadow duration-300 ${
-              previewAura
-                ? 'border-indigo-400 shadow-[0_0_32px_rgba(245,158,11,0.38)]'
-                : 'border-[#2b3140]'
-            } bg-zinc-900`}
+            className={`relative aspect-video w-full overflow-hidden rounded-xl border transition-colors duration-150 ${
+              previewAura ? 'border-amber-400/70' : 'border-[#2c2d34]'
+            } bg-[#0d0e11]`}
             style={{
               transform: `perspective(900px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
               transition:
                 tilt.rx === 0 && tilt.ry === 0
-                  ? 'transform 360ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 250ms ease'
+                  ? 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)'
                   : 'none',
             }}
           >
             {previewView === 'ai' && aiPortraitUrl ? (
               <StudioImage
                 src={aiPortraitUrl}
-                alt="AI-rendered 2D anime protagonist portrait preview"
+                alt="AI-rendered 2D protagonist portrait preview"
                 crossOrigin="anonymous"
                 referrerPolicy="no-referrer"
-                className="h-full w-full object-cover transition-transform duration-500 hover:scale-105"
+                className="h-full w-full object-cover"
               />
             ) : (
               <>
@@ -1361,34 +1557,34 @@ export function BeginnerAutoStudio({
                   alt="Night rooftop stage backdrop"
                   crossOrigin="anonymous"
                   referrerPolicy="no-referrer"
-                  className={`h-full w-full object-cover transition-all duration-300 ${
+                  className={`h-full w-full object-cover transition-all duration-200 ${
                     previewAura ? 'brightness-75 contrast-125' : 'brightness-90'
                   }`}
                 />
                 {previewAura && (
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_52%,rgba(250,204,21,0.34),rgba(245,158,11,0.12)_48%,transparent_75%)]"
+                    className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_52%,rgba(250,204,21,0.28),rgba(245,158,11,0.08)_48%,transparent_75%)]"
                   />
                 )}
-                <div className="pointer-events-none absolute inset-0 flex items-end justify-center pt-5">
+                <div className="pointer-events-none absolute inset-0 flex items-end justify-center pt-4">
                   <AnimeHeroSprite
                     avatarConfig={avatarConfig}
                     godModeAura={previewAura}
-                    className="h-[88%] w-[88%] drop-shadow-[0_12px_24px_rgba(0,0,0,0.85)] transition-transform duration-300"
+                    className="h-[92%] w-[72%] drop-shadow-[0_12px_20px_rgba(0,0,0,0.85)] transition-transform duration-200"
                   />
                 </div>
               </>
             )}
 
             {aiPortraitUrl && (
-              <div className="absolute right-2.5 top-2.5 z-10 flex items-center gap-1 rounded-md border border-white/15 bg-black/75 p-0.5 backdrop-blur-xs">
+              <div className="absolute right-2.5 top-2.5 z-10 flex items-center gap-1 rounded-md border border-white/15 bg-black/75 p-0.5">
                 <button
                   type="button"
                   aria-pressed={previewView === 'composite'}
                   onClick={() => setPreviewView('composite')}
                   className={`rounded px-2 py-0.5 text-[10px] font-semibold ${
-                    previewView === 'composite' ? 'bg-[#6366f1] text-white' : 'text-[#cbd5e1]'
+                    previewView === 'composite' ? 'bg-white text-[#0d0e11]' : 'text-[#d4d4d8]'
                   }`}
                 >
                   2D Hero
@@ -1398,7 +1594,7 @@ export function BeginnerAutoStudio({
                   aria-pressed={previewView === 'ai'}
                   onClick={() => setPreviewView('ai')}
                   className={`rounded px-2 py-0.5 text-[10px] font-semibold ${
-                    previewView === 'ai' ? 'bg-[#6366f1] text-white' : 'text-[#cbd5e1]'
+                    previewView === 'ai' ? 'bg-white text-[#0d0e11]' : 'text-[#d4d4d8]'
                   }`}
                 >
                   AI Render
@@ -1406,20 +1602,16 @@ export function BeginnerAutoStudio({
               </div>
             )}
 
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent px-4 pb-3.5 pt-10">
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent px-4 pb-3 pt-8">
               <p className="font-display text-sm font-bold text-white">{protagonist || 'Kai'}</p>
-              <p className="text-[11px] text-[#cbd5e1]">
-                {buildMode === 'complete-ai'
-                  ? `Synced across Auto-Studio, Character & Script · ${
-                      previewAura ? 'God-Mode Aura On' : 'Story Mode'
-                    }`
-                  : `Consistent across every frame · ${previewAura ? 'God-Mode Aura' : 'Story Mode'}`}
+              <p className="text-[11px] text-[#d4d4d8]">
+                {previewAura ? 'Power Aura On' : 'Consistent Cast & Outfit'}
               </p>
             </div>
             {portraitLoading && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#0b0d12]/80 px-4 text-center backdrop-blur-xs">
-                <Loader2 className="h-6 w-6 animate-spin text-indigo-400" />
-                <span className="text-xs font-medium text-[#e2e6ed]">
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#0d0e11]/85 px-4 text-center">
+                <Loader2 className="h-6 w-6 animate-spin text-[#f4f4f5]" strokeWidth={1.5} />
+                <span className="text-xs font-medium text-[#e4e4e7]">
                   {queueStatus.message || 'Drawing hero...'}
                 </span>
               </div>
@@ -1427,16 +1619,16 @@ export function BeginnerAutoStudio({
           </div>
 
           {portraitNotice && (
-            <div className="flex items-start justify-between gap-2 rounded-lg border border-indigo-500/35 bg-indigo-950/35 px-3 py-2 text-[11px] text-indigo-200">
+            <div className="flex items-start justify-between gap-2 rounded-lg border border-amber-500/35 bg-amber-950/30 px-3 py-2 text-[11px] text-amber-200">
               <span className="flex items-start gap-1.5">
-                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-400" />
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" strokeWidth={1.5} />
                 {portraitNotice}
               </span>
               <button
                 type="button"
                 disabled={portraitLoading}
                 onClick={() => void handleDrawHeroPreview()}
-                className="shrink-0 rounded border border-indigo-400/40 px-2 py-0.5 text-[10px] font-semibold text-indigo-200 hover:bg-indigo-500/20"
+                className="shrink-0 rounded border border-amber-400/40 px-2 py-0.5 text-[10px] font-semibold text-amber-200 hover:bg-amber-500/20"
               >
                 Retry
               </button>
@@ -1453,20 +1645,20 @@ export function BeginnerAutoStudio({
               }}
               className={`studio-btn flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold whitespace-nowrap ${
                 previewAura
-                  ? 'border-indigo-400 bg-indigo-500/20 text-indigo-200'
-                  : 'border-[#2a2f3d] bg-[#090b0f] text-[#b5bcc9] hover:text-white'
+                  ? 'border-amber-400/60 bg-amber-500/15 text-amber-200'
+                  : 'border-[#2a2b31] bg-[#0f1014] text-[#d4d4d8] hover:text-white'
               }`}
             >
-              <Sparkles className="h-3.5 w-3.5" />
-              God-Mode Aura
+              <Layers className="h-3.5 w-3.5" strokeWidth={1.5} />
+              Power Aura
             </button>
             <button
               type="button"
               onClick={handleRandomizeHero}
-              className="studio-btn flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#2a2f3d] bg-[#090b0f] px-3 py-2 text-xs font-semibold text-[#f1f3f5] whitespace-nowrap hover:border-indigo-400"
+              className="studio-btn flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#2a2b31] bg-[#0f1014] px-3 py-2 text-xs font-semibold text-[#f4f4f5] whitespace-nowrap hover:border-[#4b4d56]"
             >
-              <Dices className="h-3.5 w-3.5 text-indigo-400" />
-              Randomize Hero
+              <Dices className="h-3.5 w-3.5 text-[#d4d4d8]" strokeWidth={1.5} />
+              Randomize
             </button>
             <button
               type="button"
@@ -1474,9 +1666,9 @@ export function BeginnerAutoStudio({
               onClick={() => void handleDrawHeroPreview()}
               aria-label="Render AI hero portrait preview"
               title="Render AI hero portrait preview"
-              className="studio-btn flex h-9 items-center gap-1.5 rounded-lg border border-[#2a2f3d] bg-[#090b0f] px-3 text-xs font-medium text-[#d4dae4] whitespace-nowrap hover:border-indigo-400 hover:text-indigo-300 disabled:opacity-50"
+              className="studio-btn flex h-9 items-center gap-1.5 rounded-lg border border-[#2a2b31] bg-[#0f1014] px-3 text-xs font-medium text-[#d4d4d8] whitespace-nowrap hover:border-[#4b4d56] hover:text-white disabled:opacity-50"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${portraitLoading ? 'animate-spin' : ''}`} />
+              <RefreshCw strokeWidth={1.5} className={`h-3.5 w-3.5 ${portraitLoading ? 'animate-spin' : ''}`} />
               <span>Preview AI</span>
             </button>
           </div>
@@ -1491,7 +1683,7 @@ export function BeginnerAutoStudio({
                 onAvatarChange(nextCfg);
                 onStoryPatch({ characterAnchor: buildCharacterAnchor(nextCfg, protagonist) });
               }}
-              className="h-9 w-full rounded-lg border border-[#2a2f3d] bg-[#090b0f] px-2.5 text-xs text-[#f1f3f5]"
+              className="h-9 w-full rounded-lg border border-[#2a2b31] bg-[#0d0e11] px-2.5 text-xs text-[#f4f4f5]"
             >
               <option value="shaggy">Shaggy Hair</option>
               <option value="spiky">Spiky Hero</option>
@@ -1510,7 +1702,7 @@ export function BeginnerAutoStudio({
                 onAvatarChange(nextCfg);
                 onStoryPatch({ characterAnchor: buildCharacterAnchor(nextCfg, protagonist) });
               }}
-              className="h-9 w-full rounded-lg border border-[#2a2f3d] bg-[#090b0f] px-2.5 text-xs text-[#f1f3f5]"
+              className="h-9 w-full rounded-lg border border-[#2a2b31] bg-[#0d0e11] px-2.5 text-xs text-[#f4f4f5]"
             >
               <option value="hoodie">High-Collar Hoodie</option>
               <option value="jacket">Street Jacket</option>
@@ -1528,7 +1720,7 @@ export function BeginnerAutoStudio({
                 onAvatarChange(nextCfg);
                 onStoryPatch({ characterAnchor: buildCharacterAnchor(nextCfg, protagonist) });
               }}
-              className="h-9 w-full rounded-lg border border-[#2a2f3d] bg-[#090b0f] px-2.5 text-xs text-[#f1f3f5] sm:col-span-2"
+              className="h-9 w-full rounded-lg border border-[#2a2b31] bg-[#0d0e11] px-2.5 text-xs text-[#f4f4f5] sm:col-span-2"
             >
               <option value="scarf">Crimson Scarf</option>
               <option value="headphones">Over-Ear Headphones</option>
@@ -1537,109 +1729,129 @@ export function BeginnerAutoStudio({
               <option value="none">No Signature Prop</option>
             </select>
           </div>
-
-          <label className="flex flex-col gap-1.5 border-t border-[#1d212b] pt-3">
-            <span className="text-[11px] text-[#8d95a6]">Locked Character Anchor Prompt</span>
-            <textarea
-              rows={2}
-              value={effectiveAnchor}
-              title={effectiveAnchor}
-              onChange={(e) => onStoryPatch({ characterAnchor: e.target.value })}
-              className="w-full resize-y rounded-lg border border-[#242936] bg-[#090b0f] p-2.5 font-mono text-[11px] leading-relaxed text-[#d4dae4]"
-            />
-          </label>
         </section>
       </div>
 
-      {/* 5-Step Automated Production Pipeline Dock */}
-      <section className="space-y-5 rounded-xl border border-[#222633] bg-[#101218] p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1d212b] pb-3">
+      {/* LIVE PROGRESS STAGES + RETRY / OFFLINE FALLBACK BANNER */}
+      <section className="space-y-5 rounded-xl border border-[#26272c] bg-[#141519] p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#222328] pb-3">
           <div>
-            <h2 className="font-display text-sm font-semibold text-[#f1f3f5]">
-              03. Automated 5-Step Film Pipeline
+            <h2 className="font-display text-sm font-semibold text-[#f4f4f5]">
+              Production Progress · {highLevelStage}
             </h2>
-            <p className="mt-0.5 text-xs text-[#8d95a6]">
-              Beat-plan JSON, locked 6-pose Character Pack, deduplicated location backgrounds, cached audio, and instant 4-track Timeline assembly.
+            <p className="mt-0.5 text-xs text-[#9ca3af]">
+              Write Script → Direct Scenes → Build Timeline → Export MP4
             </p>
           </div>
           <span
             title={ANIME_STYLE_SUFFIX}
-            className="max-w-full rounded-md border border-[#242936] bg-[#090b0f] px-2.5 py-1 font-mono text-[11px] leading-snug text-[#9ea7b8]"
+            className="max-w-full rounded-md border border-[#26272c] bg-[#0d0e11] px-2.5 py-1 font-mono text-[11px] leading-snug text-[#9ca3af]"
           >
-            2D Dark Manhwa Key Visual · Crisp Ink Lineart &amp; Rim Light
+            {visualRenderMode === 'vector-puppet' ? 'Vector Puppet Engine · 60fps' : '2D Cutout Engine · 60fps'}
           </span>
         </div>
 
-        {/* Live Overall Progress Bar + Item + ETA */}
         {(building || finished || overallPct > 0) && (
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-medium text-indigo-300">
-                {currentItemLabel || 'Ready'}
+              <span className="font-medium text-[#f4f4f5]">
+                {currentItemLabel || highLevelStage}
               </span>
-              <span className="font-mono tabular-nums text-[#9098a9]">
+              <span className="font-mono tabular-nums text-[#9ca3af]">
                 {overallPct}%
                 {building && etaSeconds !== null && etaSeconds > 0
                   ? ` · ETA ~${etaSeconds}s`
                   : ''}
               </span>
             </div>
-            <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#1a1e28]">
+            <div className="h-2 w-full overflow-hidden rounded-full bg-[#222328]">
               <div
-                className={`h-full rounded-full bg-gradient-to-r from-[#6366f1] to-[#818cf8] transition-all duration-300 ${
-                  building ? 'studio-shimmer' : ''
-                }`}
+                className="h-full rounded-full bg-[#f4f4f5] transition-all duration-200"
                 style={{ width: `${Math.max(2, overallPct)}%` }}
               />
             </div>
           </div>
         )}
 
-        {/* 5 Sequential Step Progress Cards */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {steps.map((step, idx) => (
             <div
               key={step.label}
               className={`studio-card-rise flex items-start gap-3 rounded-lg border px-3.5 py-3 transition-colors ${
                 step.status === 'done'
-                  ? 'border-emerald-500/35 bg-emerald-500/10'
+                  ? 'border-emerald-500/35 bg-emerald-950/20'
                   : step.status === 'running'
-                  ? 'border-indigo-400/55 bg-indigo-500/10'
+                  ? 'border-white/40 bg-white/[0.06]'
                   : step.status === 'error'
-                  ? 'border-red-500/45 bg-red-500/10'
-                  : 'border-[#202430] bg-[#0b0d12]'
+                  ? 'border-rose-500/45 bg-rose-950/25'
+                  : 'border-[#222328] bg-[#0f1014]'
               }`}
               style={{ animationDelay: `${idx * 40}ms` }}
             >
               <div className="mt-0.5 shrink-0">
                 {step.status === 'done' ? (
-                  <CheckCircle2 className="studio-pop h-4 w-4 text-emerald-400" />
+                  <CheckCircle2 className="studio-pop h-4 w-4 text-emerald-400" strokeWidth={1.5} />
                 ) : step.status === 'running' ? (
-                  <Loader2 className="h-4 w-4 animate-spin text-indigo-400" />
+                  <Loader2 className="h-4 w-4 animate-spin text-white" strokeWidth={1.5} />
                 ) : step.status === 'error' ? (
-                  <AlertTriangle className="h-4 w-4 text-red-400" />
+                  <AlertTriangle className="h-4 w-4 text-rose-400" strokeWidth={1.5} />
                 ) : (
-                  <Circle className="h-4 w-4 text-[#4a5263]" />
+                  <Circle className="h-4 w-4 text-[#52525b]" strokeWidth={1.5} />
                 )}
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-[#f1f3f5]">
+                <p className="text-xs font-semibold text-[#f4f4f5]">
                   {idx + 1}. {step.label}
                 </p>
-                <p className="mt-0.5 text-[11px] leading-snug text-[#8d95a6]">{step.detail}</p>
+                <p className="mt-0.5 text-[11px] leading-snug text-[#9ca3af]">{step.detail}</p>
               </div>
             </div>
           ))}
         </div>
 
-        {/* Live Step 2 Pose Pack Thumbnail Grid (6 Poses) */}
+        {/* Exact API Error + Retry & 1-Click Finish in Offline Mode */}
+        {errorMsg && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-500/40 bg-rose-950/30 px-4 py-3 text-xs text-rose-100">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" strokeWidth={1.5} />
+              <div className="space-y-0.5">
+                <p className="font-semibold text-rose-200">Generation Error</p>
+                <p className="text-[11px] text-rose-100/90">{errorMsg}</p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={building}
+                onClick={() => void handleBuildEntireVideo(Boolean(resumeCheckpoint))}
+                className="studio-btn flex items-center gap-1.5 rounded-lg border border-rose-400/45 bg-rose-500/15 px-3 py-1.5 text-[11px] font-semibold text-rose-100 whitespace-nowrap hover:bg-rose-500/30"
+              >
+                <RotateCcw className="h-3 w-3" strokeWidth={1.5} />
+                Retry
+              </button>
+              <button
+                type="button"
+                disabled={building}
+                onClick={() => {
+                  onSwitchCreatorMode?.(true);
+                  void handleBuildEntireVideo(Boolean(resumeCheckpoint), false, true);
+                }}
+                className="studio-btn flex items-center gap-1.5 rounded-lg bg-[#f4f4f5] px-3.5 py-1.5 text-[11px] font-bold text-[#0d0e11] whitespace-nowrap hover:bg-white"
+              >
+                <Clapperboard className="h-3 w-3" strokeWidth={1.5} />
+                Finish in Offline Mode
+              </button>
+            </div>
+          </div>
+        )}
+
         {(building || hasAnyPoseThumbs) && (
-          <div className="space-y-2 border-t border-[#1d212b] pt-4">
+          <div className="space-y-2 border-t border-[#222328] pt-4">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[#f1f3f5]">
+              <span className="text-xs font-semibold text-[#f4f4f5]">
                 Hero Pose Pack (6 Locked Poses)
               </span>
-              <span className="font-mono text-[11px] text-[#8d95a6] tabular-nums">
+              <span className="font-mono text-[11px] text-[#9ca3af] tabular-nums">
                 {poseThumbEntries.filter((p) => Boolean(p.url)).length}/6 ready
               </span>
             </div>
@@ -1647,9 +1859,9 @@ export function BeginnerAutoStudio({
               {poseThumbEntries.map((pose) => (
                 <div
                   key={pose.key}
-                  className="overflow-hidden rounded-lg border border-[#252a37] bg-[#0b0d12]"
+                  className="overflow-hidden rounded-lg border border-[#26272c] bg-[#0f1014]"
                 >
-                  <div className="relative aspect-square w-full bg-[#131722]">
+                  <div className="relative aspect-square w-full bg-[#18191e]">
                     {pose.url ? (
                       <StudioImage
                         src={pose.url}
@@ -1657,12 +1869,12 @@ export function BeginnerAutoStudio({
                         className="h-full w-full object-contain p-1"
                       />
                     ) : (
-                      <div className="flex h-full w-full items-center justify-center text-[10px] text-[#5c6475]">
+                      <div className="flex h-full w-full items-center justify-center text-[10px] text-[#71717a]">
                         Pending
                       </div>
                     )}
                   </div>
-                  <p className="truncate border-t border-[#1d212b] px-2 py-1 text-center text-[10px] font-medium text-[#cbd5e1]">
+                  <p className="truncate border-t border-[#222328] px-2 py-1 text-center text-[10px] font-medium text-[#d4d4d8]">
                     {pose.label}
                   </p>
                 </div>
@@ -1671,14 +1883,13 @@ export function BeginnerAutoStudio({
           </div>
         )}
 
-        {/* Live Step 3 Unique Deduplicated Scene Locations Row */}
         {locationThumbs.length > 0 && (
-          <div className="space-y-2 border-t border-[#1d212b] pt-4">
+          <div className="space-y-2 border-t border-[#222328] pt-4">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[#f1f3f5]">
+              <span className="text-xs font-semibold text-[#f4f4f5]">
                 Unique Scene Backgrounds (Deduplicated)
               </span>
-              <span className="font-mono text-[11px] text-[#8d95a6] tabular-nums">
+              <span className="font-mono text-[11px] text-[#9ca3af] tabular-nums">
                 {locationThumbs.length} locations cached
               </span>
             </div>
@@ -1686,16 +1897,16 @@ export function BeginnerAutoStudio({
               {locationThumbs.map((loc) => (
                 <div
                   key={loc.id}
-                  className="overflow-hidden rounded-lg border border-[#252a37] bg-[#0b0d12]"
+                  className="overflow-hidden rounded-lg border border-[#26272c] bg-[#0f1014]"
                 >
-                  <div className="aspect-video w-full bg-[#131722]">
+                  <div className="aspect-video w-full bg-[#18191e]">
                     <StudioImage
                       src={loc.url}
                       alt={loc.name}
                       className="h-full w-full object-cover"
                     />
                   </div>
-                  <p className="truncate border-t border-[#1d212b] px-2 py-1 text-[10px] font-medium capitalize text-[#cbd5e1]">
+                  <p className="truncate border-t border-[#222328] px-2 py-1 text-[10px] font-medium capitalize text-[#d4d4d8]">
                     {loc.name}
                   </p>
                 </div>
@@ -1704,78 +1915,51 @@ export function BeginnerAutoStudio({
           </div>
         )}
 
-        {/* Error & 1-Click Retry From Checkpoint */}
-        {errorMsg && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-500/35 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-200">
-            <span>{errorMsg}</span>
-            <button
-              type="button"
-              disabled={building}
-              onClick={() => void handleBuildEntireVideo(Boolean(resumeCheckpoint))}
-              className="studio-btn flex items-center gap-1.5 rounded-md bg-red-500/25 px-3 py-1.5 text-[11px] font-semibold text-red-100 whitespace-nowrap hover:bg-red-500/40"
-            >
-              <RotateCcw className="h-3 w-3" />
-              Retry From Checkpoint
-            </button>
-          </div>
-        )}
-
-        {/* Device Voice Fallback Helpers (or Post-Build Voiceover Option) */}
         {(voiceModeResult === 'device-fallback' || (finished && !settings.openaiKey.trim())) && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#293040] bg-[#0b0d12] px-3.5 py-2.5 text-xs">
-            <span className="text-[#c5cbd6]">
-              No OpenAI TTS key saved — Timeline uses live device speech preview. Upload one narration MP3 or add an OpenAI key to bake voiceover directly into exported video.
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#26272c] bg-[#0f1014] px-3.5 py-2.5 text-xs">
+            <span className="text-[#d4d4d8]">
+              Timeline uses free live device voiceover. Attach an MP3 or record per-scene audio to bake voiceover directly into exported MP4.
             </span>
             <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
                 onClick={() => mp3InputRef.current?.click()}
-                className="studio-btn flex items-center gap-1.5 rounded-md border border-[#3a4254] bg-[#161922] px-2.5 py-1.5 text-[11px] font-semibold text-[#f1f3f5] whitespace-nowrap hover:border-indigo-400"
+                className="studio-btn flex items-center gap-1.5 rounded-md border border-[#2e2f36] bg-[#1b1c21] px-2.5 py-1.5 text-[11px] font-semibold text-[#f4f4f5] whitespace-nowrap hover:border-[#4b4d56]"
               >
-                <Upload className="h-3 w-3 text-indigo-400" />
+                <Upload className="h-3 w-3 text-[#d4d4d8]" strokeWidth={1.5} />
                 Upload Narration MP3
               </button>
-              {onOpenApiKeys && (
-                <button
-                  type="button"
-                  onClick={onOpenApiKeys}
-                  className="studio-btn flex items-center gap-1.5 rounded-md border border-[#3a4254] bg-[#161922] px-2.5 py-1.5 text-[11px] font-semibold text-indigo-300 whitespace-nowrap hover:border-indigo-400"
-                >
-                  <KeyRound className="h-3 w-3" />
-                  Add OpenAI Key
-                </button>
-              )}
             </div>
           </div>
         )}
 
         {finished && (
-          <div className="studio-view-enter space-y-4 border-t border-[#1d212b] pt-5">
+          <div className="studio-view-enter space-y-4 border-t border-[#222328] pt-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-sm font-semibold text-emerald-300">
-                  Your {durationMin}-minute 60fps animated film &amp; thumbnail are ready!
+                  Your {durationMin}-minute animated video &amp; thumbnail are ready.
                 </p>
-                <p className="text-xs text-[#9aa3b4]">
-                  Every beat, sprite pose, background, subtitle, and SFX track is editable on Timeline and ready for 1-click export.
+                <p className="text-xs text-[#9ca3af]">
+                  Edit any beat, pose, framing angle, or caption on Timeline, then download MP4 + .srt.
                 </p>
               </div>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={onOpenTimeline}
-                  className="studio-btn flex items-center gap-1.5 rounded-lg bg-[#6366f1] px-4 py-2 text-xs font-bold text-white whitespace-nowrap hover:bg-[#818cf8]"
+                  className="studio-btn flex items-center gap-1.5 rounded-lg bg-[#f4f4f5] px-4 py-2 text-xs font-bold text-[#0d0e11] whitespace-nowrap hover:bg-white"
                 >
-                  <Play className="h-3.5 w-3.5 fill-current" />
+                  <Play className="h-3.5 w-3.5 fill-current" strokeWidth={1.5} />
                   Open Timeline &amp; Play
                 </button>
                 <button
                   type="button"
                   onClick={onOpenExport}
-                  className="studio-btn flex items-center gap-1.5 rounded-lg border border-[#3a4254] bg-[#161922] px-3.5 py-2 text-xs font-semibold text-[#f1f3f5] whitespace-nowrap hover:border-indigo-400"
+                  className="studio-btn flex items-center gap-1.5 rounded-lg border border-[#2e2f36] bg-[#1b1c21] px-3.5 py-2 text-xs font-semibold text-[#f4f4f5] whitespace-nowrap hover:border-[#4b4d56]"
                 >
-                  <Film className="h-3.5 w-3.5" />
-                  Export 4K / HD / 9:16
+                  <Film className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  Export MP4 / .srt
                 </button>
               </div>
             </div>
@@ -1831,7 +2015,7 @@ export function BeginnerAutoStudio({
                           setThumbRendering(false);
                         }
                       }}
-                      className="studio-btn flex items-center gap-1.5 rounded-lg border border-[#3a4254] bg-[#181c26] px-3 py-1.5 text-[11px] font-semibold text-[#f1f3f5] whitespace-nowrap hover:border-indigo-400 disabled:opacity-50"
+                      className="studio-btn flex items-center gap-1.5 rounded-lg border border-[#3a4254] bg-[#181c26] px-3 py-1.5 text-[11px] font-semibold text-[#f1f3f5] whitespace-nowrap hover:border-white disabled:opacity-50"
                     >
                       {thumbRendering ? (
                         <Loader2 className="h-3 w-3 animate-spin" />
@@ -1850,7 +2034,7 @@ export function BeginnerAutoStudio({
                         a.click();
                         a.remove();
                       }}
-                      className="studio-btn flex items-center gap-1.5 rounded-lg bg-[#6366f1] px-3 py-1.5 text-[11px] font-bold text-white whitespace-nowrap hover:bg-[#818cf8]"
+                      className="studio-btn flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-[11px] font-bold text-slate-950 whitespace-nowrap hover:bg-slate-200"
                     >
                       <Download className="h-3 w-3" />
                       Download Thumbnail PNG

@@ -241,10 +241,10 @@ export function RightInspectorDrawer({
               {/* Scene Title & Duration */}
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="font-mono text-[11px] font-semibold text-indigo-400">
+                  <span className="font-mono text-[11px] font-semibold text-[#d4d4d8]">
                     Scene {String(activeScene.chapterNumber).padStart(2, '0')}
                   </span>
-                  <span className="font-mono text-[11px] text-[#8891a2] tabular-nums">
+                  <span className="font-mono text-[11px] text-[#a1a1aa] tabular-nums">
                     {activeScene.durationSec.toFixed(1)}s
                   </span>
                 </div>
@@ -254,10 +254,10 @@ export function RightInspectorDrawer({
                   onChange={(e) =>
                     onUpdateScene(activeScene.id, { chapterTitle: e.target.value })
                   }
-                  className="h-9 w-full rounded-lg border border-[#262b36] bg-[#0b0d11] px-2.5 text-xs font-semibold text-[#f1f3f5]"
+                  className="h-9 w-full rounded-lg border border-[#26272c] bg-[#0d0e11] px-2.5 text-xs font-semibold text-[#f4f4f5]"
                 />
                 <label className="flex flex-col gap-1">
-                  <span className="flex justify-between text-[11px] text-[#9098a9] tabular-nums">
+                  <span className="flex justify-between text-[11px] text-[#a1a1aa] tabular-nums">
                     <span>Duration</span>
                     <span>{activeScene.durationSec.toFixed(1)} sec</span>
                   </span>
@@ -270,7 +270,7 @@ export function RightInspectorDrawer({
                     onChange={(e) =>
                       onUpdateScene(activeScene.id, { durationSec: Number(e.target.value) })
                     }
-                    className="w-full accent-[#6366f1]"
+                    className="w-full accent-[#f4f4f5]"
                   />
                 </label>
 
@@ -302,8 +302,8 @@ export function RightInspectorDrawer({
                         onClick={() => onSwapExpression(activeScene.id, expr.id)}
                         className={`rounded-md border px-2 py-1.5 text-left text-[11px] font-medium transition-colors ${
                           active
-                            ? 'border-indigo-400 bg-indigo-500/15 text-indigo-300'
-                            : 'border-[#252a36] bg-[#0d0f14] text-[#b0b7c4] hover:border-[#3e4556]'
+                            ? 'border-white/50 bg-white/10 text-white'
+                            : 'border-[#26272c] bg-[#0d0e11] text-[#a1a1aa] hover:border-[#3f4048]'
                         }`}
                       >
                         {expr.shortLabel}
@@ -314,8 +314,8 @@ export function RightInspectorDrawer({
               </div>
 
               {/* Camera Motion Preset */}
-              <div className="space-y-2 border-t border-[#1e222b] pt-4">
-                <span className="text-xs font-semibold text-[#d4dae4]">Camera Motion Preset</span>
+              <div className="space-y-2 border-t border-[#1e2026] pt-4">
+                <span className="text-xs font-semibold text-[#d4d4d8]">Camera Motion Preset</span>
                 <div className="grid grid-cols-2 gap-1.5">
                   {CAMERA_MOTION_PRESETS.map((cam) => {
                     const active = activeScene.cameraMotion === cam.id;
@@ -331,8 +331,8 @@ export function RightInspectorDrawer({
                         }
                         className={`rounded-md border px-2 py-1.5 text-left text-[11px] font-medium transition-colors ${
                           active
-                            ? 'border-indigo-400 bg-indigo-500/15 text-indigo-300'
-                            : 'border-[#252a36] bg-[#0d0f14] text-[#b0b7c4] hover:border-[#3e4556]'
+                            ? 'border-white/50 bg-white/10 text-white'
+                            : 'border-[#26272c] bg-[#0d0e11] text-[#a1a1aa] hover:border-[#3f4048]'
                         }`}
                       >
                         {cam.label}
@@ -343,9 +343,9 @@ export function RightInspectorDrawer({
               </div>
 
               {/* Scene Transition & Mood */}
-              <div className="space-y-3 border-t border-[#1e222b] pt-4">
+              <div className="space-y-3 border-t border-[#1e2026] pt-4">
                 <div className="space-y-1.5">
-                  <span className="text-xs font-semibold text-[#d4dae4]">Cut Transition</span>
+                  <span className="text-xs font-semibold text-[#d4d4d8]">Cut Transition</span>
                   <div className="grid grid-cols-2 gap-1.5">
                     {(
                       [
@@ -368,8 +368,8 @@ export function RightInspectorDrawer({
                           }
                           className={`rounded-md border px-2 py-1.5 text-left text-[11px] font-medium transition-colors ${
                             active
-                              ? 'border-indigo-400 bg-indigo-500/15 text-indigo-300'
-                              : 'border-[#252a36] bg-[#0d0f14] text-[#b0b7c4] hover:border-[#3e4556]'
+                              ? 'border-white/50 bg-white/10 text-white'
+                              : 'border-[#26272c] bg-[#0d0e11] text-[#a1a1aa] hover:border-[#3f4048]'
                           }`}
                         >
                           {tr.label}
@@ -380,7 +380,7 @@ export function RightInspectorDrawer({
                 </div>
 
                 <div className="space-y-1.5">
-                  <span className="text-xs font-semibold text-[#d4dae4]">Scene Atmosphere</span>
+                  <span className="text-xs font-semibold text-[#d4d4d8]">Scene Atmosphere</span>
                   <div className="grid grid-cols-3 gap-1.5">
                     {(
                       [
@@ -401,8 +401,8 @@ export function RightInspectorDrawer({
                           onClick={() => onUpdateScene(activeScene.id, { mood: m.id })}
                           className={`rounded-md border px-2 py-1 text-center text-[11px] font-medium transition-colors ${
                             active
-                              ? 'border-indigo-400 bg-indigo-500/15 text-indigo-300'
-                              : 'border-[#252a36] bg-[#0d0f14] text-[#b0b7c4] hover:border-[#3e4556]'
+                              ? 'border-white/50 bg-white/10 text-white'
+                              : 'border-[#26272c] bg-[#0d0e11] text-[#a1a1aa] hover:border-[#3f4048]'
                           }`}
                         >
                           {m.label}
@@ -414,17 +414,17 @@ export function RightInspectorDrawer({
               </div>
 
               {/* Background & Visual Prompt */}
-              <div className="space-y-2.5 border-t border-[#1e222b] pt-4">
+              <div className="space-y-2.5 border-t border-[#1e2026] pt-4">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-[#d4dae4]">Scene Visuals</span>
+                  <span className="text-xs font-semibold text-[#d4d4d8]">Scene Visuals</span>
                   <div className="flex items-center gap-1.5">
                     {onRegenerateSceneArt && (
                       <button
                         type="button"
                         onClick={() => onRegenerateSceneArt(activeScene.id)}
-                        className="studio-btn flex items-center gap-1 rounded-md border border-[#2c313d] bg-[#161922] px-2 py-1 text-[11px] font-medium text-indigo-300 hover:border-indigo-400"
+                        className="studio-btn flex items-center gap-1 rounded-md border border-[#26272c] bg-[#141519] px-2 py-1 text-[11px] font-medium text-[#e4e4e7] hover:border-[#3f4048]"
                       >
-                        <RefreshCw className="h-3 w-3" />
+                        <RefreshCw className="h-3 w-3" strokeWidth={1.5} />
                         Re-roll
                       </button>
                     )}
@@ -433,12 +433,12 @@ export function RightInspectorDrawer({
                         type="button"
                         disabled={animatingSceneId === activeScene.id}
                         onClick={() => onAnimateSceneClip(activeScene.id)}
-                        className="studio-btn flex items-center gap-1 rounded-md border border-indigo-400/45 bg-indigo-500/15 px-2 py-1 text-[11px] font-semibold text-indigo-300 hover:bg-indigo-500/25 disabled:opacity-50"
+                        className="studio-btn flex items-center gap-1 rounded-md border border-[#2e2f36] bg-[#1b1c21] px-2 py-1 text-[11px] font-semibold text-[#f4f4f5] hover:border-[#4b4d58] disabled:opacity-50"
                       >
                         {animatingSceneId === activeScene.id ? (
-                          <Loader2 className="h-3 w-3 animate-spin" />
+                          <Loader2 className="h-3 w-3 animate-spin" strokeWidth={1.5} />
                         ) : (
-                          <Video className="h-3 w-3" />
+                          <Video className="h-3 w-3" strokeWidth={1.5} />
                         )}
                         {animatingSceneId === activeScene.id
                           ? 'Rendering...'
@@ -500,18 +500,18 @@ export function RightInspectorDrawer({
                     type="button"
                     disabled={importingMedia}
                     onClick={() => replaceBgInputRef.current?.click()}
-                    className="flex items-center justify-center gap-1 rounded-md border border-[#2c313d] bg-[#161922] px-2 py-1.5 text-[11px] font-medium text-[#e2e6ed] hover:border-indigo-400 disabled:opacity-50"
+                    className="flex items-center justify-center gap-1 rounded-md border border-[#26272c] bg-[#141519] px-2 py-1.5 text-[11px] font-medium text-[#e4e4e7] hover:border-[#3f4048] disabled:opacity-50"
                   >
-                    <ImagePlus className="h-3 w-3 text-indigo-400" />
+                    <ImagePlus className="h-3 w-3 text-[#a1a1aa]" strokeWidth={1.5} />
                     <span className="truncate">Replace Background</span>
                   </button>
                   <button
                     type="button"
                     disabled={importingMedia}
                     onClick={() => replaceSpriteInputRef.current?.click()}
-                    className="flex items-center justify-center gap-1 rounded-md border border-[#2c313d] bg-[#161922] px-2 py-1.5 text-[11px] font-medium text-[#e2e6ed] hover:border-indigo-400 disabled:opacity-50"
+                    className="flex items-center justify-center gap-1 rounded-md border border-[#26272c] bg-[#141519] px-2 py-1.5 text-[11px] font-medium text-[#e4e4e7] hover:border-[#3f4048] disabled:opacity-50"
                   >
-                    <UserPlus className="h-3 w-3 text-indigo-400" />
+                    <UserPlus className="h-3 w-3 text-[#a1a1aa]" strokeWidth={1.5} />
                     <span className="truncate">Replace Sprite</span>
                   </button>
                   <input
@@ -537,7 +537,7 @@ export function RightInspectorDrawer({
                 </div>
 
                 {importError && (
-                  <p role="alert" className="rounded-md border border-red-500/40 bg-red-950/35 px-2.5 py-1.5 text-[11px] text-red-200">
+                  <p role="alert" className="rounded-md border border-rose-500/40 bg-rose-950/35 px-2.5 py-1.5 text-[11px] text-rose-200">
                     {importError}
                   </p>
                 )}
@@ -549,16 +549,16 @@ export function RightInspectorDrawer({
                   onChange={(e) =>
                     onUpdateScene(activeScene.id, { visualPrompt: e.target.value })
                   }
-                  className="h-8 w-full rounded-lg border border-[#262b36] bg-[#0b0d11] px-2.5 text-[11px] text-[#cfd5e0] placeholder-[#555d6e]"
+                  className="h-8 w-full rounded-lg border border-[#26272c] bg-[#0d0e11] px-2.5 text-[11px] text-[#e4e4e7] placeholder-[#52525b]"
                 />
               </div>
 
               {/* Character Transform */}
-              <div className="space-y-3 border-t border-[#1e222b] pt-4">
-                <span className="text-xs font-semibold text-[#d4dae4]">Character Framing</span>
+              <div className="space-y-3 border-t border-[#1e2026] pt-4">
+                <span className="text-xs font-semibold text-[#d4d4d8]">Character Framing</span>
 
                 <label className="flex flex-col gap-1">
-                  <span className="flex justify-between text-[11px] text-[#9098a9] tabular-nums">
+                  <span className="flex justify-between text-[11px] text-[#a1a1aa] tabular-nums">
                     <span>Scale</span>
                     <span>{Math.round(activeScene.characterScale * 100)}%</span>
                   </span>
@@ -573,12 +573,12 @@ export function RightInspectorDrawer({
                         characterScale: Number(e.target.value),
                       })
                     }
-                    className="w-full accent-[#6366f1]"
+                    className="w-full accent-[#f4f4f5]"
                   />
                 </label>
 
                 <label className="flex flex-col gap-1">
-                  <span className="flex justify-between text-[11px] text-[#9098a9] tabular-nums">
+                  <span className="flex justify-between text-[11px] text-[#a1a1aa] tabular-nums">
                     <span>Horizontal Position</span>
                     <span>{activeScene.characterX}%</span>
                   </span>
@@ -593,12 +593,12 @@ export function RightInspectorDrawer({
                         characterX: Number(e.target.value),
                       })
                     }
-                    className="w-full accent-[#6366f1]"
+                    className="w-full accent-[#f4f4f5]"
                   />
                 </label>
 
                 <label className="flex flex-col gap-1.5 pt-1">
-                  <span className="text-[11px] font-medium text-[#9098a9]">Character Motion Preset</span>
+                  <span className="text-[11px] font-medium text-[#a1a1aa]">Character Motion Preset</span>
                   <select
                     value={activeScene.characterMotion || 'stand-idle'}
                     onChange={(e) =>
@@ -606,7 +606,7 @@ export function RightInspectorDrawer({
                         characterMotion: e.target.value as CharacterMotionId,
                       })
                     }
-                    className="h-8 rounded-lg border border-[#262b36] bg-[#0b0d11] px-2.5 text-xs text-[#f1f5f9]"
+                    className="h-8 rounded-lg border border-[#26272c] bg-[#0d0e11] px-2.5 text-xs text-[#f4f4f5]"
                   >
                     {CHARACTER_MOTION_PRESETS.map((m) => (
                       <option key={m.id} value={m.id}>
@@ -616,37 +616,47 @@ export function RightInspectorDrawer({
                   </select>
                 </label>
 
-                <div className="flex items-center gap-1.5">
-                  {(
-                    [
-                      { id: 'wide', label: 'Wide' },
-                      { id: 'medium', label: 'Medium' },
-                      { id: 'close-up', label: 'Close-Up' },
-                    ] as const
-                  ).map((fr) => {
-                    const active = (activeScene.cameraFraming ?? 'medium') === fr.id;
-                    return (
-                      <button
-                        key={fr.id}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() =>
-                          onUpdateScene(activeScene.id, { cameraFraming: fr.id })
-                        }
-                        className={`flex-1 rounded-md border py-1 text-[11px] font-medium ${
-                          active
-                            ? 'border-indigo-400 bg-indigo-500/15 text-indigo-300'
-                            : 'border-[#252a36] bg-[#0d0f14] text-[#b0b7c4]'
-                        }`}
-                      >
-                        {fr.label}
-                      </button>
-                    );
-                  })}
+                <div className="space-y-1">
+                  <span className="text-[11px] font-medium text-[#a1a1aa]">Camera Framing</span>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {(
+                      [
+                        { id: 'wide', label: 'Wide' },
+                        { id: 'medium', label: 'Medium' },
+                        { id: 'close-up', label: 'Close-Up' },
+                        { id: 'two-shot', label: 'Two-Shot' },
+                        { id: 'over-the-shoulder', label: 'OTS' },
+                        { id: 'low-angle', label: 'Low Angle' },
+                        { id: 'prop-insert', label: 'Prop' },
+                      ] as const
+                    ).map((fr) => {
+                      const active = (activeScene.cameraFraming ?? 'medium') === fr.id;
+                      return (
+                        <button
+                          key={fr.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() =>
+                            onUpdateScene(activeScene.id, {
+                              cameraFraming: fr.id,
+                              cameraNote: `Vector Puppet (${fr.id})`,
+                            })
+                          }
+                          className={`rounded-md border py-1 text-[10px] font-medium transition ${
+                            active
+                              ? 'border-white/50 bg-white/10 text-white'
+                              : 'border-[#26272c] bg-[#0d0e11] text-[#a1a1aa] hover:border-[#3f4048]'
+                          }`}
+                        >
+                          {fr.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 <label className="flex flex-col gap-1">
-                  <span className="text-[11px] text-[#9098a9]">Callout Stamp (Optional)</span>
+                  <span className="text-[11px] text-[#a1a1aa]">Callout Stamp (Optional)</span>
                   <input
                     type="text"
                     value={activeScene.propOrCallout || ''}
@@ -654,7 +664,7 @@ export function RightInspectorDrawer({
                     onChange={(e) =>
                       onUpdateScene(activeScene.id, { propOrCallout: e.target.value })
                     }
-                    className="h-8 w-full rounded-lg border border-[#262b36] bg-[#0b0d11] px-2.5 text-[11px] text-[#f1f3f5] placeholder-[#555d6e]"
+                    className="h-8 w-full rounded-lg border border-[#26272c] bg-[#0d0e11] px-2.5 text-[11px] text-[#f4f4f5] placeholder-[#52525b]"
                   />
                 </label>
 
@@ -669,11 +679,11 @@ export function RightInspectorDrawer({
                     }
                     className={`flex flex-1 items-center justify-center gap-1.5 rounded-md border py-1.5 text-[11px] font-medium ${
                       activeScene.flipHorizontal
-                        ? 'border-indigo-400 bg-indigo-500/15 text-indigo-300'
-                        : 'border-[#252a36] bg-[#0d0f14] text-[#b0b7c4]'
+                        ? 'border-white/50 bg-white/10 text-white'
+                        : 'border-[#26272c] bg-[#0d0e11] text-[#a1a1aa]'
                     }`}
                   >
-                    <FlipHorizontal2 className="h-3.5 w-3.5" />
+                    <FlipHorizontal2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                     Flip
                   </button>
                   <button
@@ -684,8 +694,8 @@ export function RightInspectorDrawer({
                     }
                     className={`flex flex-1 items-center justify-center rounded-md border py-1.5 text-[11px] font-medium ${
                       activeScene.lipSync
-                        ? 'border-indigo-400 bg-indigo-500/15 text-indigo-300'
-                        : 'border-[#252a36] bg-[#0d0f14] text-[#b0b7c4]'
+                        ? 'border-white/50 bg-white/10 text-white'
+                        : 'border-[#26272c] bg-[#0d0e11] text-[#a1a1aa]'
                     }`}
                   >
                     {activeScene.lipSync ? 'Lip-Flap On' : 'Lip-Flap Off'}
@@ -694,9 +704,9 @@ export function RightInspectorDrawer({
               </div>
 
               {/* Subtitle Style & Text */}
-              <div className="space-y-2.5 border-t border-[#1e222b] pt-4">
-                <span className="text-xs font-semibold text-[#d4dae4]">Subtitle Style</span>
-                <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#0b0d11] p-1">
+              <div className="space-y-2.5 border-t border-[#1e2026] pt-4">
+                <span className="text-xs font-semibold text-[#d4d4d8]">Subtitle Style</span>
+                <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#0d0e11] p-1">
                   {SUBTITLE_STYLES.map((st) => (
                     <button
                       key={st.id}
@@ -705,8 +715,8 @@ export function RightInspectorDrawer({
                       onClick={() => onSubtitleStyleChange(st.id)}
                       className={`rounded py-1 text-[10px] font-medium ${
                         subtitleStyle === st.id
-                          ? 'bg-[#252a36] text-indigo-300'
-                          : 'text-[#8891a2] hover:text-white'
+                          ? 'bg-[#26272c] text-white'
+                          : 'text-[#a1a1aa] hover:text-white'
                       }`}
                     >
                       {st.label.split(' ')[0]}
@@ -720,8 +730,8 @@ export function RightInspectorDrawer({
       ) : (
         /* Saved Assets Panel */
         <div className="flex min-h-0 flex-1 flex-col">
-          <div className="space-y-2 border-b border-[#1d212a] px-3.5 py-2.5">
-            <div className="flex items-center gap-1 rounded-md bg-[#0b0d11] p-0.5">
+          <div className="space-y-2 border-b border-[#26272c] px-3.5 py-2.5">
+            <div className="flex items-center gap-1 rounded-md bg-[#0d0e11] p-0.5">
               {(['all', 'sprite', 'background'] as const).map((f) => (
                 <button
                   key={f}
@@ -729,7 +739,7 @@ export function RightInspectorDrawer({
                   aria-pressed={assetFilter === f}
                   onClick={() => setAssetFilter(f)}
                   className={`flex-1 rounded py-1 text-[11px] font-medium ${
-                    assetFilter === f ? 'bg-[#222734] text-indigo-300' : 'text-[#8891a2]'
+                    assetFilter === f ? 'bg-[#26272c] text-white' : 'text-[#a1a1aa]'
                   }`}
                 >
                   {f === 'all' ? 'All' : f === 'sprite' ? 'Sprites' : 'BGs'}
@@ -747,14 +757,14 @@ export function RightInspectorDrawer({
               onDrop={handleAssetDrop}
               className={`rounded-lg border px-2.5 py-2 transition-colors ${
                 dragActive
-                  ? 'border-indigo-400 bg-indigo-500/10'
-                  : 'border-dashed border-[#303645] bg-[#13161e]'
+                  ? 'border-white/50 bg-white/10'
+                  : 'border-dashed border-[#2e2f36] bg-[#141519]'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-[11px] font-semibold text-[#f1f3f5]">+ Import Media</p>
-                  <p className="text-[10px] text-[#8891a2]">
+                  <p className="text-[11px] font-semibold text-[#f4f4f5]">Import Media</p>
+                  <p className="text-[10px] text-[#a1a1aa]">
                     PNG, JPG, WebP, MP4, WebM
                   </p>
                 </div>
@@ -762,12 +772,12 @@ export function RightInspectorDrawer({
                   type="button"
                   disabled={importingMedia}
                   onClick={() => assetImportInputRef.current?.click()}
-                  className="flex shrink-0 items-center gap-1 rounded border border-indigo-400/50 bg-indigo-500/15 px-2.5 py-1 text-[11px] font-semibold text-indigo-300 hover:bg-indigo-500/25 disabled:opacity-60"
+                  className="flex shrink-0 items-center gap-1 rounded border border-[#2e2f36] bg-[#1b1c21] px-2.5 py-1 text-[11px] font-semibold text-[#e4e4e7] hover:border-[#4b4d58] disabled:opacity-60"
                 >
                   {importingMedia ? (
-                    <Loader2 className="h-3 w-3 animate-spin" />
+                    <Loader2 className="h-3 w-3 animate-spin" strokeWidth={1.5} />
                   ) : (
-                    <Upload className="h-3 w-3" />
+                    <Upload className="h-3 w-3" strokeWidth={1.5} />
                   )}
                   Browse
                 </button>
@@ -790,13 +800,13 @@ export function RightInspectorDrawer({
             </div>
 
             {assetFilter !== 'background' && (
-              <div className="space-y-1 rounded-lg border border-[#252a36] bg-[#12151c] px-2.5 py-2">
-                <div className="flex items-center justify-between text-[10px] text-[#94a3b8]">
-                  <span className="flex items-center gap-1 font-medium text-[#e2e8f0]">
-                    <Scissors className="h-3 w-3 text-emerald-400" />
+              <div className="space-y-1 rounded-lg border border-[#26272c] bg-[#141519] px-2.5 py-2">
+                <div className="flex items-center justify-between text-[10px] text-[#a1a1aa]">
+                  <span className="flex items-center gap-1 font-medium text-[#e4e4e7]">
+                    <Scissors className="h-3 w-3 text-[#a1a1aa]" strokeWidth={1.5} />
                     Green-Screen (#00FF00) Tolerance
                   </span>
-                  <span className="font-mono tabular-nums text-emerald-300">{chromaTolerance}</span>
+                  <span className="font-mono tabular-nums text-[#e4e4e7]">{chromaTolerance}</span>
                 </div>
                 <input
                   type="range"
@@ -806,20 +816,20 @@ export function RightInspectorDrawer({
                   value={chromaTolerance}
                   onChange={(e) => setChromaTolerance(Number(e.target.value))}
                   aria-label="Green-screen chroma-key tolerance"
-                  className="w-full accent-emerald-400"
+                  className="w-full accent-[#f4f4f5]"
                 />
               </div>
             )}
 
-            <p className="text-[10px] text-[#737c8f]">
+            <p className="text-[10px] text-[#71717a]">
               Click Apply or drag any asset straight onto the timeline.
             </p>
           </div>
 
           <div className="flex-1 space-y-2.5 overflow-y-auto p-3.5">
             {filteredAssets.length === 0 ? (
-              <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-[#282d3a] bg-[#0d1016] px-4 py-10 text-center">
-                <p className="text-xs font-medium text-[#c5cbd6]">
+              <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-[#26272c] bg-[#0d0e11] px-4 py-10 text-center">
+                <p className="text-xs font-medium text-[#d4d4d8]">
                   {assetFilter === 'sprite'
                     ? 'No character sprites saved yet — generate or save one in Character Studio'
                     : assetFilter === 'background'
@@ -843,7 +853,7 @@ export function RightInspectorDrawer({
                     onDragStart={(e) => {
                       e.dataTransfer.setData('application/inkframe-asset', JSON.stringify(asset));
                     }}
-                    className="cursor-grab overflow-hidden rounded-lg border border-[#242833] bg-[#14171f] active:cursor-grabbing"
+                    className="cursor-grab overflow-hidden rounded-lg border border-[#26272c] bg-[#141519] active:cursor-grabbing"
                   >
                     <div
                       className={`relative w-full overflow-hidden ${
@@ -857,8 +867,8 @@ export function RightInspectorDrawer({
                         imgClassName={asset.type === 'sprite' ? 'object-contain' : 'object-cover'}
                       />
                       {isVideo && (
-                        <span className="absolute left-1.5 top-1.5 flex items-center gap-1 rounded bg-black/75 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-indigo-300">
-                          <Film className="h-2.5 w-2.5" />
+                        <span className="absolute left-1.5 top-1.5 flex items-center gap-1 rounded bg-black/80 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-[#e4e4e7]">
+                          <Film className="h-2.5 w-2.5" strokeWidth={1.5} />
                           CLIP
                         </span>
                       )}
@@ -866,7 +876,7 @@ export function RightInspectorDrawer({
                     <div className="space-y-2 p-2">
                       <p
                         title={asset.name}
-                        className="truncate text-[11px] font-semibold text-[#f1f3f5]"
+                        className="truncate text-[11px] font-semibold text-[#f4f4f5]"
                       >
                         {asset.name}
                       </p>
@@ -874,7 +884,7 @@ export function RightInspectorDrawer({
                         <button
                           type="button"
                           onClick={() => onApplyAsset(asset)}
-                          className="studio-btn flex-1 rounded border border-[#2c313d] bg-[#181c25] py-1 text-[10px] font-medium text-[#e2e8f0] hover:border-indigo-400"
+                          className="studio-btn flex-1 rounded border border-[#26272c] bg-[#1b1c21] py-1 text-[10px] font-medium text-[#e4e4e7] hover:border-[#3f4048]"
                         >
                           Apply
                         </button>
@@ -905,12 +915,12 @@ export function RightInspectorDrawer({
                                 setKeyingAssetId(null);
                               }
                             }}
-                            className="studio-btn flex items-center justify-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-[10px] font-medium text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-50"
+                            className="studio-btn flex items-center justify-center gap-1 rounded border border-[#2e2f36] bg-[#1b1c21] px-2 py-1 text-[10px] font-medium text-[#e4e4e7] hover:border-[#4b4d58] disabled:opacity-50"
                           >
                             {keyingAssetId === asset.id ? (
-                              <Loader2 className="h-3 w-3 animate-spin" />
+                              <Loader2 className="h-3 w-3 animate-spin" strokeWidth={1.5} />
                             ) : (
-                              <Scissors className="h-3 w-3" />
+                              <Scissors className="h-3 w-3" strokeWidth={1.5} />
                             )}
                             Cutout
                           </button>
@@ -918,18 +928,18 @@ export function RightInspectorDrawer({
                         <button
                           type="button"
                           onClick={() => onDownloadAsset(asset)}
-                          className="studio-btn flex flex-1 items-center justify-center gap-1 rounded bg-[#6366f1] py-1 text-[10px] font-semibold text-white hover:bg-[#818cf8]"
+                          className="studio-btn flex flex-1 items-center justify-center gap-1 rounded bg-[#f4f4f5] py-1 text-[10px] font-semibold text-[#0d0e11] hover:bg-white"
                         >
-                          <Download className="h-3 w-3" />
+                          <Download className="h-3 w-3" strokeWidth={1.5} />
                           {isVideo ? 'Save' : 'PNG'}
                         </button>
                         <button
                           type="button"
                           onClick={() => onDeleteAsset(asset.id)}
                           aria-label={`Delete ${asset.name}`}
-                          className="studio-btn flex h-6 w-6 items-center justify-center rounded border border-[#2c313d] bg-[#181c25] text-[#94a3b8] hover:text-rose-300"
+                          className="studio-btn flex h-6 w-6 items-center justify-center rounded border border-[#26272c] bg-[#1b1c21] text-[#a1a1aa] hover:text-rose-300"
                         >
-                          <Trash2 className="h-3 w-3" />
+                          <Trash2 className="h-3 w-3" strokeWidth={1.5} />
                         </button>
                       </div>
                     </div>

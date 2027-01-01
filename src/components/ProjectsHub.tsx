@@ -190,26 +190,26 @@ export function ProjectsHub({
           <button
             type="button"
             onClick={() => importInputRef.current?.click()}
-            className="studio-btn flex h-9 items-center gap-1.5 rounded-lg border border-[#2c313f] bg-[#161922] px-3.5 text-xs font-semibold text-[#e2e6ed] hover:border-indigo-400"
+            className="studio-btn flex h-9 items-center gap-1.5 rounded-lg border border-[#26272c] bg-[#141519] px-3.5 text-xs font-semibold text-[#e4e4e7] hover:border-[#3f4048]"
           >
-            <Upload className="h-3.5 w-3.5" />
+            <Upload className="h-3.5 w-3.5" strokeWidth={1.5} />
             Import .json
           </button>
           <button
             type="button"
             disabled={saving}
             onClick={() => void handleSaveNow()}
-            className="studio-btn flex h-9 items-center gap-1.5 rounded-lg border border-[#2c313f] bg-[#161922] px-3.5 text-xs font-semibold text-[#e2e6ed] hover:border-indigo-400"
+            className="studio-btn flex h-9 items-center gap-1.5 rounded-lg border border-[#26272c] bg-[#141519] px-3.5 text-xs font-semibold text-[#e4e4e7] hover:border-[#3f4048]"
           >
-            {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+            {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.5} /> : <Save className="h-3.5 w-3.5" strokeWidth={1.5} />}
             Save Current
           </button>
           <button
             type="button"
             onClick={onCreateNewProject}
-            className="studio-btn flex h-9 items-center gap-1.5 rounded-lg bg-[#6366f1] px-4 text-xs font-bold text-white hover:bg-[#818cf8]"
+            className="studio-btn flex h-9 items-center gap-1.5 rounded-lg bg-[#f4f4f5] px-4 text-xs font-semibold text-[#0d0e11] hover:bg-white"
           >
-            <Plus className="h-4 w-4 stroke-[2.5]" />
+            <Plus className="h-4 w-4" strokeWidth={2} />
             New Project
           </button>
         </div>
@@ -217,18 +217,18 @@ export function ProjectsHub({
 
       {/* Cards Grid */}
       {projects.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-[#2b3140] bg-[#12141b] px-6 py-16 text-center">
-          <FolderOpen className="mx-auto h-8 w-8 text-[#525a6b]" />
-          <h2 className="mt-3 text-sm font-semibold text-[#f1f3f5]">No saved projects yet</h2>
-          <p className="mx-auto mt-1 max-w-sm text-xs text-[#8d95a6]">
+        <div className="rounded-xl border border-dashed border-[#26272c] bg-[#141519] px-6 py-16 text-center">
+          <FolderOpen className="mx-auto h-8 w-8 text-[#52525b]" strokeWidth={1.5} />
+          <h2 className="mt-3 text-sm font-semibold text-[#f4f4f5]">No saved projects yet</h2>
+          <p className="mx-auto mt-1 max-w-sm text-xs text-[#a1a1aa]">
             Save your current timeline or start a fresh cartoon story. Both Offline and API Key projects stay safely stored in IndexedDB.
           </p>
           <button
             type="button"
             onClick={() => void handleSaveNow()}
-            className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#6366f1] px-4 py-2 text-xs font-bold text-white hover:bg-[#818cf8]"
+            className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#f4f4f5] px-4 py-2 text-xs font-semibold text-[#0d0e11] hover:bg-white"
           >
-            <Save className="h-3.5 w-3.5" />
+            <Save className="h-3.5 w-3.5" strokeWidth={1.5} />
             Save Current Project
           </button>
         </div>
@@ -241,10 +241,10 @@ export function ProjectsHub({
             return (
               <div
                 key={rec.id}
-                className={`studio-card studio-card-rise flex flex-col overflow-hidden rounded-xl border bg-[#12141b] ${
+                className={`studio-card studio-card-rise flex flex-col overflow-hidden rounded-xl border bg-[#141519] ${
                   isActive
-                    ? 'border-indigo-400/70'
-                    : 'border-[#252a36] hover:border-[#3e4556]'
+                    ? 'border-white/50'
+                    : 'border-[#26272c] hover:border-[#3f4048]'
                 }`}
                 style={{ animationDelay: `${Math.min(idx, 8) * 35}ms` }}
               >
@@ -252,7 +252,7 @@ export function ProjectsHub({
                 <button
                   type="button"
                   onClick={() => onOpenProject(rec)}
-                  className="relative aspect-video w-full overflow-hidden bg-[#0c0e13] text-left"
+                  className="relative aspect-video w-full overflow-hidden bg-[#0d0e11] text-left"
                 >
                   {rec.thumbnailUrl ? (
                     <img
@@ -262,7 +262,7 @@ export function ProjectsHub({
                       className="h-full w-full object-cover"
                     />
                   ) : (
-                    <div className="flex h-full w-full items-center justify-center text-xs text-[#6d7688]">
+                    <div className="flex h-full w-full items-center justify-center text-xs text-[#71717a]">
                       No preview
                     </div>
                   )}
@@ -281,7 +281,7 @@ export function ProjectsHub({
                           type="text"
                           value={renameText}
                           onChange={(e) => setRenameText(e.target.value)}
-                          className="h-8 flex-1 rounded border border-[#2f3545] bg-[#0b0d11] px-2 text-xs text-white"
+                          className="h-8 flex-1 rounded border border-[#2e2f36] bg-[#0d0e11] px-2 text-xs text-white"
                         />
                         <button
                           type="button"
@@ -291,17 +291,17 @@ export function ProjectsHub({
                             }
                             setEditingId(null);
                           }}
-                          className="h-8 rounded bg-[#6366f1] px-2.5 text-[11px] font-bold text-white"
+                          className="h-8 rounded bg-[#f4f4f5] px-2.5 text-[11px] font-semibold text-[#0d0e11]"
                         >
                           Save
                         </button>
                       </div>
                     ) : (
-                      <h3 className="line-clamp-1 font-display text-sm font-bold text-[#f1f3f5]">
+                      <h3 className="line-clamp-1 font-display text-sm font-bold text-[#f4f4f5]">
                         {rec.title}
                       </h3>
                     )}
-                    <p className="mt-1 text-[11px] text-[#8891a2] tabular-nums">
+                    <p className="mt-1 text-[11px] text-[#a1a1aa] tabular-nums">
                       Edited {formatEditedTime(rec.updatedAt)}
                       {isActive && ' · Open now'}
                     </p>
@@ -311,7 +311,7 @@ export function ProjectsHub({
                     <button
                       type="button"
                       onClick={() => onOpenProject(rec)}
-                      className="flex-1 rounded-md bg-[#6366f1] py-1.5 text-xs font-bold text-white hover:bg-[#818cf8]"
+                      className="flex-1 rounded-md bg-[#f4f4f5] py-1.5 text-xs font-semibold text-[#0d0e11] hover:bg-white"
                     >
                       Open
                     </button>
@@ -319,44 +319,48 @@ export function ProjectsHub({
                     <button
                       type="button"
                       title="Rename project"
+                      aria-label={`Rename ${rec.title}`}
                       onClick={() => {
                         setEditingId(rec.id);
                         setRenameText(rec.title);
                       }}
-                      className="flex h-7 w-7 items-center justify-center rounded-md border border-[#2c313f] bg-[#181c25] text-[#c5cbd6] hover:border-indigo-400"
+                      className="flex h-7 w-7 items-center justify-center rounded-md border border-[#26272c] bg-[#1b1c21] text-[#d4d4d8] hover:border-[#3f4048]"
                     >
-                      <Pencil className="h-3.5 w-3.5" />
+                      <Pencil className="h-3.5 w-3.5" strokeWidth={1.5} />
                     </button>
 
                     <button
                       type="button"
                       title="Duplicate project"
+                      aria-label={`Duplicate ${rec.title}`}
                       onClick={() => void onDuplicateProject(rec)}
-                      className="flex h-7 w-7 items-center justify-center rounded-md border border-[#2c313f] bg-[#181c25] text-[#c5cbd6] hover:border-indigo-400"
+                      className="flex h-7 w-7 items-center justify-center rounded-md border border-[#26272c] bg-[#1b1c21] text-[#d4d4d8] hover:border-[#3f4048]"
                     >
-                      <Copy className="h-3.5 w-3.5" />
+                      <Copy className="h-3.5 w-3.5" strokeWidth={1.5} />
                     </button>
 
                     <button
                       type="button"
                       title="Export backup .json"
+                      aria-label={`Export ${rec.title} JSON backup`}
                       onClick={() => handleExportJson(rec)}
-                      className="flex h-7 w-7 items-center justify-center rounded-md border border-[#2c313f] bg-[#181c25] text-[#c5cbd6] hover:border-indigo-400"
+                      className="flex h-7 w-7 items-center justify-center rounded-md border border-[#26272c] bg-[#1b1c21] text-[#d4d4d8] hover:border-[#3f4048]"
                     >
-                      <Download className="h-3.5 w-3.5" />
+                      <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
                     </button>
 
                     <button
                       type="button"
                       title="Export project .zip"
+                      aria-label={`Export ${rec.title} ZIP archive`}
                       disabled={zippingId === rec.id}
                       onClick={() => void handleExportZip(rec)}
-                      className="flex h-7 w-7 items-center justify-center rounded-md border border-[#2c313f] bg-[#181c25] text-[#c5cbd6] hover:border-indigo-400"
+                      className="flex h-7 w-7 items-center justify-center rounded-md border border-[#26272c] bg-[#1b1c21] text-[#d4d4d8] hover:border-[#3f4048]"
                     >
                       {zippingId === rec.id ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.5} />
                       ) : (
-                        <Archive className="h-3.5 w-3.5" />
+                        <Archive className="h-3.5 w-3.5" strokeWidth={1.5} />
                       )}
                     </button>
 
@@ -367,7 +371,7 @@ export function ProjectsHub({
                           await onDeleteProject(rec.id);
                           setConfirmDeleteId(null);
                         }}
-                        className="h-7 rounded-md bg-red-600 px-2 text-[10px] font-bold text-white"
+                        className="h-7 rounded-md bg-rose-600 px-2 text-[10px] font-bold text-white"
                       >
                         Confirm
                       </button>
@@ -375,10 +379,11 @@ export function ProjectsHub({
                       <button
                         type="button"
                         title="Delete project"
+                        aria-label={`Delete ${rec.title}`}
                         onClick={() => setConfirmDeleteId(rec.id)}
-                        className="flex h-7 w-7 items-center justify-center rounded-md border border-[#2c313f] bg-[#181c25] text-[#9098a9] hover:border-red-500/40 hover:text-red-300"
+                        className="flex h-7 w-7 items-center justify-center rounded-md border border-[#26272c] bg-[#1b1c21] text-[#a1a1aa] hover:border-rose-500/40 hover:text-rose-300"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                       </button>
                     )}
                   </div>

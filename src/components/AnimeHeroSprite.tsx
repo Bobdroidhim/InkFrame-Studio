@@ -246,7 +246,6 @@ export function AnimeHeroSprite({
               stroke={ink}
               strokeWidth={strokeW - 0.5}
             />
-            <circle cx="256" cy="340" r="5" fill={accentColor} stroke={ink} strokeWidth="2" />
           </>
         ) : (
           /* Default: High-Collar Hoodie with asymmetric pocket & diagonal zipper tag */
