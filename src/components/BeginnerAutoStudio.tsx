@@ -40,6 +40,7 @@ import {
   OutfitStyle,
   StoryProject,
   StudioAsset,
+  VisualRenderMode,
 } from '../types/studio';
 import {
   ANIME_STYLE_SUFFIX,
@@ -65,6 +66,7 @@ import {
   putCachedMedia,
 } from '../lib/indexedDb';
 import { POSE_PACK_SPECS, runAutoBuildOrchestrator } from '../lib/autoBuildPipeline';
+import { runVectorDirectorPipeline } from '../lib/vectorDirectorPipeline';
 import {
   ThumbnailStyleId,
   buildAutoThumbnailHook,
@@ -107,7 +109,36 @@ const COMPLETE_AI_PROMPTS = [
   'What if humanity trapped a fallen star inside a bunker—and at 18 you realize the heartbeat shaking the concrete belongs to you?',
 ];
 
-function createInitialSteps(): BuildStepCard[] {
+function createInitialSteps(visualMode: VisualRenderMode = 'anime-cutout'): BuildStepCard[] {
+  if (visualMode === 'vector-puppet') {
+    return [
+      {
+        label: 'Step A · Story Bible',
+        detail: 'Outline, Hero Cast & Chapter Acts',
+        status: 'idle',
+      },
+      {
+        label: 'Step B · Vector Rooms',
+        detail: 'Clean flat-vector sanitized SVGs',
+        status: 'idle',
+      },
+      {
+        label: 'Step C · Batched Scenes',
+        detail: '8–10 scenes/call, saved every batch',
+        status: 'idle',
+      },
+      {
+        label: 'Step D · Voiceover Sync',
+        detail: '145 wpm narration & SFX cues',
+        status: 'idle',
+      },
+      {
+        label: 'Assemble Puppet Stage',
+        detail: '60fps puppets, props & callouts',
+        status: 'idle',
+      },
+    ];
+  }
   return [
     {
       label: 'Script & Beat Plan',
@@ -153,6 +184,7 @@ export function BeginnerAutoStudio({
   onToast,
 }: BeginnerAutoStudioProps) {
   const buildMode = story.autoBuildMode || 'complete-ai';
+  const visualRenderMode: VisualRenderMode = story.visualRenderMode || 'anime-cutout';
   const completeAiPrompt = story.completeAiPrompt ?? COMPLETE_AI_PROMPTS[0];
   const title = story.title || 'What If You Were a God, But Raised by Humans?';
   const protagonist = story.protagonistName ?? 'Kai';
@@ -199,7 +231,15 @@ export function BeginnerAutoStudio({
   const [overallPct, setOverallPct] = useState(0);
   const [currentItemLabel, setCurrentItemLabel] = useState('');
   const [etaSeconds, setEtaSeconds] = useState<number | null>(null);
-  const [steps, setSteps] = useState<BuildStepCard[]>(createInitialSteps);
+  const [steps, setSteps] = useState<BuildStepCard[]>(() =>
+    createInitialSteps(story.visualRenderMode || 'anime-cutout')
+  );
+
+  useEffect(() => {
+    if (!building && !finished) {
+      setSteps(createInitialSteps(visualRenderMode));
+    }
+  }, [visualRenderMode, building, finished]);
 
   const [thumbUrl, setThumbUrl] = useState<string | null>(null);
   const [thumbHook, setThumbHook] = useState<string>(
@@ -382,15 +422,23 @@ export function BeginnerAutoStudio({
     const controller = new AbortController();
     buildAbortRef.current = controller;
 
+    const activeCheckpoint = resumeMode ? resumeCheckpoint : null;
+    const effectiveVisualMode: VisualRenderMode =
+      activeCheckpoint?.visualRenderMode || visualRenderMode;
+
     setBuilding(true);
     setFinished(false);
     setErrorMsg(null);
     setPortraitNotice(null);
-    setOverallPct(resumeMode && resumeCheckpoint ? resumeCheckpoint.completedStep * 18 : 2);
+    setOverallPct(resumeMode && activeCheckpoint ? activeCheckpoint.completedStep * 18 : 2);
     setEtaSeconds(null);
     setCurrentItemLabel(
-      resumeMode && resumeCheckpoint
-        ? `Resuming from Step ${resumeCheckpoint.completedStep + 1}/5...`
+      resumeMode && activeCheckpoint
+        ? effectiveVisualMode === 'vector-puppet' && activeCheckpoint.vectorTotalBatches
+          ? `Resuming Vector Batch ${(activeCheckpoint.vectorCompletedBatches ?? 0) + 1}/${activeCheckpoint.vectorTotalBatches}...`
+          : `Resuming from Step ${activeCheckpoint.completedStep + 1}/5...`
+        : effectiveVisualMode === 'vector-puppet'
+        ? 'Starting Vector Puppet Scene Director...'
         : 'Starting automated 5-step film build...'
     );
 
@@ -399,29 +447,38 @@ export function BeginnerAutoStudio({
       setResumeCheckpoint(null);
       setPosePackUrls({});
       setLocationThumbs([]);
-      setSteps(createInitialSteps());
-    } else if (resumeCheckpoint) {
+      setSteps(createInitialSteps(effectiveVisualMode));
+    } else if (activeCheckpoint) {
       setSteps(
-        createInitialSteps().map((s, idx) =>
-          idx < resumeCheckpoint.completedStep
+        createInitialSteps(effectiveVisualMode).map((s, idx) =>
+          idx < activeCheckpoint.completedStep
             ? { ...s, status: 'done', detail: 'Restored from checkpoint' }
             : s
         )
       );
-      setPosePackUrls(resumeCheckpoint.posePack);
-      const restoredLocs: AutoBuildLocation[] = resumeCheckpoint.beatPlan?.locations ?? [];
-      setLocationThumbs(
-        restoredLocs
-          .filter((l) => Boolean(resumeCheckpoint.locationBackgrounds[l.id]))
-          .map((l) => ({
-            id: l.id,
-            name: l.name,
-            url: resumeCheckpoint.locationBackgrounds[l.id],
+      setPosePackUrls(activeCheckpoint.posePack);
+      if (activeCheckpoint.vectorRooms && activeCheckpoint.vectorRooms.length > 0) {
+        setLocationThumbs(
+          activeCheckpoint.vectorRooms.map((r) => ({
+            id: r.id,
+            name: r.name,
+            url: r.dataUrl,
           }))
-      );
+        );
+      } else {
+        const restoredLocs: AutoBuildLocation[] = activeCheckpoint.beatPlan?.locations ?? [];
+        setLocationThumbs(
+          restoredLocs
+            .filter((l) => Boolean(activeCheckpoint.locationBackgrounds[l.id]))
+            .map((l) => ({
+              id: l.id,
+              name: l.name,
+              url: activeCheckpoint.locationBackgrounds[l.id],
+            }))
+        );
+      }
     }
 
-    const activeCheckpoint = resumeMode ? resumeCheckpoint : null;
     const rawConcept =
       (activeCheckpoint?.prompt ??
         (buildMode === 'complete-ai' ? completeAiPrompt : title)).trim() ||
@@ -430,81 +487,128 @@ export function BeginnerAutoStudio({
     let activeStepIdx: 0 | 1 | 2 | 3 | 4 = 0;
 
     try {
-      const result = await runAutoBuildOrchestrator({
-        prompt: rawConcept,
-        buildMode,
-        heroName: protagonist,
-        lengthMinutes: Math.max(1, Math.min(180, Math.round(durationMin || 5))),
-        styleId,
-        preferredQuality,
-        narratorPreset: narratorId,
-        bgmMood,
-        cinematicBars,
-        autoChapterCards,
-        autoSpeedLines,
-        autoBgmEnabled,
-        autoOutroCard,
-        consistentSeed: activeCheckpoint?.consistentSeed ?? currentSeed,
-        rateLimitDelayMs,
-        avatarConfig: { ...avatarConfig, styleId },
-        referenceImage,
-        settings,
-        storyBase: story,
-        initialCheckpoint: activeCheckpoint,
-        signal: controller.signal,
-        onProgress: (info) => {
-          activeStepIdx = info.stepIndex;
-          setOverallPct(info.overallPercent);
-          setCurrentItemLabel(info.currentItemLabel);
-          setEtaSeconds(info.etaSeconds);
-        },
-        onStepState: (stepIdx, status, detail) => {
-          activeStepIdx = stepIdx;
-          setSteps((prev) =>
-            prev.map((s, idx) => (idx === stepIdx ? { ...s, status, detail } : s))
-          );
-        },
-        onPoseReady: (pose, url) => {
-          setPosePackUrls((prev) => ({ ...prev, [pose]: url }));
-        },
-        onLocationReady: (locationId, url) => {
-          setLocationThumbs((prev) => {
-            const exists = prev.some((p) => p.id === locationId);
-            if (exists) {
-              return prev.map((p) => (p.id === locationId ? { ...p, url } : p));
-            }
-            return [
-              ...prev,
-              { id: locationId, name: locationId.replace(/-/g, ' '), url },
-            ];
-          });
-        },
-        onCheckpointSaved: (cp) => {
-          setResumeCheckpoint(cp);
-          if (cp.beatPlan?.locations) {
-            setLocationThumbs(
-              cp.beatPlan.locations
-                .filter((l) => Boolean(cp.locationBackgrounds[l.id]))
-                .map((l) => ({
-                  id: l.id,
-                  name: l.name,
-                  url: cp.locationBackgrounds[l.id],
-                }))
-            );
-          }
-        },
-      });
+      const result =
+        effectiveVisualMode === 'vector-puppet'
+          ? await runVectorDirectorPipeline({
+              prompt: rawConcept,
+              heroName: protagonist,
+              lengthMinutes: Math.max(1, Math.min(180, Math.round(durationMin || 5))),
+              styleId,
+              preferredQuality,
+              narratorPreset: narratorId,
+              bgmMood,
+              cinematicBars,
+              autoChapterCards,
+              autoSpeedLines,
+              autoBgmEnabled,
+              autoOutroCard,
+              consistentSeed: activeCheckpoint?.consistentSeed ?? currentSeed,
+              rateLimitDelayMs,
+              avatarConfig: { ...avatarConfig, styleId },
+              settings,
+              storyBase: { ...story, autoBuildMode: buildMode, visualRenderMode: 'vector-puppet' },
+              initialCheckpoint: activeCheckpoint,
+              signal: controller.signal,
+              callbacks: {
+                onProgress: (info) => {
+                  activeStepIdx = info.stepIndex;
+                  setOverallPct(info.overallPercent);
+                  setCurrentItemLabel(info.currentItemLabel);
+                  setEtaSeconds(info.etaSeconds);
+                },
+                onStepState: (stepIdx, status, detail) => {
+                  activeStepIdx = stepIdx;
+                  setSteps((prev) =>
+                    prev.map((s, idx) => (idx === stepIdx ? { ...s, status, detail } : s))
+                  );
+                },
+                onRoomsReady: (rooms) => {
+                  setLocationThumbs(
+                    rooms.map((r) => ({ id: r.id, name: r.name, url: r.dataUrl }))
+                  );
+                },
+                onCheckpointSaved: (cp) => {
+                  setResumeCheckpoint(cp);
+                },
+              },
+            })
+          : await runAutoBuildOrchestrator({
+              prompt: rawConcept,
+              buildMode,
+              heroName: protagonist,
+              lengthMinutes: Math.max(1, Math.min(180, Math.round(durationMin || 5))),
+              styleId,
+              preferredQuality,
+              narratorPreset: narratorId,
+              bgmMood,
+              cinematicBars,
+              autoChapterCards,
+              autoSpeedLines,
+              autoBgmEnabled,
+              autoOutroCard,
+              consistentSeed: activeCheckpoint?.consistentSeed ?? currentSeed,
+              rateLimitDelayMs,
+              avatarConfig: { ...avatarConfig, styleId },
+              referenceImage,
+              settings,
+              storyBase: story,
+              initialCheckpoint: activeCheckpoint,
+              signal: controller.signal,
+              onProgress: (info) => {
+                activeStepIdx = info.stepIndex;
+                setOverallPct(info.overallPercent);
+                setCurrentItemLabel(info.currentItemLabel);
+                setEtaSeconds(info.etaSeconds);
+              },
+              onStepState: (stepIdx, status, detail) => {
+                activeStepIdx = stepIdx;
+                setSteps((prev) =>
+                  prev.map((s, idx) => (idx === stepIdx ? { ...s, status, detail } : s))
+                );
+              },
+              onPoseReady: (pose, url) => {
+                setPosePackUrls((prev) => ({ ...prev, [pose]: url }));
+              },
+              onLocationReady: (locationId, url) => {
+                setLocationThumbs((prev) => {
+                  const exists = prev.some((p) => p.id === locationId);
+                  if (exists) {
+                    return prev.map((p) => (p.id === locationId ? { ...p, url } : p));
+                  }
+                  return [
+                    ...prev,
+                    { id: locationId, name: locationId.replace(/-/g, ' '), url },
+                  ];
+                });
+              },
+              onCheckpointSaved: (cp) => {
+                setResumeCheckpoint(cp);
+                if (cp.beatPlan?.locations) {
+                  setLocationThumbs(
+                    cp.beatPlan.locations
+                      .filter((l) => Boolean(cp.locationBackgrounds[l.id]))
+                      .map((l) => ({
+                        id: l.id,
+                        name: l.name,
+                        url: cp.locationBackgrounds[l.id],
+                      }))
+                  );
+                }
+              },
+            });
 
       await clearAutoBuildCheckpoint();
       setResumeCheckpoint(null);
 
       const autoHook = buildAutoThumbnailHook(result.project.title);
-      const ifNationPreset = applyIfNationAuto
-        ? applyIFNationDirectorPreset(result.project.scenes)
-        : null;
+      const ifNationPreset =
+        applyIfNationAuto && effectiveVisualMode !== 'vector-puppet'
+          ? applyIFNationDirectorPreset(result.project.scenes)
+          : null;
       const finalProject: StoryProject = {
         ...result.project,
         ...(ifNationPreset ?? {}),
+        visualRenderMode: effectiveVisualMode,
         subtitleStyle: applyIfNationAuto ? 'youtube' : result.project.subtitleStyle,
         thumbnailHookText: autoHook,
       };
@@ -526,10 +630,13 @@ export function BeginnerAutoStudio({
 
       setFinished(true);
       onToast?.({
-        title: `Complete AI Film built (${finalProject.scenes.length} beats)`,
+        title:
+          effectiveVisualMode === 'vector-puppet'
+            ? `Vector Puppet Film built (${finalProject.scenes.length} beats)`
+            : `Complete AI Film built (${finalProject.scenes.length} beats)`,
         detail: exportAfterBuild
-          ? 'IFNation FX applied — ready to export your MP4/WebM video!'
-          : 'IFNation FX applied — opening 4-track Timeline ready to play or export.',
+          ? 'Ready to render MP4/WebM (or Export by Chapter / Act for 15m+ films)!'
+          : 'Opening 4-track Timeline ready to play or export.',
         variant: 'success',
       });
       onOpenTimeline();
@@ -580,7 +687,9 @@ export function BeginnerAutoStudio({
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/40 bg-emerald-950/35 px-4 py-3 text-xs text-emerald-100">
           <div className="min-w-0 space-y-0.5">
             <p className="font-semibold text-emerald-200">
-              Incomplete build checkpoint saved (Step {resumeCheckpoint.completedStep}/5 complete)
+              {resumeCheckpoint.visualRenderMode === 'vector-puppet' && resumeCheckpoint.vectorTotalBatches
+                ? `Saved Vector Director checkpoint (${resumeCheckpoint.vectorCompletedBatches ?? 0}/${resumeCheckpoint.vectorTotalBatches} batches · ${resumeCheckpoint.vectorScenes?.length ?? 0} scenes)`
+                : `Incomplete build checkpoint saved (Step ${resumeCheckpoint.completedStep}/5 complete)`}
             </p>
             <p className="truncate text-[11px] text-emerald-200/80">
               {resumeCheckpoint.prompt}
@@ -593,7 +702,7 @@ export function BeginnerAutoStudio({
               className="studio-btn flex items-center gap-1.5 rounded-lg bg-emerald-400 px-3 py-1.5 text-xs font-bold text-[#041d12] whitespace-nowrap hover:bg-emerald-300"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              Resume Step {resumeCheckpoint.completedStep + 1}/5
+              Resume Build
             </button>
             <button
               type="button"
@@ -727,33 +836,66 @@ export function BeginnerAutoStudio({
         </div>
       </div>
 
-      {/* Mode Selector Bar + API Pace Selector */}
+      {/* Mode Selector Bar + Vector Puppet Mode (IFNation Style) Toggle + API Pace */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#222633] bg-[#101218] px-4 py-3">
-        <div className="flex items-center gap-1 rounded-lg bg-[#090b0f] p-1">
-          <button
-            type="button"
-            aria-pressed={buildMode === 'complete-ai'}
-            onClick={() => onStoryPatch({ autoBuildMode: 'complete-ai' })}
-            className={`rounded-md px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
-              buildMode === 'complete-ai'
-                ? 'bg-[#6366f1] text-white'
-                : 'text-[#8891a2] hover:text-white'
-            }`}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 rounded-lg bg-[#090b0f] p-1">
+            <button
+              type="button"
+              aria-pressed={buildMode === 'complete-ai'}
+              onClick={() => onStoryPatch({ autoBuildMode: 'complete-ai' })}
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                buildMode === 'complete-ai'
+                  ? 'bg-[#6366f1] text-white'
+                  : 'text-[#8891a2] hover:text-white'
+              }`}
+            >
+              Complete AI Mode (Prompt-to-Film)
+            </button>
+            <button
+              type="button"
+              aria-pressed={buildMode === 'quick'}
+              onClick={() => onStoryPatch({ autoBuildMode: 'quick' })}
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                buildMode === 'quick'
+                  ? 'bg-[#232836] text-indigo-300'
+                  : 'text-[#8891a2] hover:text-white'
+              }`}
+            >
+              Quick Title Mode
+            </button>
+          </div>
+
+          <div
+            role="group"
+            aria-label="Visual renderer mode"
+            className="flex items-center gap-1 rounded-lg border border-[#262b38] bg-[#090b0f] p-1"
           >
-            Complete AI Mode (Prompt-to-Film)
-          </button>
-          <button
-            type="button"
-            aria-pressed={buildMode === 'quick'}
-            onClick={() => onStoryPatch({ autoBuildMode: 'quick' })}
-            className={`rounded-md px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
-              buildMode === 'quick'
-                ? 'bg-[#232836] text-indigo-300'
-                : 'text-[#8891a2] hover:text-white'
-            }`}
-          >
-            Quick Title Mode
-          </button>
+            <button
+              type="button"
+              aria-pressed={visualRenderMode === 'anime-cutout'}
+              onClick={() => onStoryPatch({ visualRenderMode: 'anime-cutout' })}
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                visualRenderMode === 'anime-cutout'
+                  ? 'bg-[#1f2433] text-[#f1f5f9]'
+                  : 'text-[#8891a2] hover:text-white'
+              }`}
+            >
+              Anime Cutout Mode
+            </button>
+            <button
+              type="button"
+              aria-pressed={visualRenderMode === 'vector-puppet'}
+              onClick={() => onStoryPatch({ visualRenderMode: 'vector-puppet' })}
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                visualRenderMode === 'vector-puppet'
+                  ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40'
+                  : 'text-[#8891a2] hover:text-white'
+              }`}
+            >
+              Vector Puppet Mode (IFNation Style)
+            </button>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-4 text-xs text-[#9098a9]">

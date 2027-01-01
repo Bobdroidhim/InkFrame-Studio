@@ -863,8 +863,9 @@ export async function deriveStoryDesignFromPrompt(
         const parsed = JSON.parse(jsonMatch[0]) as Partial<CompleteStoryDesign>;
         const randomAvatar = buildRandomAvatarConfig(baseAvatar);
         const name = String(parsed.protagonistName || 'Kai').trim();
+        const fallbackTitle = cleanPrompt.length <= 140 ? cleanPrompt : cleanPrompt.slice(0, 140).replace(/\s+\S*$/, '').trim();
         return {
-          title: String(parsed.title || cleanPrompt.slice(0, 72)).trim(),
+          title: String(parsed.title || fallbackTitle).trim(),
           protagonistName: name,
           avatarConfig: randomAvatar,
           characterAnchor:
@@ -898,7 +899,9 @@ export async function deriveStoryDesignFromPrompt(
   const nameMatch = cleanPrompt.match(/(?:named|called|hero)\s+([A-Z][a-z]{2,14})/);
   const name = nameMatch?.[1] || 'Kai';
   const shortTitle =
-    cleanPrompt.length <= 78 ? cleanPrompt : `${cleanPrompt.slice(0, 72).replace(/\s+\S*$/, '')}...`;
+    cleanPrompt.length <= 150
+      ? cleanPrompt
+      : `${cleanPrompt.slice(0, 144).replace(/\s+\S*$/, '').trim()}?`;
 
   return {
     title: shortTitle,
@@ -982,10 +985,10 @@ export function buildLocalStoryBlueprint(
       promptLower.includes('locked') ||
       promptLower.includes('investigat'));
 
-  // Scale scene count & beat pacing cleanly (1m = 8 crisp beats ~150-165 words / ~60s)
+  // Scale scene count & beat pacing cleanly (1m = 12 unique crisp beats ~150-165 words / ~60s)
   const targetScenes =
     clampedMin <= 1
-      ? 8
+      ? 12
       : clampedMin <= 5
       ? 16
       : clampedMin <= 10
@@ -1344,17 +1347,17 @@ export function buildLocalStoryBlueprint(
       text: `Then you flip to page seven and read paragraph four. The payout clears your debts forever—but in exchange, you sign away ownership of the community clinic where your grandmother gets treatment.`,
     },
     {
-      chapterTitle: 'Terminal Ultimatum',
+      chapterTitle: 'The Pressure Cutoff',
       expression: 'talking',
-      bg: 'train-station',
+      bg: 'suburban-street',
       camera: 'pan-left',
       characterMotion: 'walk-right-left',
-      mood: 'rain',
+      mood: 'dramatic',
       transition: 'panel-wipe',
-      cameraNote: 'Tracking pan along midnight train platform',
-      visualPrompt: `pacing the empty yellow-lined train station platform under humming mercury lights, train headlights approaching through fog`,
-      sfxCue: 'rain',
-      text: `Midnight at the central line. Their fixer stands beside the track pillar, holding a pen. "Sign before the 12:15 arrives, or the eviction goes through first thing in the morning." The rumble of the tracks shakes your ribs.`,
+      cameraNote: 'Tracking pan outside quiet evening street corner',
+      visualPrompt: `pacing outside beneath warm amber streetlamps, gripping phone while rain mist begins falling in background`,
+      sfxCue: 'whoosh',
+      text: `Minutes before the wire cutoff, their fixer corners you outside with a silver pen. Sign before noon, or the deal collapses forever. Every second ticks louder in your chest.`,
     },
     {
       chapterTitle: 'The Hidden Audit',
@@ -1834,16 +1837,16 @@ export function buildLocalStoryBlueprint(
     const isGod = beat.expression === 'god-mode' || Boolean(beat.powerAura);
 
     // Dynamically personalize narration around the chosen Video Title & Hero Name
-    // Keep 1m offline builds tight (~150-165 words total / ~60s natural pacing) and never slice prompts mid-phrase
+    // Keep 1m offline builds tight (~150-165 words across 12 unique beats / ~60s) and never slice prompts mid-phrase
     const firstSentence = (beat.text.split(/(?<=[.!?])\s+/)[0] || beat.text).trim();
     const compactBeat = clampedMin <= 1 ? firstSentence : beat.text;
     let customNarration = compactBeat;
     const fullHook = hookCore.trim() || cleanTitle.replace(/[?.!]+$/, '').trim();
     if (idx === 0) {
-      customNarration = `Imagine this: ${fullHook}. Everyone thought ${name} was completely ordinary—until tonight.`;
-    } else if (idx === 2) {
+      customNarration = `Imagine this: ${fullHook}. Everyone overlooked ${name}—until right now.`;
+    } else if (idx === 2 && clampedMin > 1) {
       customNarration = `${compactBeat} One question hangs in the air: "${safeTitleQuote}"`;
-    } else if (idx === Math.floor(targetScenes * 0.55)) {
+    } else if (idx === Math.floor(targetScenes * 0.55) && clampedMin > 1) {
       customNarration = `${compactBeat} And "${fullHook}" changes everything from here.`;
     } else if (usedSoFar > 1) {
       const ext = cycleContinuations[(idx + usedSoFar) % cycleContinuations.length];
@@ -1854,7 +1857,7 @@ export function buildLocalStoryBlueprint(
 
     // Pace narration naturally (~155 words per minute) instead of stretching sparse lines across minutes
     const wordCount = customNarration.trim().split(/\s+/).filter(Boolean).length;
-    const naturalDur = Math.max(4.0, Math.round(((wordCount / 155) * 60) * 10) / 10);
+    const naturalDur = Math.max(3.6, Math.round(((wordCount / 155) * 60) * 10) / 10);
     const sceneDur =
       clampedMin <= 1
         ? naturalDur
@@ -1868,7 +1871,7 @@ export function buildLocalStoryBlueprint(
     const isEnding = idx === targetScenes - 1;
     let matchedBg = matchDayNightBackground(customNarration, beat.bg);
     const hasStormWords = /\b(storm|thunder|lightning|rain|hurricane|flood|pouring)\b/i.test(customNarration);
-    if (isEnding && matchedBg === 'stormy-sky' && !hasStormWords) {
+    if ((isEnding || !hasStormWords) && matchedBg === 'stormy-sky' && beat.expression !== 'angry') {
       matchedBg = isMoneyDrama ? 'suburban-street' : 'bridge-highway';
     }
     let matchedExpr = sanitizeExpressionBySentiment(customNarration, beat.expression);

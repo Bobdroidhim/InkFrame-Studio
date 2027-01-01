@@ -5,6 +5,7 @@ import {
   Copy,
   Image as ImageIcon,
   Plus,
+  RefreshCw,
   Sparkles,
   Subtitles,
   Trash2,
@@ -31,6 +32,7 @@ interface MultiTrackTimelineProps {
   onDuplicateScene: (sceneId: string) => void;
   onMoveScene?: (sceneId: string, dir: -1 | 1) => void;
   onDeleteScene: (sceneId: string) => void;
+  onRegenerateScene?: (sceneId: string) => void;
   onDropAssetOnScene: (sceneId: string, asset: StudioAsset) => void;
   onQuickSwapCamera: (sceneId: string) => void;
   sfxVolume?: number;
@@ -51,6 +53,7 @@ export function MultiTrackTimeline({
   onDuplicateScene,
   onMoveScene,
   onDeleteScene,
+  onRegenerateScene,
   onDropAssetOnScene,
   onQuickSwapCamera,
   sfxVolume = 0.55,
@@ -227,6 +230,17 @@ export function MultiTrackTimeline({
                     <ArrowRight className="h-3 w-3" />
                   </button>
                 </>
+              )}
+              {onRegenerateScene && (
+                <button
+                  type="button"
+                  onClick={() => onRegenerateScene(activeSceneId)}
+                  title="1-click re-roll composition, pose & framing for this scene"
+                  className="studio-btn flex h-7 items-center gap-1 rounded-md border border-[#2c3240] bg-[#1a1e27] px-2 text-[11px] font-medium text-[#cbd5e1] hover:border-indigo-400 hover:text-white"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  <span className="hidden md:inline">Regen Scene</span>
+                </button>
               )}
               <button
                 type="button"

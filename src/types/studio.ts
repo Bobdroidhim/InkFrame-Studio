@@ -156,6 +156,53 @@ export type CharacterMotionId =
   | 'exit-left'
   | 'exit-right';
 
+export type VisualRenderMode = 'anime-cutout' | 'vector-puppet';
+
+export type VectorCharacterPose =
+  | 'standing'
+  | 'sitting'
+  | 'lying-down'
+  | 'pointing'
+  | 'shocked'
+  | 'walking'
+  | 'low-angle-feet';
+
+export interface VectorCastMember {
+  id: string;
+  name: string;
+  role: 'hero' | 'friend' | 'rival' | 'authority' | 'crowd';
+  skinColor: string;
+  hairColor: string;
+  hairStyle: HairStyle;
+  shirtColor: string;
+  pantsColor: string;
+  shoeColor: string;
+  accessory: AccessoryStyle;
+  eyeStyle: EyeStyle;
+  outlineColor: string;
+}
+
+export interface VectorRoomAsset {
+  id: string;
+  name: string;
+  description: string;
+  svgMarkup: string;
+  dataUrl: string;
+}
+
+export interface VectorScenePlacement {
+  castId: string;
+  pose: VectorCharacterPose;
+  xPercent: number;
+  yOffsetPercent?: number;
+  scale?: number;
+  flip?: boolean;
+  talking?: boolean;
+  expression?: ExpressionId;
+  armAngleDeg?: number;
+  headTiltDeg?: number;
+}
+
 export interface TimelineScene {
   id: string;
   chapterNumber: number;
@@ -180,11 +227,16 @@ export interface TimelineScene {
   powerAura?: boolean;
   pose?: string;
   useVectorArt?: boolean;
+  renderMode?: VisualRenderMode;
+  vectorPlacements?: VectorScenePlacement[];
+  vectorPropId?: string;
+  vectorPropSvg?: string;
+  vectorRoomSvg?: string;
   visualPrompt?: string;
   mood?: SceneMoodId;
   transitionType?: SceneTransitionId;
   locationId?: string;
-  cameraFraming?: 'wide' | 'medium' | 'close-up';
+  cameraFraming?: 'wide' | 'medium' | 'close-up' | 'low-angle';
   propOrCallout?: string;
   sfxCue?: 'whoosh' | 'boom' | 'rain' | 'spark' | 'none';
   characterMotion?: CharacterMotionId;
@@ -211,6 +263,9 @@ export interface StoryProject {
   autoOutroCard?: boolean;
   thumbnailHookText?: string;
   autoBuildMode?: 'quick' | 'complete-ai';
+  visualRenderMode?: VisualRenderMode;
+  vectorCast?: VectorCastMember[];
+  vectorRooms?: VectorRoomAsset[];
   completeAiPrompt?: string;
   preferredQuality?: AssetResolutionTier;
   rateLimitDelayMs?: number;

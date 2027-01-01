@@ -5,10 +5,29 @@ import {
   StoryProject,
   SubtitleStyleId,
   TimelineScene,
+  VectorCastMember,
 } from '../types/studio';
 import { preloadImageWithCors } from './animeImageEngine';
 import { scheduleSfxForTimeline } from './sfxEngine';
 import { computeCharacterMotionState } from './constants';
+import {
+  createDefaultVectorCast,
+  drawGeometricVectorPuppet,
+  drawVectorPropOverlay,
+  svgMarkupToDataUrl,
+} from './vectorPuppetEngine';
+
+const inlineSvgImgCache = new Map<string, HTMLImageElement>();
+export function getOrLoadInlineSvgImage(svgMarkup?: string): HTMLImageElement | null {
+  if (!svgMarkup) return null;
+  const cached = inlineSvgImgCache.get(svgMarkup);
+  if (cached) return cached.complete && cached.naturalWidth > 0 ? cached : null;
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.src = svgMarkupToDataUrl(svgMarkup);
+  inlineSvgImgCache.set(svgMarkup, img);
+  return img.complete && img.naturalWidth > 0 ? img : null;
+}
 
 export const COLOR_GRADE_PRESETS: Array<{ id: ColorGradeId; label: string; filter: string }> = [
   { id: 'anime-ink', label: 'Anime Ink', filter: 'contrast(1.07) saturate(0.94)' },
@@ -156,9 +175,15 @@ function getCameraTransform(
   const framingMult =
     scene.cameraFraming === 'close-up'
       ? 1.18
+      : scene.cameraFraming === 'low-angle'
+      ? 1.12
       : scene.cameraFraming === 'wide'
       ? 0.94
       : 1.0;
+
+  if (scene.cameraFraming === 'low-angle') {
+    ty += 22 * scaleFactor;
+  }
 
   return { scale: scale * framingMult, tx: tx * scaleFactor, ty: ty * scaleFactor };
 }
@@ -1027,6 +1052,8 @@ export function drawStageFrame(
     autoOutroCard?: boolean;
     paperGrainInkContrast?: boolean;
     colorGrade?: ColorGradeId;
+    vectorCast?: VectorCastMember[];
+    propImg?: HTMLImageElement | null;
     isFirstScene?: boolean;
     isLastScene?: boolean;
     stageWidth?: number;
@@ -1051,6 +1078,16 @@ export function drawStageFrame(
     scene.cameraMotion === 'crash-zoom';
   const isGodMode =
     mood === 'power' || scene.expression === 'god-mode' || Boolean(scene.powerAura);
+
+  const isVectorPuppetScene =
+    scene.renderMode === 'vector-puppet' ||
+    (Array.isArray(scene.vectorPlacements) && scene.vectorPlacements.length > 0);
+  const resolvedBgImg: VisualMediaSource | null =
+    isMediaReady(bgImg)
+      ? bgImg
+      : isVectorPuppetScene && scene.vectorRoomSvg
+      ? getOrLoadInlineSvgImage(scene.vectorRoomSvg)
+      : bgImg;
 
   ctx.clearRect(0, 0, W, H);
   drawAtmosphericBackdrop(ctx, W, H, mood);
@@ -1111,7 +1148,7 @@ export function drawStageFrame(
 
   if (hasPrev && prevMedia && scene.transitionType === 'panel-wipe') {
     drawCoverImage(ctx, prevMedia, W, H, 1.08, -tEased * 48 * S, 0, false, 1);
-    if (isMediaReady(bgImg)) {
+    if (isMediaReady(resolvedBgImg)) {
       const cutX = W * (1 - tEased) + 120 * S * (1 - tEased);
       ctx.save();
       ctx.beginPath();
@@ -1121,7 +1158,7 @@ export function drawStageFrame(
       ctx.lineTo(cutX - 160 * S, H);
       ctx.closePath();
       ctx.clip();
-      drawCoverImage(ctx, bgImg, W, H, pulsedCamScale, bgTx + (1 - tEased) * 60 * S, bgTy, scene.flipHorizontal, 1);
+      drawCoverImage(ctx, resolvedBgImg, W, H, pulsedCamScale, bgTx + (1 - tEased) * 60 * S, bgTy, scene.flipHorizontal, 1);
       ctx.restore();
 
       ctx.save();
@@ -1137,8 +1174,8 @@ export function drawStageFrame(
       ctx.restore();
     }
   } else if (hasPrev && prevMedia && scene.transitionType === 'zoom-through') {
-    if (isMediaReady(bgImg)) {
-      drawCoverImage(ctx, bgImg, W, H, pulsedCamScale, bgTx, bgTy, scene.flipHorizontal, 1);
+    if (isMediaReady(resolvedBgImg)) {
+      drawCoverImage(ctx, resolvedBgImg, W, H, pulsedCamScale, bgTx, bgTy, scene.flipHorizontal, 1);
     }
     drawCoverImage(ctx, prevMedia, W, H, 1.08 + tEased * 0.48, 0, 0, false, 1 - tEased);
   } else {
@@ -1146,12 +1183,12 @@ export function drawStageFrame(
       const fadeOut = 1 - tRatio;
       drawCoverImage(ctx, prevMedia, W, H, 1.08, 0, 0, false, fadeOut);
     }
-    if (isMediaReady(bgImg)) {
+    if (isMediaReady(resolvedBgImg)) {
       const alpha =
         hasPrev && (!scene.transitionType || scene.transitionType === 'crossfade')
           ? tRatio
           : 1;
-      drawCoverImage(ctx, bgImg, W, H, pulsedCamScale, bgTx, bgTy, scene.flipHorizontal, alpha);
+      drawCoverImage(ctx, resolvedBgImg, W, H, pulsedCamScale, bgTx, bgTy, scene.flipHorizontal, alpha);
     }
   }
 
@@ -1174,8 +1211,66 @@ export function drawStageFrame(
   // Track live hero X so callout stamps always shift away from the character's face
   let activeHeroX = scene.characterX || 0;
 
-  // Foreground character sprite overlay when distinct from the background image (e.g. Pose Pack or Character Studio sprite)
-  if (isMediaReady(spriteClosedImg) && scene.spriteUrl && scene.spriteUrl !== scene.backgroundUrl) {
+  if (isVectorPuppetScene) {
+    const castList =
+      options.vectorCast && options.vectorCast.length > 0
+        ? options.vectorCast
+        : createDefaultVectorCast('Kai', options.avatarConfig);
+    const placements =
+      scene.vectorPlacements && scene.vectorPlacements.length > 0
+        ? scene.vectorPlacements
+        : [
+            {
+              castId: castList[0].id,
+              pose: 'standing' as const,
+              xPercent: scene.characterX || 0,
+              scale: scene.characterScale || 1,
+              flip: Boolean(scene.flipHorizontal),
+              talking: true,
+              expression: scene.expression,
+            },
+          ];
+
+    activeHeroX = placements[0]?.xPercent ?? activeHeroX;
+    const propImg = options.propImg ?? getOrLoadInlineSvgImage(scene.vectorPropSvg);
+    const isRearProp = scene.vectorPropId === 'exam-table' || scene.vectorPropId === 'brick-castle';
+
+    if (isRearProp && scene.vectorPropId) {
+      drawVectorPropOverlay(
+        ctx,
+        scene.vectorPropId,
+        W,
+        H,
+        sceneElapsed,
+        options.isPlaying,
+        placements[0]?.xPercent ?? 0,
+        propImg
+      );
+    }
+
+    for (let pi = 0; pi < placements.length; pi++) {
+      const placement = placements[pi];
+      const member = castList.find((c) => c.id === placement.castId) ?? castList[pi % castList.length];
+      drawGeometricVectorPuppet(ctx, placement, member, W, H, sceneElapsed, options.isPlaying, {
+        audioAmplitude: options.audioAmplitude,
+        lipSync: scene.lipSync || placement.talking,
+      });
+    }
+
+    if (!isRearProp && scene.vectorPropId && scene.vectorPropId !== 'none') {
+      drawVectorPropOverlay(
+        ctx,
+        scene.vectorPropId,
+        W,
+        H,
+        sceneElapsed,
+        options.isPlaying,
+        placements[0]?.xPercent ?? 0,
+        propImg
+      );
+    }
+  } else if (isMediaReady(spriteClosedImg) && scene.spriteUrl && scene.spriteUrl !== scene.backgroundUrl) {
+    // Foreground character sprite overlay when distinct from the background image (e.g. Pose Pack or Character Studio sprite)
     const dims = getMediaDims(spriteClosedImg);
     const motionState = computeCharacterMotionState(
       scene.characterMotion,
@@ -1256,7 +1351,8 @@ export function drawStageFrame(
     isDramaticCut &&
     isMediaReady(spriteClosedImg) &&
     scene.spriteUrl &&
-    scene.spriteUrl !== scene.backgroundUrl
+    scene.spriteUrl !== scene.backgroundUrl &&
+    !isVectorPuppetScene
   ) {
     drawMangaSplitPanelCutIn(
       ctx,
@@ -1505,6 +1601,16 @@ export async function renderTimelineToVideoBlob(
     videoMap.set(vUrl, await loadVideoElement(vUrl));
   }
 
+  const propSvgMap = new Map<string, HTMLImageElement | null>();
+  for (const s of scenes) {
+    if (s.vectorPropSvg && !propSvgMap.has(s.vectorPropSvg)) {
+      propSvgMap.set(s.vectorPropSvg, await preloadImageWithCors(svgMarkupToDataUrl(s.vectorPropSvg), 6000));
+    }
+    if (s.vectorRoomSvg && !bgMap.has(s.backgroundUrl)) {
+      bgMap.set(s.backgroundUrl, await preloadImageWithCors(svgMarkupToDataUrl(s.vectorRoomSvg), 6000));
+    }
+  }
+
   const preloaded = scenes.map((scene) => ({
     scene,
     bg: bgMap.get(scene.backgroundUrl) ?? null,
@@ -1512,6 +1618,7 @@ export async function renderTimelineToVideoBlob(
       scene.spriteUrl && scene.spriteUrl !== scene.backgroundUrl
         ? bgMap.get(scene.spriteUrl) ?? null
         : null,
+    propImg: scene.vectorPropSvg ? propSvgMap.get(scene.vectorPropSvg) ?? null : null,
     vid: scene.videoUrl ? videoMap.get(scene.videoUrl) ?? null : null,
   }));
 
@@ -1729,6 +1836,8 @@ export async function renderTimelineToVideoBlob(
           autoOutroCard: project.autoOutroCard !== false,
           paperGrainInkContrast: project.paperGrainInkContrast !== false,
           colorGrade: project.colorGrade,
+          vectorCast: project.vectorCast,
+          propImg: activeItem.propImg,
           isFirstScene: activeIdx === 0,
           isLastScene: activeIdx === preloaded.length - 1,
           stageWidth: STAGE_WIDTH,
@@ -1798,6 +1907,8 @@ export async function renderTimelineToVideoBlob(
           autoOutroCard: project.autoOutroCard !== false,
           paperGrainInkContrast: project.paperGrainInkContrast !== false,
           colorGrade: project.colorGrade,
+          vectorCast: project.vectorCast,
+          propImg: activeItem.propImg,
           isFirstScene: activeIdx === 0,
           isLastScene: activeIdx === preloaded.length - 1,
           stageWidth: outW,

@@ -94,6 +94,7 @@ import { RightInspectorDrawer } from './components/RightInspectorDrawer';
 import { predecodeStarterImages } from './components/StudioImage';
 import { ToastHost, ToastItem, ToastVariant } from './components/ToastHost';
 import { applyIFNationDirectorPreset } from './lib/autoDirector';
+import { regenerateSingleVectorScene } from './lib/vectorDirectorPipeline';
 import { TabMediaStudio } from './components/TabMediaStudio';
 import { ErrorBoundary } from './components/ErrorBoundary';
 
@@ -676,6 +677,28 @@ export default function App() {
   const handleRegenSceneArt = async (sceneId: string) => {
     const target = story.scenes.find((s) => s.id === sceneId);
     if (!target) return;
+    if (target.renderMode === 'vector-puppet' || story.visualRenderMode === 'vector-puppet') {
+      try {
+        const nextScene = await regenerateSingleVectorScene({
+          scene: target,
+          story,
+          settings,
+        });
+        updateScene(sceneId, nextScene);
+        pushToast({
+          title: `Scene ${String(target.chapterNumber).padStart(2, '0')} vector beat re-rolled`,
+          variant: 'success',
+        });
+      } catch (err) {
+        pushToast({
+          title: 'Could not regenerate scene',
+          detail: err instanceof Error ? err.message : 'Unexpected error',
+          variant: 'error',
+        });
+      }
+      return;
+    }
+
     const anchor =
       story.characterAnchor?.trim() ||
       buildCharacterAnchor(avatarConfig, story.protagonistName);
@@ -1253,19 +1276,31 @@ export default function App() {
   const modeRef = useRef(mode);
   const scenesRef = useRef(story.scenes);
   const activeSceneIdRef = useRef(activeSceneId);
-  const exportOpenRef = useRef(exportModalOpen);
+  const currentTimeRef = useRef(currentTimeSec);
+  const anyModalOpenRef = useRef(
+    exportModalOpen || vaultModalOpen || settingsModalOpen || tutorialOpen
+  );
   modeRef.current = mode;
   scenesRef.current = story.scenes;
   activeSceneIdRef.current = activeSceneId;
-  exportOpenRef.current = exportModalOpen;
+  currentTimeRef.current = currentTimeSec;
+  anyModalOpenRef.current =
+    exportModalOpen || vaultModalOpen || settingsModalOpen || tutorialOpen;
 
   // Global keyboard shortcuts (Ctrl+Z / Ctrl+Shift+Z Undo/Redo, plus Timeline Space & ArrowLeft/Right)
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const targetEl = e.target as HTMLElement | null;
-      const isEditable = Boolean(
-        targetEl?.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]')
+    const isEditableElement = (el: HTMLElement | null): boolean => {
+      if (!el) return false;
+      const tag = el.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return true;
+      return Boolean(
+        el.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]')
       );
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const targetEl = (e.target as HTMLElement | null) ?? (document.activeElement as HTMLElement | null);
+      const isEditable = isEditableElement(targetEl);
 
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !isEditable) {
         if (e.shiftKey) {
@@ -1280,32 +1315,66 @@ export default function App() {
         return;
       }
 
-      if (modeRef.current !== 'timeline' || isEditable || exportOpenRef.current) return;
+      if (modeRef.current !== 'timeline' || isEditable || anyModalOpenRef.current) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       const scenesList = scenesRef.current;
       if (scenesList.length === 0) return;
 
       if (e.code === 'Space' || e.key === ' ') {
         e.preventDefault();
         e.stopPropagation();
+        if (targetEl?.tagName?.toLowerCase() === 'button') {
+          targetEl.blur();
+        }
         setIsPlaying((prev) => !prev);
       } else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
         e.preventDefault();
         e.stopPropagation();
-        const delta = e.code === 'ArrowLeft' ? -1 : 1;
-        const foundIdx = scenesList.findIndex((s) => s.id === activeSceneIdRef.current);
-        const idx = foundIdx >= 0 ? foundIdx : 0;
-        const nextIdx = Math.min(scenesList.length - 1, Math.max(0, idx + delta));
-        const target = scenesList[nextIdx];
-        if (!target) return;
-        let start = 0;
-        for (let i = 0; i < nextIdx; i++) start += Math.max(1, scenesList[i].durationSec);
-        setIsPlaying(false);
-        setActiveSceneId(target.id);
-        setCurrentTimeSec(start);
+        const dir = e.code === 'ArrowLeft' ? -1 : 1;
+        if (e.shiftKey) {
+          const foundIdx = scenesList.findIndex((s) => s.id === activeSceneIdRef.current);
+          const idx = foundIdx >= 0 ? foundIdx : 0;
+          const nextIdx = Math.min(scenesList.length - 1, Math.max(0, idx + dir));
+          const target = scenesList[nextIdx];
+          if (!target) return;
+          let start = 0;
+          for (let i = 0; i < nextIdx; i++) start += Math.max(1, scenesList[i].durationSec);
+          setIsPlaying(false);
+          setActiveSceneId(target.id);
+          setCurrentTimeSec(start);
+        } else {
+          const totalDur = scenesList.reduce((acc, s) => acc + Math.max(1, s.durationSec), 0);
+          const nextSec = Math.max(0, Math.min(Math.max(0, totalDur - 0.05), currentTimeRef.current + dir * 2));
+          setCurrentTimeSec(nextSec);
+          let cursor = 0;
+          for (let i = 0; i < scenesList.length; i++) {
+            const dur = Math.max(1, scenesList[i].durationSec);
+            if (nextSec < cursor + dur || i === scenesList.length - 1) {
+              setActiveSceneId(scenesList[i].id);
+              break;
+            }
+            cursor += dur;
+          }
+        }
       }
     };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (modeRef.current !== 'timeline' || anyModalOpenRef.current) return;
+      const targetEl = (e.target as HTMLElement | null) ?? (document.activeElement as HTMLElement | null);
+      if (isEditableElement(targetEl)) return;
+      if (e.code === 'Space' || e.key === ' ') {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+
     window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
+    window.addEventListener('keyup', onKeyUp, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('keyup', onKeyUp, true);
+    };
   }, [handleUndo, handleRedo]);
 
   return (
@@ -1541,6 +1610,7 @@ export default function App() {
                   autoSpeedLines={story.autoSpeedLines !== false}
                   autoOutroCard={story.autoOutroCard !== false}
                   colorGrade={story.colorGrade ?? 'anime-ink'}
+                  vectorCast={story.vectorCast}
                   onColorGradeChange={(colorGrade) =>
                     setStory((prev) => ({ ...prev, colorGrade, updatedAt: Date.now() }))
                   }
@@ -1572,6 +1642,7 @@ export default function App() {
                 onDuplicateScene={handleDuplicateScene}
                 onMoveScene={handleMoveScene}
                 onDeleteScene={handleDeleteScene}
+                onRegenerateScene={(sceneId) => void handleRegenSceneArt(sceneId)}
                 onDropAssetOnScene={(sceneId, asset) => handleApplyAssetToScene(asset, sceneId)}
                 onQuickSwapCamera={handleQuickSwapCamera}
                 sfxVolume={story.sfxVolume ?? 0.55}

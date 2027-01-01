@@ -21,17 +21,20 @@ import {
   NarratorPresetId,
   SubtitleStyleId,
   TimelineScene,
+  VectorCastMember,
 } from '../types/studio';
 import { NARRATOR_PRESETS } from '../lib/constants';
 import {
   COLOR_GRADE_PRESETS,
   drawStageFrame,
+  getOrLoadInlineSvgImage,
   loadImageElement,
   loadVideoElement,
   STAGE_HEIGHT,
   STAGE_WIDTH,
   VisualMediaSource,
 } from '../lib/videoRenderer';
+import { svgMarkupToDataUrl } from '../lib/vectorPuppetEngine';
 import { LiveSfxController } from '../lib/sfxEngine';
 import { blobToDataUrl } from '../lib/indexedDb';
 import {
@@ -62,6 +65,7 @@ interface StudioStageProps {
   autoOutroCard?: boolean;
   paperGrainInkContrast?: boolean;
   colorGrade?: ColorGradeId;
+  vectorCast?: VectorCastMember[];
   onColorGradeChange?: (grade: ColorGradeId) => void;
   onTogglePaperGrainInkContrast?: (next: boolean) => void;
   onAttachNarrationMp3?: (dataUrl: string, fileName: string, durationSec?: number) => void;
@@ -98,6 +102,7 @@ export function StudioStage({
   autoOutroCard = true,
   paperGrainInkContrast = true,
   colorGrade = 'anime-ink',
+  vectorCast,
   onColorGradeChange,
   onTogglePaperGrainInkContrast,
   onAttachNarrationMp3,
@@ -283,6 +288,9 @@ export function StudioStage({
       tasks.push(getCachedImg(s.backgroundUrl));
       tasks.push(getCachedImg(s.spriteUrl));
       tasks.push(getCachedImg(s.spriteOpenUrl || s.spriteUrl));
+      if (s.vectorPropSvg) {
+        tasks.push(getCachedImg(svgMarkupToDataUrl(s.vectorPropSvg)));
+      }
       tasks.push(getCachedVideo(s.videoUrl));
     }
     void Promise.all(tasks).then(() => {
@@ -348,6 +356,11 @@ export function StudioStage({
       audioAmplitude = Math.min(1, Math.sqrt(sum / buf.length) * 3.4);
     }
 
+    const propSrc = hit.scene.vectorPropSvg
+      ? imgCacheRef.current.get(svgMarkupToDataUrl(hit.scene.vectorPropSvg)) ??
+        getOrLoadInlineSvgImage(hit.scene.vectorPropSvg)
+      : null;
+
     drawStageFrame(ctx, hit.scene, bg, spriteSrc, null, hit.progress, currentTimeSec, {
       showSubtitles,
       subtitleStyle,
@@ -364,6 +377,8 @@ export function StudioStage({
       autoOutroCard,
       paperGrainInkContrast,
       colorGrade,
+      vectorCast,
+      propImg: propSrc,
       isFirstScene: hit.index === 0,
       isLastScene: hit.index === scenes.length - 1,
     });
@@ -383,6 +398,7 @@ export function StudioStage({
     autoOutroCard,
     paperGrainInkContrast,
     colorGrade,
+    vectorCast,
   ]);
 
   // Speak narration for current scene while playing

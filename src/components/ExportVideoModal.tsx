@@ -103,29 +103,66 @@ export function ExportVideoModal({
     }
   }, [project, safeTitle, safeScenes]);
 
+  const fullDurationSec = useMemo(
+    () => safeScenes.reduce((sum, s) => sum + Math.max(1, s?.durationSec || 1), 0),
+    [safeScenes]
+  );
+
   const chunkOptions = useMemo(() => {
     const opts: Array<{ id: string; label: string; startIdx: number; endIdx: number }> = [
       {
         id: 'all',
-        label: `Full Timeline (${safeScenes.length} scenes)`,
+        label: `Full Timeline (${safeScenes.length} scenes · ${formatDurationLabel(fullDurationSec)})`,
         startIdx: 0,
         endIdx: Math.max(0, safeScenes.length - 1),
       },
     ];
-    if (safeScenes.length > 10) {
-      const size = 10;
-      for (let i = 0; i < safeScenes.length; i += size) {
-        const endIdx = Math.min(safeScenes.length - 1, i + size - 1);
-        opts.push({
-          id: `${i}-${endIdx}`,
-          label: `Part ${Math.floor(i / size) + 1} · Scenes ${i + 1}–${endIdx + 1}`,
-          startIdx: i,
-          endIdx,
-        });
+
+    if (safeScenes.length <= 10) return opts;
+
+    // Group by Chapter / Act cleanly for long-form 15m, 20m, 1h+ builds
+    const hasActs = safeScenes.some((s) => typeof s?.actNumber === 'number' && s.actNumber > 1);
+    if (hasActs) {
+      let part = 1;
+      let startIdx = 0;
+      let currentAct = safeScenes[0]?.actNumber ?? 1;
+      for (let i = 1; i <= safeScenes.length; i++) {
+        const nextAct = safeScenes[i]?.actNumber ?? currentAct;
+        const chunkLen = i - startIdx;
+        if (i === safeScenes.length || (nextAct !== currentAct && chunkLen >= 4) || chunkLen >= 24) {
+          const endIdx = i - 1;
+          const chunkSec = safeScenes
+            .slice(startIdx, endIdx + 1)
+            .reduce((sum, s) => sum + Math.max(1, s?.durationSec || 1), 0);
+          opts.push({
+            id: `act-${part}-${startIdx}-${endIdx}`,
+            label: `Part ${part} (Act ${currentAct} · Scenes ${startIdx + 1}–${endIdx + 1} · ${formatDurationLabel(chunkSec)})`,
+            startIdx,
+            endIdx,
+          });
+          part += 1;
+          startIdx = i;
+          currentAct = nextAct;
+        }
       }
+      if (opts.length > 2) return opts;
+    }
+
+    const size = fullDurationSec > 900 ? 15 : 10;
+    for (let i = 0; i < safeScenes.length; i += size) {
+      const endIdx = Math.min(safeScenes.length - 1, i + size - 1);
+      const chunkSec = safeScenes
+        .slice(i, endIdx + 1)
+        .reduce((sum, s) => sum + Math.max(1, s?.durationSec || 1), 0);
+      opts.push({
+        id: `${i}-${endIdx}`,
+        label: `Part ${Math.floor(i / size) + 1} · Scenes ${i + 1}–${endIdx + 1} (${formatDurationLabel(chunkSec)})`,
+        startIdx: i,
+        endIdx,
+      });
     }
     return opts;
-  }, [safeScenes.length]);
+  }, [safeScenes, fullDurationSec]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -565,8 +602,13 @@ export function ExportVideoModal({
 
               {chunkOptions.length > 1 && (
                 <label className="flex flex-col gap-1.5">
-                  <span className="text-xs font-medium text-[#b5bcc9]">
-                    Chapter / Scene Range (Fast Long-Video Export)
+                  <span className="flex items-center justify-between text-xs font-medium text-[#b5bcc9]">
+                    <span>Export by Chapter / Act</span>
+                    {fullDurationSec > 900 && (
+                      <span className="font-mono text-[10px] text-emerald-300">
+                        15m+ Safe Chunk Mode
+                      </span>
+                    )}
                   </span>
                   <select
                     value={exportChunk}

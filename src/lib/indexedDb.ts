@@ -11,6 +11,10 @@ import type {
   MusicTrackMoodId,
   NarratorPresetId,
   StudioAsset,
+  TimelineScene,
+  VectorCastMember,
+  VectorRoomAsset,
+  VisualRenderMode,
 } from '../types/studio';
 
 const DB_NAME = 'inkframe_studio_vault_v1';
@@ -54,10 +58,21 @@ export interface StructuredBeatPlan {
   usedAi: boolean;
 }
 
+export interface VectorStoryBible {
+  videoTitle: string;
+  outline: string;
+  protagonistName: string;
+  acts: Array<{ actNumber: number; title: string; summary: string }>;
+  cast: VectorCastMember[];
+  rooms: Array<{ id: string; name: string; description: string }>;
+  usedAi: boolean;
+}
+
 export interface AutoBuildCheckpoint {
   id: string;
   prompt: string;
   buildMode: 'quick' | 'complete-ai';
+  visualRenderMode?: VisualRenderMode;
   lengthMinutes: number;
   styleId: HandDrawnStyleId;
   preferredQuality: AssetResolutionTier;
@@ -67,6 +82,12 @@ export interface AutoBuildCheckpoint {
   consistentSeed: number;
   completedStep: 0 | 1 | 2 | 3 | 4 | 5;
   beatPlan?: StructuredBeatPlan;
+  vectorBible?: VectorStoryBible;
+  vectorCast?: VectorCastMember[];
+  vectorRooms?: VectorRoomAsset[];
+  vectorScenes?: TimelineScene[];
+  vectorCompletedBatches?: number;
+  vectorTotalBatches?: number;
   posePack: Partial<Record<PosePackKey, string>>;
   locationBackgrounds: Record<string, string>;
   audioByBeatIndex: Record<number, string>;

@@ -49,6 +49,7 @@ import {
   resolvePreloadedAnimeImage,
   subscribePollinationsQueue,
 } from '../lib/animeImageEngine';
+import { regenerateSingleVectorScene } from '../lib/vectorDirectorPipeline';
 
 import type { ToastVariant } from './ToastHost';
 
@@ -305,6 +306,28 @@ export function TabStoryWriter({
   const handleRegenSceneArt = async (scene: TimelineScene) => {
     setRegenSceneId(scene.id);
     setErrorMsg(null);
+    if (scene.renderMode === 'vector-puppet' || story.visualRenderMode === 'vector-puppet') {
+      try {
+        const nextScene = await regenerateSingleVectorScene({
+          scene,
+          story,
+          settings,
+        });
+        updateScene(scene.id, nextScene);
+        onToast?.({
+          title: `Scene ${String(scene.chapterNumber).padStart(2, '0')} regenerated`,
+          detail: 'Updated vector pose, prop gag, framing & beat pacing.',
+          variant: 'success',
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Unable to regenerate scene.';
+        setErrorMsg(msg);
+      } finally {
+        setRegenSceneId(null);
+      }
+      return;
+    }
+
     const nextNonce = (regenNonceMap[scene.id] ?? 0) + 1;
     setRegenNonceMap((prev) => ({ ...prev, [scene.id]: nextNonce }));
     const anchor =
@@ -749,11 +772,11 @@ export function TabStoryWriter({
                   type="button"
                   disabled={regenSceneId === scene.id}
                   onClick={() => void handleRegenSceneArt(scene)}
-                  title="Roll a fresh anime composition for this scene (45s safe queue)"
+                  title="1-click regenerate this single scene composition without rebuilding the video"
                   className="studio-btn flex h-8 shrink-0 items-center gap-1 rounded-md border border-[#2a2f3c] bg-[#181c25] px-2 text-xs font-medium whitespace-nowrap text-[#c5cbd6] hover:border-indigo-400 hover:text-white disabled:opacity-50"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${regenSceneId === scene.id ? 'animate-spin' : ''}`} />
-                  {regenSceneId === scene.id ? 'Drawing...' : 'New Art'}
+                  {regenSceneId === scene.id ? 'Rolling...' : 'Regenerate Scene'}
                 </button>
 
                 <button
