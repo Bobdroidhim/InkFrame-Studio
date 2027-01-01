@@ -828,7 +828,7 @@ export function AccountVaultModal({
                           2. Free Custom Anime Art &amp; Cutout Characters
                         </p>
                         <p className="text-[11px] leading-relaxed text-[#a1a1aa]">
-                          Keep <strong className="text-[#e4e4e7]">Active 4K Image AI</strong> on <span className="text-[#e4e4e7]">Pollinations [Free]</span> (no key needed) or <span className="text-[#e4e4e7]">Nano Banana 3 [Free Tier]</span> if you added a Gemini key. In the right Inspector, use the <strong className="text-[#e4e4e7]">Green-Screen (#00FF00) Cutout</strong> slider so your character stands cleanly over every scene background.
+                          Keep <strong className="text-[#e4e4e7]">Active Image AI</strong> on <span className="text-[#e4e4e7]">Pollinations [Free]</span> (no key needed) or <span className="text-[#e4e4e7]">Nano Banana 3 [Free Tier]</span> if you added a Gemini key. In the right Inspector, use the <strong className="text-[#e4e4e7]">Green-Screen (#00FF00) Cutout</strong> slider so your character stands cleanly over every scene background.
                         </p>
                       </div>
                     </div>
@@ -858,7 +858,7 @@ export function AccountVaultModal({
                           4. Free 60fps Motion-Comic Engine (Skip Paid Video APIs)
                         </p>
                         <p className="text-[11px] leading-relaxed text-[#a1a1aa]">
-                          Leave <strong className="text-[#e4e4e7]">AI Video Engine</strong> on <span className="text-[#e4e4e7]">60fps Motion Comic [Free]</span>. Then open <strong className="text-[#e4e4e7]">Auto-Studio</strong> and click <strong className="text-[#e4e4e7]">Generate &amp; Direct Whole Video</strong> to auto-wire walk/dash paths, character flips, camera shakes/zooms, speed lines, impact flashes, rain/embers, SFX, auto-ducked BGM, and bold captions.
+                          Leave <strong className="text-[#e4e4e7]">AI Video Engine</strong> on <span className="text-[#e4e4e7]">60fps Motion Comic [Free]</span>. Then open <strong className="text-[#e4e4e7]">Auto-Studio</strong> and click <strong className="text-[#e4e4e7]">Generate Video Now</strong> to auto-wire walk/dash paths, character flips, camera shakes/zooms, speed lines, impact flashes, rain/embers, SFX, auto-ducked BGM, and bold captions.
                         </p>
                       </div>
                     </div>
@@ -933,7 +933,7 @@ export function AccountVaultModal({
 
                 <label className="flex flex-col gap-1.5">
                     <span className="flex items-center justify-between text-xs font-medium text-[#d4d4d8]">
-                    <span>Active 4K Image AI</span>
+                    <span>Active Image AI</span>
                     <span className="rounded border border-[#26272c] bg-[#0d0e11] px-1.5 py-0.5 text-[10px] font-medium text-[#a1a1aa]">
                       {activeProfile.freeBrowserMode || activeProfile.activeImageProvider === 'browser'
                         ? 'Free'
@@ -1172,11 +1172,24 @@ export function AccountVaultModal({
                 </h3>
 
                 {activeProfile.apiKeys.length === 0 ? (
-                  <div className="rounded-lg border border-dashed border-[#26272c] bg-[#0d0e11] py-8 text-center">
-                    <p className="text-xs font-medium text-[#e4e4e7]">No API keys added yet</p>
-                    <p className="mt-1 text-[11px] text-[#a1a1aa]">
+                  <div className="space-y-3 rounded-xl border border-dashed border-white/[0.14] bg-[#0B0B0D] px-4 py-8 text-center">
+                    <p className="text-xs font-medium text-[#F5F5F7]">No API keys added yet</p>
+                    <p className="text-[11px] text-[#86868B]">
                       Stay in 100% Free Offline Mode above, or add a free Gemini / OpenRouter key to unlock AI generation.
                     </p>
+                    <div className="flex flex-col items-center gap-1.5 pt-1">
+                      <button
+                        type="button"
+                        disabled
+                        className="inline-flex h-8 cursor-not-allowed items-center gap-1.5 rounded-full border border-white/[0.12] bg-[#111114] px-3.5 text-[11px] font-medium text-[#86868B] opacity-60"
+                      >
+                        <Check className="h-3 w-3" strokeWidth={1.5} />
+                        Test Key &amp; Model
+                      </button>
+                      <span className="text-[10px] text-[#86868B]">
+                        Save a key above to run a live connection check.
+                      </span>
+                    </div>
                   </div>
                 ) : (
                   activeProfile.apiKeys.map((k) => {

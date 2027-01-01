@@ -577,7 +577,7 @@ function drawChapterTitleCard(
     ctx.lineWidth = 3 * S;
     ctx.fillRect(-badgeW / 2, -badgeH / 2, badgeW, badgeH);
     ctx.strokeRect(-badgeW / 2, -badgeH / 2, badgeW, badgeH);
-    ctx.font = `900 ${Math.round(16 * S)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    ctx.font = `900 ${Math.round(16 * S)}px "Inter", -apple-system, BlinkMacSystemFont, sans-serif`;
     ctx.fillStyle = '#090b10';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -653,7 +653,7 @@ function drawMangaSplitPanelCutIn(
 
   ctx.save();
   ctx.clip();
-  ctx.fillStyle = isCrimson ? '#450a0a' : '#1e1b4b';
+  ctx.fillStyle = isCrimson ? '#450a0a' : '#0f172a';
   ctx.fillRect(-20 * S, bandY - skew, W + 40 * S, bandH + skew * 2);
 
   // Zoomed dramatic close-up face/eye crop of the hero inside the manga slash strip
@@ -752,7 +752,7 @@ function drawAtmosphericLightShafts(
       ? 'rgba(125, 211, 252, 0.075)'
       : mood === 'calm'
       ? 'rgba(254, 243, 199, 0.08)'
-      : 'rgba(165, 180, 252, 0.065)';
+      : 'rgba(148, 163, 184, 0.07)';
 
   for (let i = 0; i < 3; i++) {
     const baseX = W * (0.14 + i * 0.34) + shift * (0.8 + i * 0.15);
@@ -1152,7 +1152,7 @@ export function drawStageFrame(
       ? 'rgba(250, 204, 21, 0.14)'
       : mood === 'rain' || mood === 'storm'
       ? 'rgba(56, 189, 248, 0.12)'
-      : 'rgba(129, 140, 248, 0.11)'
+      : 'rgba(0, 113, 227, 0.08)'
   );
   farHaze.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = farHaze;
@@ -1347,12 +1347,12 @@ export function drawStageFrame(
     for (const { pl, idx } of drawOrder) {
       const member = castList.find((c) => c.id === pl.castId) ?? castList[idx % castList.length];
       const isOtsForeground = framing === 'over-the-shoulder' && framedPlacements.length >= 2 && idx > 0;
-      const isTalkingNow = pl.talking !== undefined ? Boolean(pl.talking) : idx === 0 && Boolean(scene.lipSync);
+      const isTalkingNow = pl.talking === true;
       if (isOtsForeground) {
         ctx.save();
         ctx.globalAlpha = 0.88;
       }
-      drawGeometricVectorPuppet(ctx, pl, member, W, H, sceneElapsed, options.isPlaying, {
+      drawGeometricVectorPuppet(ctx, { ...pl, talking: isTalkingNow }, member, W, H, sceneElapsed, options.isPlaying, {
         audioAmplitude: isTalkingNow ? options.audioAmplitude : 0,
         lipSync: isTalkingNow,
         speakerXPercent: activeSpeaker?.xPercent,
@@ -1593,7 +1593,7 @@ export function drawStageFrame(
     ctx.save();
     ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
     ctx.fillRect(0, H - 3 * S, W, 3 * S);
-    ctx.fillStyle = isGodMode ? '#FACC15' : '#6366F1';
+    ctx.fillStyle = isGodMode ? '#FACC15' : '#0071E3';
     ctx.fillRect(0, H - 3 * S, Math.max(0, Math.min(1, progress)) * W, 3 * S);
     ctx.restore();
   }

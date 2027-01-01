@@ -330,8 +330,9 @@ export function BeginnerAutoStudio({
   const keyStatusPill = useMemo(() => {
     if (settings.freeBrowserMode || activeTextProvider === 'browser') {
       return {
-        label: 'Offline Mode (Free · No Key Needed)',
-        tone: 'border-[#2b2c32] bg-[#1a1b20] text-[#e4e4e7]',
+        label: 'Offline Mode (Free)',
+        tone: 'border-white/[0.12] bg-[#111114] text-[#F5F5F7]',
+        dot: 'bg-[#86868B]',
         errorDetail: null as string | null,
         isApiMode: false,
       };
@@ -348,7 +349,8 @@ export function BeginnerAutoStudio({
       return {
         label: `API Key Missing (${providerLabel})`,
         tone: 'border-rose-500/40 bg-rose-950/30 text-rose-200',
-        errorDetail: `No ${providerLabel} API key found. Add a free key or switch to Offline Mode.`,
+        dot: 'bg-rose-400',
+        errorDetail: `No ${providerLabel} API key saved. Add a free key or switch to Offline Mode.`,
         isApiMode: true,
       };
     }
@@ -356,31 +358,45 @@ export function BeginnerAutoStudio({
     if (liveKeyTestResult) {
       return liveKeyTestResult.ok
         ? {
-            label: `API Connected: ${providerLabel}`,
+            label: `Connected: ${providerLabel}`,
             tone: 'border-emerald-500/35 bg-emerald-950/25 text-emerald-200',
+            dot: 'bg-emerald-400',
             errorDetail: null,
             isApiMode: true,
           }
         : {
-            label: `API Error (${providerLabel}): ${liveKeyTestResult.message}`,
+            label: `Invalid / Limit (${providerLabel})`,
             tone: 'border-rose-500/40 bg-rose-950/30 text-rose-200',
+            dot: 'bg-rose-400',
             errorDetail: liveKeyTestResult.message,
             isApiMode: true,
           };
     }
 
+    if (activeTextKeyRecord?.status === 'valid') {
+      return {
+        label: `Connected: ${providerLabel}`,
+        tone: 'border-emerald-500/35 bg-emerald-950/25 text-emerald-200',
+        dot: 'bg-emerald-400',
+        errorDetail: null,
+        isApiMode: true,
+      };
+    }
+
     if (activeTextKeyRecord?.status === 'invalid' || activeTextKeyRecord?.status === 'quota') {
       return {
-        label: `API Issue (${providerLabel}): ${activeTextKeyRecord.statusMessage || 'Check key'}`,
+        label: `Invalid / Limit (${providerLabel})`,
         tone: 'border-rose-500/40 bg-rose-950/30 text-rose-200',
+        dot: 'bg-rose-400',
         errorDetail: activeTextKeyRecord.statusMessage || 'Key verification failed.',
         isApiMode: true,
       };
     }
 
     return {
-      label: `API Connected: ${providerLabel}`,
-      tone: 'border-emerald-500/35 bg-emerald-950/25 text-emerald-200',
+      label: `${providerLabel} Key Saved · Test to verify`,
+      tone: 'border-white/[0.14] bg-[#111114] text-[#F5F5F7]',
+      dot: 'bg-[#86868B]',
       errorDetail: null,
       isApiMode: true,
     };
@@ -904,8 +920,9 @@ export function BeginnerAutoStudio({
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#26272c] bg-[#141519] px-4 py-3">
         <div className="flex flex-wrap items-center gap-2.5">
           <div
-            className={`inline-flex items-center gap-2 rounded-md border px-2.5 py-1 text-xs font-medium ${keyStatusPill.tone}`}
+            className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium ${keyStatusPill.tone}`}
           >
+            <span className={`h-2 w-2 shrink-0 rounded-full ${keyStatusPill.dot}`} aria-hidden="true" />
             <span>{keyStatusPill.label}</span>
           </div>
 
@@ -1470,7 +1487,7 @@ export function BeginnerAutoStudio({
                 type="button"
                 disabled={building || !canGenerate}
                 onClick={() => void handleBuildEntireVideo(false, false)}
-                className="studio-btn flex flex-1 items-center justify-center gap-2.5 rounded-xl bg-[#f4f4f5] px-6 py-4 text-base font-extrabold text-[#0d0e11] hover:bg-white disabled:opacity-50"
+                className="studio-btn flex flex-1 items-center justify-center gap-2.5 rounded-full bg-[#0071E3] px-7 py-4 text-base font-semibold text-white hover:bg-[#0077ED] disabled:opacity-50"
               >
                 {building ? (
                   <Loader2 className="h-5 w-5 animate-spin" strokeWidth={1.5} />

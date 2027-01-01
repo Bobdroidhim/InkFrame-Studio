@@ -109,6 +109,15 @@ export function TabBackgroundGenerator({
     return subscribePollinationsQueue(setQueueStatus);
   }, []);
 
+  useEffect(() => {
+    BACKGROUND_PRESETS.forEach((preset) => {
+      if (preset.starterImage) {
+        const img = new Image();
+        img.src = preset.starterImage;
+      }
+    });
+  }, []);
+
   const handleImportMediaFiles = async (fileList: FileList | null) => {
     const file = fileList?.[0];
     if (!file) return;
@@ -140,8 +149,8 @@ export function TabBackgroundGenerator({
     onSaveAsset(asset);
     const okMsg =
       result.mediaKind === 'video'
-        ? `Imported video "${result.cleanName}" into 4K Library & Assets`
-        : `Imported image "${result.cleanName}" into 4K Library & Assets`;
+        ? `Imported video "${result.cleanName}" into Library & Assets`
+        : `Imported image "${result.cleanName}" into Library & Assets`;
     setToast(okMsg);
     setTimeout(() => setToast(null), 2600);
     onToast?.(okMsg, 'success');
@@ -353,14 +362,14 @@ export function TabBackgroundGenerator({
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-medium text-[#a1a1aa]">
-            4K Animation World &amp; Video Library
+          <p className="text-xs font-medium text-[#86868B]">
+            Scene Background &amp; Video Library
           </p>
-          <h1 className="mt-0.5 font-display text-2xl font-bold tracking-[-0.03em] text-[#f4f4f5]">
-            4K Environments &amp; Paid Video Clips
+          <h1 className="apple-display mt-0.5 text-2xl font-bold text-[#F5F5F7]">
+            Environments &amp; Video Clips
           </h1>
-          <p className="mt-1 max-w-[62ch] text-sm text-[#a1a1aa]">
-            Browse 18 categorized anime worlds, export HD or 4K PNG backdrops, or render clips via Fal Kling v2, Google Veo, Runway Gen-4, and Luma Ray-2.
+          <p className="mt-1 max-w-[62ch] text-sm text-[#86868B]">
+            Browse 18 categorized anime worlds (1376×768 native starter frames), export upscaled HD or 4K PNG backdrops, or render optional clips with your own video key.
           </p>
         </div>
 
@@ -494,7 +503,7 @@ export function TabBackgroundGenerator({
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <div className="space-y-3 xl:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-[#f1f3f5]">4K Location Packs</h2>
+            <h2 className="text-sm font-semibold text-[#F5F5F7]">Location Packs</h2>
             <span className="font-mono text-xs text-[#8891a2] tabular-nums">
               {filteredPresets.length} / {BACKGROUND_PRESETS.length} environments
             </span>
@@ -545,8 +554,8 @@ export function TabBackgroundGenerator({
                       />
                     ) : (
                       <div className="flex h-full w-full flex-col justify-between p-2.5">
-                        <span className="font-mono text-[9px] uppercase tracking-wider text-[#a1a1aa]">
-                          {preset.category || 'scenic'} · 4K Ready
+                        <span className="font-mono text-[9px] uppercase tracking-wider text-[#86868B]">
+                          {preset.category || 'scenic'} · 1376×768 native
                         </span>
                         <div className="flex h-5 w-full overflow-hidden rounded-sm border border-black/40">
                           {preset.swatches.map((hex) => (

@@ -122,10 +122,32 @@ export function StudioStage({
   const [showSubtitles, setShowSubtitles] = useState(true);
   const [muted, setMuted] = useState(false);
   const [voiceMenuOpen, setVoiceMenuOpen] = useState(false);
+  const voiceBtnRef = useRef<HTMLButtonElement | null>(null);
+  const [voicePopoverPos, setVoicePopoverPos] = useState<{ top: number; left: number } | null>(null);
   const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [selectedVoiceName, setSelectedVoiceName] = useState<string>('');
   const [voiceSpeed, setVoiceSpeed] = useState<number>(1.0);
   const [voicePitch, setVoicePitch] = useState<number>(0.96);
+
+  const toggleVoiceMenu = () => {
+    if (voiceMenuOpen) {
+      setVoiceMenuOpen(false);
+      return;
+    }
+    const rect = voiceBtnRef.current?.getBoundingClientRect();
+    if (rect) {
+      const panelW = 288;
+      const panelH = 310;
+      const left = Math.max(12, Math.min(window.innerWidth - panelW - 12, rect.right - panelW));
+      const spaceBelow = window.innerHeight - rect.bottom - 12;
+      const top =
+        spaceBelow >= panelH
+          ? rect.bottom + 8
+          : Math.max(12, Math.min(window.innerHeight - panelH - 12, rect.bottom + 8));
+      setVoicePopoverPos({ top, left });
+    }
+    setVoiceMenuOpen(true);
+  };
 
   useEffect(() => {
     if (!voiceMenuOpen) return;
@@ -717,8 +739,9 @@ export function StudioStage({
           )}
 
           <button
+            ref={voiceBtnRef}
             type="button"
-            onClick={() => setVoiceMenuOpen((v) => !v)}
+            onClick={toggleVoiceMenu}
             title="Browser voiceover settings, preview & free mic recorder"
             className={`flex h-8 items-center gap-1 rounded-md border px-2 text-[11px] font-medium ${
               isRecordingMic
@@ -737,12 +760,17 @@ export function StudioStage({
               <div
                 aria-hidden="true"
                 onClick={() => setVoiceMenuOpen(false)}
-                className="fixed inset-0 z-30"
+                className="fixed inset-0 z-40"
               />
               <div
                 role="dialog"
                 aria-label="Natural Voice Picker"
-                className="studio-modal-enter absolute bottom-11 right-0 z-40 max-h-[320px] w-72 max-w-[calc(100vw-2rem)] space-y-3 overflow-y-auto rounded-xl border border-[#2c2d34] bg-[#141519] p-3.5 shadow-2xl"
+                style={
+                  voicePopoverPos
+                    ? { top: `${voicePopoverPos.top}px`, left: `${voicePopoverPos.left}px` }
+                    : { bottom: '16px', right: '16px' }
+                }
+                className="studio-modal-enter fixed z-50 max-h-[320px] w-72 max-w-[calc(100vw-2rem)] space-y-3 overflow-y-auto rounded-xl border border-white/[0.14] bg-[#0B0B0D] p-3.5 shadow-2xl"
               >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-[#f4f4f5]">Natural Voice Picker</span>

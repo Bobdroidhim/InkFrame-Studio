@@ -1,5 +1,15 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { ArrowRight, Play, Plus, Volume2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import Lenis from 'lenis';
+import {
+  ArrowRight,
+  ChevronRight,
+  Clapperboard,
+  Pause,
+  Play,
+  Plus,
+} from 'lucide-react';
 import {
   drawGeometricVectorPuppet,
   drawVectorPropOverlay,
@@ -11,6 +21,8 @@ import {
   VectorCastMember,
   VectorCharacterPose,
 } from '../types/studio';
+
+gsap.registerPlugin(ScrollTrigger);
 
 export interface IntroShowcasePreset {
   id: string;
@@ -38,112 +50,57 @@ interface IntroLandingScreenProps {
   onRemixPreset: (preset: IntroShowcasePreset) => void;
 }
 
-const CREATOR_STYLES = [
-  {
-    id: 'anime',
-    name: 'Anime Cutout',
-    badge: 'Expressive 2D',
-    description: 'Clean-lined anime characters with dynamic camera pans, callouts, and lighting.',
-    roomId: 'city-street',
-    roomName: 'Downtown Street',
-    propId: 'briefcase',
-    pose: 'pointing' as VectorCharacterPose,
-    expression: 'shocked' as ExpressionId,
-    shirtColor: '#0284c7',
-    hairColor: '#0f172a',
-  },
-  {
-    id: 'vector',
-    name: 'Vector Storytime',
-    badge: 'Creator Favorite',
-    description: 'Jointed cast puppets that blink, gesture, lip-flap, and cut across 7 camera angles.',
-    roomId: 'hallway-school',
-    roomName: 'Main Hallway',
-    propId: 'megaphone',
-    pose: 'standing' as VectorCharacterPose,
-    expression: 'laughing' as ExpressionId,
-    shirtColor: '#f59e0b',
-    hairColor: '#1e293b',
-  },
-  {
-    id: 'explainer',
-    name: 'Stick-Figure Explainer',
-    badge: 'Fast & Crisp',
-    description: 'Punchy whiteboard-inspired timing with visual props, callout cards, and clean beats.',
-    roomId: 'exam-room',
-    roomName: 'Clinic Exam Room',
-    propId: 'chalkboard',
-    pose: 'pointing' as VectorCharacterPose,
-    expression: 'talking' as ExpressionId,
-    shirtColor: '#10b981',
-    hairColor: '#334155',
-  },
-  {
-    id: 'custom',
-    name: 'Custom Art',
-    badge: 'Upload PNGs',
-    description: 'Drop in your own transparent character art or backgrounds and animate on the timeline.',
-    roomId: 'bedroom-hq',
-    roomName: 'Creator Desk',
-    propId: 'coffee-cup',
-    pose: 'sitting' as VectorCharacterPose,
-    expression: 'talking' as ExpressionId,
-    shirtColor: '#e11d48',
-    hairColor: '#1c1917',
-  },
-];
-
 const SHOWCASE_PRESETS: IntroShowcasePreset[] = [
   {
     id: 'floating-lies',
-    title: 'What If Every Lie Floated Over Your Head?',
-    styleLabel: 'Vector Storytime',
+    title: 'Vector Storytime',
+    styleLabel: 'Multi-Character Cast · 7 Cuts',
     prompt: 'What if every lie you told floated in bright block letters over your head in class?',
     heroName: 'Kai',
     durationLabel: '1m · 12 beats',
-    tagline: 'School Hallway · Close-Up Panic',
-    borderColor: '#E6E8EE',
-    bgTint: '#FFFFFF',
+    tagline: 'School Hallway · Two-shot banter & punchy callouts',
+    borderColor: 'rgba(255,255,255,0.12)',
+    bgTint: '#0B0B0D',
     roomId: 'hallway-school',
     roomName: 'Main Hallway',
     propId: 'chalkboard',
-    callout: 'CAUGHT IN 4K!',
+    callout: 'CAUGHT IN 4K',
     framing: 'close-up',
     pose: 'shocked',
     expression: 'shocked',
-    shirtColor: '#2563EB',
+    shirtColor: '#0071E3',
     hairColor: '#1e293b',
   },
   {
     id: 'oops-principal',
-    title: 'I Accidentally Became School Principal',
-    styleLabel: 'Anime Cutout',
+    title: 'Anime Cutout',
+    styleLabel: 'Dynamic Camera · Ink Polish',
     prompt: 'What if a clerical glitch made you principal for one chaotic Friday?',
     heroName: 'Mina',
     durationLabel: '3m · 18 beats',
-    tagline: 'Principal Desk · Megaphone Chaos',
-    borderColor: '#E6E8EE',
-    bgTint: '#FFFFFF',
+    tagline: 'Principal Office · Over-the-shoulder comic timing',
+    borderColor: 'rgba(255,255,255,0.12)',
+    bgTint: '#0B0B0D',
     roomId: 'hallway-school',
     roomName: 'Main Hallway',
     propId: 'megaphone',
-    callout: 'NO HOMEWORK!',
+    callout: 'PLOT TWIST',
     framing: 'over-the-shoulder',
     pose: 'pointing',
     expression: 'laughing',
-    shirtColor: '#ec4899',
+    shirtColor: '#e11d48',
     hairColor: '#1e293b',
   },
   {
     id: 'no-sleep',
-    title: 'What If Sleep Was Illegal for 30 Days?',
-    styleLabel: 'Vector Storytime',
+    title: 'Explainer Mode',
+    styleLabel: 'Prop Overlays · Rapid Pacing',
     prompt: 'What if everyone who fell asleep vanished until sunrise, so you survived on espresso?',
     heroName: 'Leo',
     durationLabel: '5m · 28 beats',
-    tagline: 'Bedroom HQ · Coffee Fuelled',
-    borderColor: '#E6E8EE',
-    bgTint: '#FFFFFF',
+    tagline: 'Creator Room · Timed callout cards & props',
+    borderColor: 'rgba(255,255,255,0.12)',
+    bgTint: '#0B0B0D',
     roomId: 'bedroom-hq',
     roomName: 'Your Bedroom',
     propId: 'coffee-cup',
@@ -156,165 +113,186 @@ const SHOWCASE_PRESETS: IntroShowcasePreset[] = [
   },
   {
     id: 'ten-k-mistake',
-    title: 'The $10,000 Mistake on Day One',
-    styleLabel: 'Stick-Figure Explainer',
-    prompt: 'What if your first day at a billionaire startup accidentally wired $10,000 to a pigeon shelter?',
+    title: 'Custom Art',
+    styleLabel: 'Chroma Cutout · Bring PNGs',
+    prompt: 'What if your first day at a startup accidentally wired $10,000 to a pigeon shelter?',
     heroName: 'Kai',
     durationLabel: '10m · 54 beats',
-    tagline: 'Downtown Street · Emergency Run',
-    borderColor: '#E6E8EE',
-    bgTint: '#FFFFFF',
+    tagline: 'Downtown Street · Drop transparent PNGs on timeline',
+    borderColor: 'rgba(255,255,255,0.12)',
+    bgTint: '#0B0B0D',
     roomId: 'city-street',
     roomName: 'Downtown Street',
-    propId: 'money-bag',
-    callout: 'UH OH...',
+    propId: 'briefcase',
+    callout: 'WAIT WHAT',
     framing: 'wide',
     pose: 'walking',
     expression: 'angry',
     shirtColor: '#10b981',
     hairColor: '#0f172a',
   },
-  {
-    id: 'brain-200fps',
-    title: 'Doctor Said My Brain Runs at 200 FPS',
-    styleLabel: 'Custom Art',
-    prompt: 'What if a routine clinic checkup revealed your brain perceives every second in slow motion?',
-    heroName: 'Zed',
-    durationLabel: '20m · Chaptered',
-    tagline: 'Exam Room · Low-Angle Twist',
-    borderColor: '#E6E8EE',
-    bgTint: '#FFFFFF',
-    roomId: 'exam-room',
-    roomName: 'Clinic Exam Room',
-    propId: 'exam-table',
-    callout: '200 FPS MODE',
-    framing: 'low-angle',
-    pose: 'sitting',
-    expression: 'talking',
-    shirtColor: '#0284c7',
-    hairColor: '#334155',
-  },
 ];
 
-const HERO_DEMO_SCENES = [
+interface DesignFeature {
+  id: string;
+  label: string;
+  headline: string;
+  summary: string;
+  roomId: string;
+  propId: string;
+  framing: 'two-shot' | 'close-up' | 'over-the-shoulder' | 'low-angle' | 'prop-insert';
+  callout: string;
+  dualCast: boolean;
+}
+
+const DESIGN_FEATURES: DesignFeature[] = [
   {
-    badge: 'VECTOR STORYTIME',
-    caption: 'Automatic camera cuts & eye gaze',
-    roomId: 'exam-room',
-    roomName: 'Clinic Exam Room',
-    propId: 'exam-table',
-    pose: 'shocked' as VectorCharacterPose,
-    expression: 'shocked' as ExpressionId,
-    callout: 'WAIT WHAT?!',
-    zoomScale: 1.08,
-  },
-  {
-    badge: '7-ANGLE FRAMING',
-    caption: 'Close-ups, two-shots, & punchy stamps',
-    roomId: 'hallway-school',
-    roomName: 'Main Hallway',
-    propId: 'megaphone',
-    pose: 'pointing' as VectorCharacterPose,
-    expression: 'laughing' as ExpressionId,
-    callout: 'PLOT TWIST!',
-    zoomScale: 1.24,
-  },
-  {
-    badge: 'ANIME & CUSTOM ART',
-    caption: 'Smooth lip-sync & instant MP4 export',
+    id: 'character-chroma',
+    label: 'Character Maker & Chroma Key',
+    headline: 'Thick black ink outlines, solid flat fills, 1-click pose swaps.',
+    summary:
+      'Swap between Talking, Shocked, Angry, and Pointing poses in one click. Mix rigged 2D vector puppets with your own transparent PNGs or green-screen cutouts using the live Chroma Tolerance slider.',
     roomId: 'city-street',
-    roomName: 'Downtown Street',
-    propId: 'briefcase',
-    pose: 'walking' as VectorCharacterPose,
-    expression: 'talking' as ExpressionId,
-    callout: 'READY TO EXPORT',
-    zoomScale: 1.02,
+    propId: 'laptop',
+    framing: 'two-shot',
+    callout: 'POSE + CHROMA KEY',
+    dualCast: true,
+  },
+  {
+    id: 'auto-studio',
+    label: '3-Step Auto-Studio',
+    headline: 'No animation skills required — script to timeline in one click.',
+    summary:
+      'Step 1: pick a style and type any story idea. Step 2: choose a free device voice, record mic, or upload MP3. Step 3: press Generate Video Now to build chapters, cast blocking, rooms, and subtitles automatically.',
+    roomId: 'hallway-school',
+    propId: 'note',
+    framing: 'over-the-shoulder',
+    callout: 'GENERATE VIDEO NOW',
+    dualCast: true,
+  },
+  {
+    id: 'timeline-shortcuts',
+    label: 'Timeline Editing & Shortcuts',
+    headline: 'Multi-track playback with 7 automatic camera cuts and lip-sync.',
+    summary:
+      'Hit Play to watch mouth-flap lip-sync track your narration while listeners blink and react. Press Space to play or pause, ArrowLeft / ArrowRight to scrub ±2 seconds, and Shift + Arrows to jump between scenes.',
+    roomId: 'bedroom-hq',
+    propId: 'megaphone',
+    framing: 'close-up',
+    callout: 'SPACE · ARROWS',
+    dualCast: true,
+  },
+  {
+    id: 'local-exports',
+    label: '100% Local Exports: PNG / ZIP / SRT / MP4',
+    headline: 'Ready for YouTube with zero cloud queues or billing.',
+    summary:
+      'Click Export Video in the top bar to render crisp 60 fps MP4 or WebM right inside your browser alongside a YouTube Thumbnail PNG, storyboard Asset Pack ZIP, and timed .srt captions file.',
+    roomId: 'exam-room',
+    propId: 'trophy',
+    framing: 'prop-insert',
+    callout: 'MP4 · SRT · ZIP · PNG',
+    dualCast: false,
   },
 ];
 
-const WORKFLOW_PILLARS = [
+const MODE_TABS = [
   {
-    step: '01',
-    title: 'Pick Style & Idea',
-    detail: 'Choose Anime Cutout, Vector Storytime, Explainer, or Custom Art and type your topic.',
+    id: 'offline',
+    label: 'Offline Mode',
+    title: 'Free · No keys needed. Start right away.',
+    body: 'Runs completely inside your browser with zero accounts and zero rate limits — everything you need to draft, animate, voice, and export finished videos.',
+    bullets: [
+      'Built-in 2D avatar & puppet maker with crisp ink outlines',
+      'Clean vector rooms & starter art matched to your story',
+      'Ready-made story blueprints with unique non-repeating beats',
+      'Device voice, studio mic recorder, or custom MP3 upload',
+      '100% local 60 fps MP4, PNG thumbnail, ZIP, and SRT export',
+    ],
+    badge: 'Free · No Keys Needed',
   },
   {
-    step: '02',
-    title: 'Add Your Voice',
-    detail: 'Use a free built-in voice, upload an MP3 track, or record your mic right inside the browser.',
+    id: 'api',
+    label: 'API Key Mode',
+    title: 'Free Tier · Private in browser.',
+    body: 'Connect your own free Google Gemini or OpenRouter key to direct original multi-character scripts and story-matched scenes. Keys stay strictly inside your browser.',
+    bullets: [
+      'Custom Gemini & OpenRouter :free scripts (z-ai/glm-5.3:free, google/gemma-4-31b-it:free, openrouter/free)',
+      'Deduplicated animated rooms & story-matched SVG props',
+      '7 automatic camera framing cuts (wide, two-shot, medium, close-up, OTS, low-angle, prop-insert)',
+      '1-click Test Key & Model verification built into API Vault',
+      'Optional OpenAI MP3 voiceover for downloadable studio narration',
+    ],
+    badge: 'Free Tier · Private in Browser',
   },
   {
-    step: '03',
-    title: 'Auto-Directed Cuts',
-    detail: '7 camera framings, speaking gestures, listening reactions, and props snap onto the timeline.',
+    id: 'voice',
+    label: 'Your Own Voice',
+    title: 'Studio-clean audio baked directly into MP4.',
+    body: 'Record right inside the studio or upload your own MP3 commentary track with automatic Web Audio cleanup and phoneme lip-sync locked directly to your timeline.',
+    bullets: [
+      'Built-in Web Audio mic recorder with high-pass filter & compression',
+      'Upload per-scene or full-length MP3 narration tracks',
+      'Natural browser voice picker with Preview Voice, Speed & Warmth controls',
+    ],
+    badge: 'Mic · MP3 · Device Voice',
+  },
+] as const;
+
+const FAQS = [
+  {
+    q: 'Is InkFrame Studio really free to run without paid video APIs?',
+    a: 'Yes. Rendering, puppet animation, voice timing, chroma keying, and MP4/WebM/PNG/ZIP/SRT export run 100% inside your browser. You can work completely offline or pair a free Gemini or OpenRouter :free key.',
   },
   {
-    step: '04',
-    title: 'Export MP4 & .srt',
-    detail: 'Download crisp 60fps MP4s, YouTube thumbnails with your cast, and ready-to-upload .srt captions.',
+    q: 'Which free OpenRouter models are supported out of the box?',
+    a: 'OpenRouter defaults to z-ai/glm-5.3:free, includes google/gemma-4-31b-it:free as a ready picker option, automatically falls back to openrouter/free on congestion, and supports custom model IDs.',
+  },
+  {
+    q: 'How do characters stop talking over each other in Vector Puppet Mode?',
+    a: 'Each beat designates a single active speaker with phoneme mouth animation and dialogue arm gestures while silent listeners keep closed mouths, track the speaker with eye gaze, and react naturally.',
+  },
+  {
+    q: 'Can I bring my own hand-drawn characters or green-screen cutouts?',
+    a: 'Yes. Upload PNG sprites or green-screen images per character/scene and tune the live Chroma Tolerance slider in the Inspector to isolate crisp cutouts over any backdrop.',
+  },
+  {
+    q: 'Where are my projects and API keys stored?',
+    a: 'Everything stays stored locally in your browser (IndexedDB and localStorage), with optional project JSON export/import backups whenever you want portable archives.',
   },
 ];
 
-const FAQ_ITEMS = [
-  {
-    q: 'Do I need animation experience or an API key?',
-    a: 'No! Free Offline Mode works right away in your browser with built-in story blueprints, rooms, and characters. When you want custom AI scripting, you can test and connect your own free Gemini or OpenRouter key.',
-  },
-  {
-    q: 'What animation styles can I make?',
-    a: 'InkFrame supports Anime Cutout characters, jointed Vector Storytime casts, fast Stick-Figure Explainers, or your own uploaded PNG character layers and backgrounds.',
-  },
-  {
-    q: 'How do my API keys and projects stay safe?',
-    a: 'Everything is stored locally in your browser Vault (and optional personal cloud backup). Keys go straight from your browser to the provider you choose.',
-  },
-  {
-    q: 'What files can I download?',
-    a: 'Export full MP4 or WebM videos (or individual Chapter/Act chunks for 20m+ videos), 1280x720 PNG YouTube thumbnails, .srt subtitle files, and .json/.zip backups.',
-  },
-];
-
-type CursorKind = 'pointer' | 'grab' | 'pen';
-
-function MiniPuppetStageCanvas({
-  roomId,
-  roomName,
-  propId,
-  pose,
-  expression,
-  callout,
-  shirtColor,
-  hairColor,
-  zoomScale = 1,
-  active = true,
-  width = 640,
-  height = 360,
-}: {
+interface StageCanvasProps {
   roomId: string;
   roomName: string;
   propId: string;
   pose: VectorCharacterPose;
   expression: ExpressionId;
-  callout?: string;
   shirtColor: string;
   hairColor: string;
-  zoomScale?: number;
-  active?: boolean;
-  width?: number;
-  height?: number;
-}) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const bgImgRef = useRef<HTMLImageElement | null>(null);
+  callout?: string;
+  dualCast?: boolean;
+  framing?: string;
+  paused?: boolean;
+  className?: string;
+}
 
-  useEffect(() => {
-    const svg = generateSafeVectorRoomSvg(roomId, roomName);
-    const url = svgMarkupToDataUrl(svg);
-    const img = new Image();
-    img.onload = () => {
-      bgImgRef.current = img;
-    };
-    img.src = url;
-  }, [roomId, roomName]);
+function RiggedStageCanvas({
+  roomId,
+  roomName,
+  propId,
+  pose,
+  expression,
+  shirtColor,
+  hairColor,
+  callout,
+  dualCast = false,
+  framing = 'medium',
+  paused = false,
+  className = '',
+}: StageCanvasProps) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const bgUrl = useMemo(() => svgMarkupToDataUrl(generateSafeVectorRoomSvg(roomId, roomName)), [roomId, roomName]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -322,15 +300,15 @@ function MiniPuppetStageCanvas({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const reducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-    let rafId = 0;
-    const startMs = performance.now();
+    const bgImg = new Image();
+    let bgLoaded = false;
+    bgImg.onload = () => {
+      bgLoaded = true;
+    };
+    bgImg.src = bgUrl;
 
     const heroMember: VectorCastMember = {
-      id: 'demo-hero',
+      id: 'hero',
       name: 'Kai',
       role: 'hero',
       skinColor: '#fde2c8',
@@ -343,8 +321,8 @@ function MiniPuppetStageCanvas({
       eyeStyle: 'sharp',
       outlineColor: '#111319',
     };
-    const palMember: VectorCastMember = {
-      id: 'demo-friend',
+    const partnerMember: VectorCastMember = {
+      id: 'friend',
       name: 'Mina',
       role: 'friend',
       skinColor: '#f9d5b7',
@@ -352,116 +330,123 @@ function MiniPuppetStageCanvas({
       hairStyle: 'ponytail',
       shirtColor: '#10b981',
       pantsColor: '#334155',
-      shoeColor: '#ffffff',
+      shoeColor: '#f8fafc',
       accessory: 'glasses',
       eyeStyle: 'soft',
       outlineColor: '#111319',
     };
 
+    let rafId = 0;
+    const startMs = performance.now();
+
     const drawFrame = (nowMs: number) => {
-      const elapsed = active && !reducedMotion ? (nowMs - startMs) / 1000 : 0.45;
+      const elapsed = paused ? 0.65 : (nowMs - startMs) / 1000;
       const W = canvas.width;
       const H = canvas.height;
       ctx.clearRect(0, 0, W, H);
 
-      const panX = pose === 'walking' ? Math.sin(elapsed * 1.1) * 24 : Math.sin(elapsed * 0.7) * 8;
-      const z = zoomScale + (active && !reducedMotion ? Math.sin(elapsed * 1.4) * 0.025 : 0);
-
-      ctx.save();
-      ctx.translate(W / 2 + panX, H / 2);
-      ctx.scale(z, z);
-      ctx.translate(-W / 2, -H / 2);
-
-      if (bgImgRef.current && bgImgRef.current.complete) {
-        ctx.drawImage(bgImgRef.current, -24, -14, W + 48, H + 28);
+      if (bgLoaded) {
+        ctx.drawImage(bgImg, 0, 0, W, H);
       } else {
-        const g = ctx.createLinearGradient(0, 0, 0, H);
-        g.addColorStop(0, '#dbeafe');
-        g.addColorStop(1, '#94a3b8');
-        ctx.fillStyle = g;
+        ctx.fillStyle = '#0B0B0D';
         ctx.fillRect(0, 0, W, H);
       }
 
-      drawVectorPropOverlay(ctx, propId, W, H, Math.min(1, elapsed * 1.5), true);
+      if (framing === 'close-up' || framing === 'prop-insert') {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
+        ctx.fillRect(0, 0, W, H);
+      }
 
+      if (propId && propId !== 'none') {
+        drawVectorPropOverlay(ctx, propId, W, H, elapsed, !paused, dualCast ? 24 : 0);
+      }
+
+      const heroScale = framing === 'close-up' ? 1.28 : framing === 'wide' ? 0.88 : 1.02;
       drawGeometricVectorPuppet(
         ctx,
         {
-          castId: heroMember.id,
+          castId: 'hero',
           pose,
-          xPercent: -16,
-          scale: 0.96,
+          xPercent: dualCast ? -15 : propId !== 'none' ? -12 : 0,
+          yOffsetPercent: framing === 'close-up' ? 14 : 0,
+          scale: heroScale,
           flip: false,
           talking: true,
           expression,
-          lookAt: 'prop',
+          lookAt: dualCast ? 'right' : propId !== 'none' ? 'prop' : 'center',
         },
         heroMember,
         W,
         H,
         elapsed,
-        active && !reducedMotion,
-        { lipSync: true, propAnchorXPercent: 22 }
+        !paused,
+        { lipSync: true, speakerXPercent: dualCast ? -15 : -12, propAnchorXPercent: 24 }
       );
 
-      drawGeometricVectorPuppet(
-        ctx,
-        {
-          castId: palMember.id,
-          pose: 'standing',
-          xPercent: 22,
-          scale: 0.92,
-          flip: true,
-          talking: false,
-          expression: expression === 'shocked' ? 'shocked' : 'talking',
-          lookAt: 'speaker',
-        },
-        palMember,
-        W,
-        H,
-        elapsed,
-        active && !reducedMotion,
-        { speakerXPercent: -16 }
-      );
-
-      ctx.restore();
+      if (dualCast) {
+        drawGeometricVectorPuppet(
+          ctx,
+          {
+            castId: 'friend',
+            pose: 'standing',
+            xPercent: 18,
+            yOffsetPercent: framing === 'over-the-shoulder' ? 8 : 0,
+            scale: framing === 'over-the-shoulder' ? 1.12 : 0.96,
+            flip: true,
+            talking: false,
+            expression: 'neutral',
+            lookAt: 'speaker',
+          },
+          partnerMember,
+          W,
+          H,
+          elapsed,
+          !paused,
+          { lipSync: false, speakerXPercent: -15, propAnchorXPercent: 24 }
+        );
+      }
 
       if (callout) {
         ctx.save();
-        ctx.translate(W * 0.72, H * 0.2);
-        ctx.rotate(-0.05);
-        ctx.font = '900 17px "Barlow Condensed", "Plus Jakarta Sans", sans-serif';
-        const tw = ctx.measureText(callout).width + 24;
-        ctx.fillStyle = '#FACC15';
-        ctx.strokeStyle = '#0B0D11';
-        ctx.lineWidth = 3;
+        ctx.font = '700 18px "Inter", -apple-system, sans-serif';
+        const padX = 16;
+        const tw = ctx.measureText(callout).width;
+        const bw = tw + padX * 2;
+        const bx = W - bw - 24;
+        const by = 22;
+        ctx.fillStyle = 'rgba(11, 11, 13, 0.86)';
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.roundRect(-tw / 2, -17, tw, 34, 8);
+        ctx.roundRect(bx, by, bw, 34, 999);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = '#0B0D11';
-        ctx.textAlign = 'center';
+        ctx.fillStyle = '#F5F5F7';
         ctx.textBaseline = 'middle';
-        ctx.fillText(callout, 0, 0);
+        ctx.fillText(callout, bx + padX, by + 17.5);
         ctx.restore();
       }
 
-      if (active && !reducedMotion) {
-        rafId = requestAnimationFrame(drawFrame);
+      if (!paused) {
+        rafId = window.requestAnimationFrame(drawFrame);
       }
     };
 
-    rafId = requestAnimationFrame(drawFrame);
-    return () => cancelAnimationFrame(rafId);
-  }, [roomId, roomName, propId, pose, expression, callout, shirtColor, hairColor, zoomScale, active]);
+    drawFrame(performance.now());
+    if (!paused) {
+      rafId = window.requestAnimationFrame(drawFrame);
+    }
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [bgUrl, callout, dualCast, expression, framing, hairColor, paused, pose, propId, shirtColor]);
 
   return (
     <canvas
       ref={canvasRef}
-      width={width}
-      height={height}
-      data-cursor="pen"
-      className="h-full w-full object-cover"
+      width={640}
+      height={360}
+      className={`block h-full w-full object-cover ${className}`}
     />
   );
 }
@@ -470,705 +455,761 @@ export function IntroLandingScreen({
   onEnterStudio,
   onRemixPreset,
 }: IntroLandingScreenProps) {
-  const [heroDemoIdx, setHeroDemoIdx] = useState(0);
-  const [activeCardIdx, setActiveCardIdx] = useState(2);
-  const [activeStyleIdx, setActiveStyleIdx] = useState(1);
-  const [previewBoosting, setPreviewBoosting] = useState(false);
-  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
-  const [mouseOffset, setMouseOffset] = useState({ x: 0, y: 0 });
-  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
-  const [scrollProgress, setScrollProgress] = useState(0);
-  const [cursorState, setCursorState] = useState<{
-    x: number;
-    y: number;
-    visible: boolean;
-    kind: CursorKind;
-  }>({ x: -100, y: -100, visible: false, kind: 'pointer' });
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const lenisRef = useRef<Lenis | null>(null);
+  const heroTriggerRef = useRef<HTMLDivElement | null>(null);
+  const heroStageRef = useRef<HTMLDivElement | null>(null);
+  const heroDockRef = useRef<HTMLDivElement | null>(null);
+  const carouselTrackRef = useRef<HTMLDivElement | null>(null);
 
-  const cursorEnabled = useMemo(() => {
-    if (typeof window === 'undefined' || prefersReducedMotion) return false;
-    return window.matchMedia?.('(pointer: fine)').matches ?? false;
+  const [heroSceneIdx, setHeroSceneIdx] = useState(0);
+  const [activeSlide, setActiveSlide] = useState(0);
+  const [carouselPaused, setCarouselPaused] = useState(false);
+  const [activeFeatureId, setActiveFeatureId] = useState<string>(DESIGN_FEATURES[0].id);
+  const [modeTab, setModeTab] = useState<'offline' | 'api' | 'voice'>('offline');
+  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+
+  // Subtle hero stage beat rotation so the centerpiece stage stays alive
+  useEffect(() => {
+    if (prefersReducedMotion) return;
+    const timer = window.setInterval(() => {
+      setHeroSceneIdx((prev) => (prev + 1) % 3);
+    }, 3600);
+    return () => window.clearInterval(timer);
   }, [prefersReducedMotion]);
 
+  // Carousel auto-advance when unpaused
   useEffect(() => {
-    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    setPrefersReducedMotion(Boolean(mq?.matches));
-    const onChange = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches);
-    mq?.addEventListener?.('change', onChange);
-    return () => mq?.removeEventListener?.('change', onChange);
+    if (carouselPaused || prefersReducedMotion) return;
+    const timer = window.setInterval(() => {
+      setActiveSlide((prev) => (prev + 1) % SHOWCASE_PRESETS.length);
+    }, 4200);
+    return () => window.clearInterval(timer);
+  }, [carouselPaused, prefersReducedMotion]);
+
+  // Sync horizontal track scroll cleanly when slide changes
+  useEffect(() => {
+    const track = carouselTrackRef.current;
+    if (!track) return;
+    const cards = track.querySelectorAll<HTMLElement>('[data-carousel-card="true"]');
+    const targetCard = cards[activeSlide];
+    if (targetCard) {
+      const offset = targetCard.offsetLeft - track.offsetLeft;
+      track.scrollTo({ left: offset, behavior: prefersReducedMotion ? 'auto' : 'smooth' });
+    }
+  }, [activeSlide, prefersReducedMotion]);
+
+  // Single-loop Lenis + GSAP ScrollTrigger engine with full prefers-reduced-motion fallback
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const reduced = mq.matches;
+    setPrefersReducedMotion(reduced);
+    if (reduced) return;
+
+    const lenis = new Lenis({
+      autoRaf: false,
+      lerp: 0.085,
+      smoothWheel: true,
+    });
+    lenisRef.current = lenis;
+
+    lenis.on('scroll', ScrollTrigger.update);
+    const tick = (time: number) => {
+      lenis.raf(time * 1000);
+    };
+    gsap.ticker.add(tick);
+    gsap.ticker.lagSmoothing(0);
+
+    const ctx = gsap.context(() => {
+      if (heroTriggerRef.current && heroStageRef.current) {
+        const isDesktop = window.matchMedia('(min-width: 768px)').matches;
+        gsap.fromTo(
+          heroStageRef.current,
+          { scale: 0.9, y: 16, opacity: 0.9 },
+          {
+            scale: 1.05,
+            y: -12,
+            opacity: 1,
+            ease: 'none',
+            scrollTrigger: {
+              trigger: heroTriggerRef.current,
+              start: 'top top',
+              end: isDesktop ? '+=55%' : 'bottom top',
+              scrub: true,
+              pin: isDesktop,
+              anticipatePin: 1,
+            },
+          }
+        );
+      }
+
+      if (heroTriggerRef.current && heroDockRef.current) {
+        gsap.fromTo(
+          heroDockRef.current,
+          { y: 0, opacity: 1 },
+          {
+            y: -20,
+            opacity: 0.25,
+            ease: 'none',
+            scrollTrigger: {
+              trigger: heroTriggerRef.current,
+              start: 'top+=20% top',
+              end: '+=55%',
+              scrub: true,
+            },
+          }
+        );
+      }
+
+      gsap.utils.toArray<HTMLElement>('[data-reveal-chapter]').forEach((el) => {
+        gsap.fromTo(
+          el,
+          { opacity: 0, y: 36 },
+          {
+            opacity: 1,
+            y: 0,
+            duration: 0.75,
+            ease: 'power3.out',
+            scrollTrigger: {
+              trigger: el,
+              start: 'top 84%',
+              end: 'top 52%',
+              scrub: true,
+            },
+          }
+        );
+      });
+    }, rootRef);
+
+    return () => {
+      ctx.revert();
+      gsap.ticker.remove(tick);
+      lenis.destroy();
+      lenisRef.current = null;
+    };
   }, []);
 
-  useEffect(() => {
-    if (prefersReducedMotion) return undefined;
-    const id = window.setInterval(() => {
-      setHeroDemoIdx((prev) => (prev + 1) % HERO_DEMO_SCENES.length);
-    }, 4200);
-    return () => window.clearInterval(id);
-  }, [prefersReducedMotion]);
-
-  // Smooth reversible scroll-linked animation progress (0 -> 1) via rAF
-  useEffect(() => {
-    if (prefersReducedMotion) {
-      setScrollProgress(0);
-      return undefined;
+  const scrollToSection = (id: string) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (lenisRef.current) {
+      lenisRef.current.scrollTo(el, { offset: -56 });
+    } else {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
-    let rafId = 0;
-    const updateScroll = () => {
-      rafId = 0;
-      const maxScroll = Math.max(
-        400,
-        document.documentElement.scrollHeight - window.innerHeight
-      );
-      const next = Math.min(1, Math.max(0, window.scrollY / maxScroll));
-      setScrollProgress(next);
-    };
-    const onScroll = () => {
-      if (!rafId) {
-        rafId = requestAnimationFrame(updateScroll);
-      }
-    };
-    updateScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-      if (rafId) cancelAnimationFrame(rafId);
-    };
-  }, [prefersReducedMotion]);
-
-  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!prefersReducedMotion) {
-      const nx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
-      const ny = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
-      setMouseOffset({ x: nx, y: ny });
-    }
-    if (!cursorEnabled) return;
-    const target = e.target as HTMLElement | null;
-    let kind: CursorKind = 'pointer';
-    if (target?.closest('button, a, [data-cursor="grab"]')) {
-      kind = 'grab';
-    } else if (target?.closest('h1, h2, h3, canvas, [data-cursor="pen"]')) {
-      kind = 'pen';
-    }
-    setCursorState({ x: e.clientX, y: e.clientY, visible: true, kind });
   };
 
-  const activeDemo = HERO_DEMO_SCENES[heroDemoIdx];
-  const selectedPreset = SHOWCASE_PRESETS[activeCardIdx];
-  const selectedStyle = CREATOR_STYLES[activeStyleIdx];
-
-  const stickerShift = (depth: number): CSSProperties | undefined =>
-    prefersReducedMotion
-      ? undefined
-      : {
-          transform: `translate3d(${Math.round(mouseOffset.x * depth)}px, ${Math.round(
-            mouseOffset.y * depth
-          )}px, 0)`,
-        };
-
-  // Reversible scroll transforms for InkFrame-themed story props
-  const scrollPropStyle = (
-    txRange: number,
-    tyRange: number,
-    rotRange: number,
-    anchorOffset = 0
-  ): CSSProperties | undefined => {
-    if (prefersReducedMotion) return undefined;
-    const p = Math.max(-1, Math.min(1, scrollProgress * 2.2 - anchorOffset));
-    const opacity = 1 - Math.max(0, Math.abs(p) - 0.72) * 2.2;
-    return {
-      transform: `translate3d(${Math.round(p * txRange)}px, ${Math.round(
-        p * tyRange
-      )}px, 0) rotate(${(p * rotRange).toFixed(1)}deg)`,
-      opacity: Math.max(0.25, Math.min(1, opacity)),
-    };
-  };
-
-  const cardTransforms = useMemo(
-    () =>
-      SHOWCASE_PRESETS.map((_, idx) => {
-        const diff = idx - activeCardIdx;
-        return {
-          rotate: diff * 5.2,
-          translateY: Math.abs(diff) * 14,
-          translateX: diff * 14,
-          zIndex: 20 - Math.abs(diff) * 4,
-          scale: idx === activeCardIdx ? 1.06 : 0.94 - Math.abs(diff) * 0.025,
-        };
-      }),
-    [activeCardIdx]
-  );
+  const heroBeats = [
+    {
+      roomId: 'exam-room',
+      roomName: 'Clinic Exam Room',
+      propId: 'exam-table',
+      pose: 'shocked' as VectorCharacterPose,
+      expression: 'shocked' as ExpressionId,
+      callout: 'CAMERA CUT · CLOSE-UP',
+      dualCast: true,
+      framing: 'two-shot',
+    },
+    {
+      roomId: 'hallway-school',
+      roomName: 'Main Hallway',
+      propId: 'megaphone',
+      pose: 'pointing' as VectorCharacterPose,
+      expression: 'laughing' as ExpressionId,
+      callout: 'SPEAKER LIP-SYNC',
+      dualCast: true,
+      framing: 'over-the-shoulder',
+    },
+    {
+      roomId: 'city-street',
+      roomName: 'Downtown Street',
+      propId: 'briefcase',
+      pose: 'walking' as VectorCharacterPose,
+      expression: 'talking' as ExpressionId,
+      callout: '60 FPS LOCAL MP4',
+      dualCast: false,
+      framing: 'wide',
+    },
+  ];
+  const currentHeroBeat = heroBeats[heroSceneIdx];
+  const activeDesignFeature =
+    DESIGN_FEATURES.find((f) => f.id === activeFeatureId) || DESIGN_FEATURES[0];
+  const activeModeObj =
+    MODE_TABS.find((t) => t.id === modeTab) || MODE_TABS[0];
 
   return (
     <div
-      onMouseMove={handleMouseMove}
-      onMouseLeave={() => setCursorState((prev) => ({ ...prev, visible: false }))}
-      className={`intro-white-canvas relative min-h-screen overflow-x-clip bg-white text-[#0B0D11] ${
-        cursorEnabled ? 'intro-cursor-active' : ''
-      }`}
+      ref={rootRef}
+      className="min-h-screen w-full overflow-x-hidden bg-[#000000] text-[#F5F5F7] antialiased"
     >
-      {/* Playful Custom SVG Cursor (Desktop Fine Pointer + Motion Allowed Only) */}
-      {cursorEnabled && cursorState.visible && (
-        <div
-          aria-hidden="true"
-          className="intro-custom-cursor pointer-events-none fixed left-0 top-0 z-[90]"
-          style={{
-            transform: `translate3d(${cursorState.x}px, ${cursorState.y}px, 0)`,
-          }}
-        >
-          {cursorState.kind === 'pointer' && (
-            <svg width="26" height="28" viewBox="0 0 26 28" fill="none" className="-translate-x-1 -translate-y-1 drop-shadow-sm">
-              <path
-                d="M3 2L22 14L13 16.5L16.5 24.5L13 26L9.5 18L3 22V2Z"
-                fill="#FFFFFF"
-                stroke="#0B0D11"
-                strokeWidth="2.2"
-                strokeLinejoin="round"
-              />
-            </svg>
-          )}
-          {cursorState.kind === 'grab' && (
-            <svg width="28" height="28" viewBox="0 0 28 28" fill="none" className="-translate-x-2 -translate-y-1 drop-shadow-sm">
-              <path
-                d="M11 4C11 2.9 11.9 2 13 2C14.1 2 15 2.9 15 4V11H16.5C17.6 11 18.5 11.9 18.5 13V12.5C18.5 11.4 19.4 10.5 20.5 10.5C21.6 10.5 22.5 11.4 22.5 12.5V18.5C22.5 22.6 19.1 26 15 26H12.2C9.5 26 7.1 24.4 6 22L3.8 17.2C3.3 16.1 3.8 14.8 4.9 14.3C6 13.8 7.3 14.3 7.8 15.4L9 17.5V6.5C9 5.4 9.9 4.5 11 4.5V4Z"
-                fill="#FACC15"
-                stroke="#0B0D11"
-                strokeWidth="2"
-                strokeLinejoin="round"
-              />
-            </svg>
-          )}
-          {cursorState.kind === 'pen' && (
-            <svg width="28" height="28" viewBox="0 0 28 28" fill="none" className="-translate-x-1 -translate-y-6 drop-shadow-sm">
-              <path
-                d="M4 24L7 15L19.5 2.5C20.9 1.1 23.1 1.1 24.5 2.5L25.5 3.5C26.9 4.9 26.9 7.1 25.5 8.5L13 21L4 24Z"
-                fill="#FFFFFF"
-                stroke="#0B0D11"
-                strokeWidth="2.2"
-                strokeLinejoin="round"
-              />
-              <path d="M16.5 5.5L22.5 11.5" stroke="#0B0D11" strokeWidth="2" />
-              <circle cx="4.5" cy="23.5" r="2" fill="#0B0D11" />
-            </svg>
-          )}
-        </div>
-      )}
-
-      {/* Minimal Single-Row Pure-White Wix Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-[#EAECEF]/90 bg-white/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3.5">
-          <a href="#hero-top" className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#0B0D11] bg-[#0B0D11] text-white">
-              <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                <rect x="2" y="4" width="16" height="12" rx="2.5" stroke="currentColor" strokeWidth="2" />
-                <path d="M7 4L10 9M12 4L15 9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                <path d="M8.5 10.5L13 13L8.5 15.5V10.5Z" fill="currentColor" />
-              </svg>
-            </span>
-            <span className="font-display text-base font-extrabold tracking-tight text-[#0B0D11]">
-              InkFrame
-            </span>
-          </a>
-
-          <nav aria-label="Intro navigation" className="hidden items-center gap-7 text-sm font-medium text-[#525866] md:flex">
-            <a href="#styles" className="transition-colors hover:text-[#0B0D11]">
-              Styles
-            </a>
-            <a href="#showcase" className="transition-colors hover:text-[#0B0D11]">
-              Showcase
-            </a>
-            <a href="#how-it-works" className="transition-colors hover:text-[#0B0D11]">
-              How It Works
-            </a>
-            <a href="#faq" className="transition-colors hover:text-[#0B0D11]">
-              FAQ
-            </a>
-          </nav>
-
+      {/* 1. Sticky Frosted-Glass Apple-Style Sub-Nav */}
+      <header className="sticky top-0 z-40 h-12 border-b border-white/[0.12] bg-black/75 backdrop-blur-xl">
+        <div className="mx-auto flex h-full max-w-[1200px] items-center justify-between px-5 sm:px-8">
           <button
             type="button"
-            onClick={onEnterStudio}
-            className="rounded-full bg-[#0B0D11] px-5 py-2 text-xs font-semibold text-white transition hover:bg-[#1F2937] active:scale-[0.97]"
+            onClick={() => scrollToSection('chapter-overview')}
+            className="flex items-center gap-2 text-[14px] font-semibold tracking-tight text-[#F5F5F7]"
           >
-            Start Creating
+            <Clapperboard className="h-4 w-4 stroke-[1.5] text-[#F5F5F7]" />
+            <span>InkFrame Studio</span>
           </button>
-        </div>
-      </header>
 
-      <main id="hero-top" className="relative z-20 mx-auto max-w-6xl px-5 pb-24">
-        {/* HERO SECTION — Contained stickers strictly inside Hero bounds so they never overlap cards below */}
-        <section className="relative flex flex-col items-center pb-14 pt-12 text-center sm:pt-16">
-          {/* Separated Hero-Only Parallax Stickers (Outer wrapper = mouse parallax, Inner = CSS float with --sticker-rot) */}
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 hidden overflow-visible lg:block">
-            {/* 1. Padded Yellow SCRIPT Sticker (top-left) */}
-            <div
-              style={stickerShift(18)}
-              className="absolute left-[1%] top-[7%] transition-transform duration-200 ease-out"
+          <nav className="hidden items-center gap-7 text-[12px] font-medium text-[#86868B] md:flex">
+            <button
+              type="button"
+              onClick={() => scrollToSection('chapter-overview')}
+              className="whitespace-nowrap transition-colors duration-200 hover:text-[#F5F5F7]"
             >
-              <div
-                style={{ '--sticker-rot': '-8deg' } as CSSProperties}
-                className="intro-sticker-float"
-              >
-                <svg width="134" height="72" viewBox="0 0 134 72" fill="none" className="drop-shadow-[0_10px_22px_rgba(11,13,17,0.12)]">
-                  <rect x="4" y="8" width="126" height="54" rx="14" fill="#FEF08A" stroke="#0B0D11" strokeWidth="3.5" />
-                  <rect x="14" y="17" width="24" height="36" rx="6" fill="#0B0D11" />
-                  <path d="M20 27H32M20 35H30M20 43H28" stroke="#FEF08A" strokeWidth="2.8" strokeLinecap="round" />
-                  <text x="48" y="42" fill="#0B0D11" fontWeight="800" fontSize="17" fontFamily="sans-serif" letterSpacing="0.5">
-                    SCRIPT
-                  </text>
-                </svg>
-              </div>
-            </div>
-
-            {/* 2. Comic "POP!" Burst Sticker (top-right) */}
-            <div
-              style={stickerShift(-20)}
-              className="absolute right-[1%] top-[6%] transition-transform duration-200 ease-out"
+              Overview
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToSection('chapter-modes')}
+              className="whitespace-nowrap transition-colors duration-200 hover:text-[#F5F5F7]"
             >
-              <div
-                style={{ '--sticker-rot': '10deg', animationDelay: '0.7s' } as CSSProperties}
-                className="intro-sticker-float"
-              >
-                <svg width="118" height="98" viewBox="0 0 128 106" fill="none" className="drop-shadow-[0_10px_22px_rgba(11,13,17,0.12)]">
-                  <path
-                    d="M64 6L77 25L103 16L96 42L122 52L99 68L108 94L81 86L66 102L50 84L24 95L30 68L6 54L30 39L21 15L48 25L64 6Z"
-                    fill="#BAE6FD"
-                    stroke="#0B0D11"
-                    strokeWidth="4"
-                    strokeLinejoin="round"
-                  />
-                  <text x="64" y="61" textAnchor="middle" fill="#0B0D11" fontWeight="900" fontSize="24" fontFamily="sans-serif">
-                    POP!
-                  </text>
-                </svg>
-              </div>
-            </div>
-
-            {/* 3. Blinking Cartoon Eyes (mid-left hero) */}
-            <div
-              style={stickerShift(22)}
-              className="absolute left-[2.5%] top-[48%] transition-transform duration-200 ease-out"
+              Offline vs API
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToSection('chapter-design')}
+              className="whitespace-nowrap transition-colors duration-200 hover:text-[#F5F5F7]"
             >
-              <div
-                style={{ '--sticker-rot': '-5deg', animationDelay: '1.3s' } as CSSProperties}
-                className="intro-sticker-float"
-              >
-                <svg width="102" height="62" viewBox="0 0 108 66" fill="none" className="drop-shadow-[0_10px_22px_rgba(11,13,17,0.12)]">
-                  <ellipse cx="32" cy="34" rx="23" ry="25" fill="#FFFFFF" stroke="#0B0D11" strokeWidth="4" />
-                  <ellipse cx="76" cy="34" rx="23" ry="25" fill="#FFFFFF" stroke="#0B0D11" strokeWidth="4" />
-                  <g className="hero-part-eyes">
-                    <circle cx="38" cy="34" r="9.5" fill="#0B0D11" />
-                    <circle cx="82" cy="34" r="9.5" fill="#0B0D11" />
-                    <circle cx="41" cy="29" r="3" fill="#FFFFFF" />
-                    <circle cx="85" cy="29" r="3" fill="#FFFFFF" />
-                  </g>
-                </svg>
-              </div>
-            </div>
-
-            {/* 4. Classic Clapperboard (mid-right hero) */}
-            <div
-              style={stickerShift(-16)}
-              className="absolute right-[2%] top-[46%] transition-transform duration-200 ease-out"
+              Features
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToSection('chapter-faq')}
+              className="whitespace-nowrap transition-colors duration-200 hover:text-[#F5F5F7]"
             >
-              <div
-                style={{ '--sticker-rot': '7deg', animationDelay: '1.9s' } as CSSProperties}
-                className="intro-sticker-float"
-              >
-                <svg width="104" height="92" viewBox="0 0 108 96" fill="none" className="drop-shadow-[0_10px_22px_rgba(11,13,17,0.12)]">
-                  <rect x="12" y="28" width="84" height="58" rx="12" fill="#FFFFFF" stroke="#0B0D11" strokeWidth="4" />
-                  <path d="M10 26L94 12L98 28L14 40L10 26Z" fill="#FDE68A" stroke="#0B0D11" strokeWidth="4" strokeLinejoin="round" />
-                  <path d="M26 24L36 36M50 20L60 32M74 16L84 28" stroke="#0B0D11" strokeWidth="4" strokeLinecap="round" />
-                  <path d="M44 45L68 58L44 71V45Z" fill="#0B0D11" />
-                </svg>
-              </div>
-            </div>
-          </div>
+              FAQ
+            </button>
+          </nav>
 
-          <p className="text-xs font-medium tracking-tight text-[#525866]">
-            Free 2D animation studio · Runs locally in your browser
-          </p>
-
-          {/* Crisp Dark Headline */}
-          <h1
-            data-cursor="pen"
-            className="mt-5 max-w-4xl font-display text-[clamp(2.5rem,6vw,4.5rem)] font-extrabold leading-[1.04] tracking-[-0.03em] text-[#0B0D11]"
-          >
-            The animation studio anyone can use
-          </h1>
-
-          {/* 2-Line Subtitle */}
-          <p className="mt-4 max-w-[58ch] text-base leading-relaxed text-[#525866] sm:text-lg">
-            Turn any idea into 2D animated videos: Anime, Storytime, Explainer, or your own art. Free in your browser.
-          </p>
-
-          {/* ONE Standout Dark Pill CTA */}
-          <div className="mt-7 flex flex-col items-center gap-2.5">
+          <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={onEnterStudio}
-              className="group flex items-center gap-2.5 rounded-full bg-[#0B0D11] px-8 py-4 font-display text-sm font-bold text-white shadow-[0_10px_24px_rgba(11,13,17,0.14)] transition duration-150 hover:bg-[#1F2937] active:scale-[0.98] sm:text-base"
+              className="studio-btn whitespace-nowrap rounded-full border border-white/[0.14] bg-white/[0.06] px-3.5 py-1.5 text-[12px] font-medium text-[#F5F5F7] hover:border-white/[0.28] hover:bg-white/[0.12]"
             >
-              Start creating free
-              <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" strokeWidth={1.5} />
+              Skip Intro
             </button>
-            <p className="text-xs font-medium text-[#525866]">
-              No credit card or API key required.
-            </p>
+            <button
+              type="button"
+              onClick={onEnterStudio}
+              className="studio-btn whitespace-nowrap rounded-full bg-[#0071E3] px-4 py-1.5 text-[12px] font-medium text-white hover:bg-[#0077ED]"
+            >
+              Launch Studio
+            </button>
           </div>
+        </div>
+      </header>
 
-          {/* Framed Live Stage Preview */}
-          <div className="mt-10 w-full max-w-[680px] rounded-[24px] border border-[#E6E8EE] bg-[#F8F9FB] p-3">
-            <div className="relative aspect-video w-full overflow-hidden rounded-[16px] border border-[#E6E8EE] bg-[#FFFFFF]">
-              <MiniPuppetStageCanvas
-                roomId={activeDemo.roomId}
-                roomName={activeDemo.roomName}
-                propId={activeDemo.propId}
-                pose={activeDemo.pose}
-                expression={activeDemo.expression}
-                callout={activeDemo.callout}
-                shirtColor="#2563EB"
-                hairColor="#1e293b"
-                zoomScale={activeDemo.zoomScale}
-                width={640}
-                height={360}
-              />
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-[#0B0D11]/80 via-[#0B0D11]/35 to-transparent px-4 pb-3 pt-6 text-left">
-                <div>
-                  <p className="font-mono text-[10px] font-semibold tracking-wider text-white/80">
-                    {activeDemo.badge}
-                  </p>
-                  <p className="text-xs font-semibold text-white">{activeDemo.caption}</p>
-                </div>
-                <span className="flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 font-mono text-[10px] font-semibold text-[#0B0D11]">
-                  <Volume2 className="h-3 w-3 text-[#0B0D11]" strokeWidth={1.5} />
-                  60 FPS
-                </span>
+      {/* 2. Giant Pinned Hero Chapter (100vh Stage + Floating Bottom Glass Dock) */}
+      <section
+        id="chapter-overview"
+        ref={heroTriggerRef}
+        className="relative flex min-h-[calc(100vh-48px)] flex-col items-center justify-between px-5 pt-12 pb-10 sm:px-8 sm:pt-16"
+      >
+        <div className="mx-auto max-w-3xl text-center">
+          <p className="text-[13px] font-medium tracking-wide text-[#86868B] sm:text-[14px]">
+            InkFrame Studio · Free in your browser
+          </p>
+          <h1 className="apple-display mt-3 text-[44px] font-bold leading-[1.03] text-[#F5F5F7] sm:text-[68px] lg:text-[84px]">
+            Storytelling, directed.
+          </h1>
+          <p className="mx-auto mt-4 max-w-[56ch] text-[16px] leading-relaxed text-[#86868B] sm:text-[19px]">
+            Turn ideas into rigged 2D animated videos, multi-character dialogue scenes, and 60 fps MP4 exports with zero paid APIs.
+          </p>
+        </div>
+
+        {/* Centerpiece Live Rigged Vector Stage */}
+        <div
+          ref={heroStageRef}
+          className="relative my-8 w-full max-w-[920px] will-change-transform"
+        >
+          <div className="overflow-hidden rounded-[26px] border border-white/[0.12] bg-[#0B0B0D] shadow-[0_40px_120px_-30px_rgba(0,113,227,0.22)]">
+            <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#111114]/90 px-4 py-2.5 text-[11px] font-medium text-[#86868B]">
+              <span>16:9 Rigged Vector Stage</span>
+              <div className="flex items-center gap-2">
+                {heroBeats.map((b, i) => (
+                  <button
+                    key={b.callout}
+                    type="button"
+                    onClick={() => setHeroSceneIdx(i)}
+                    className={`rounded-full px-2.5 py-0.5 transition-colors duration-200 ${
+                      heroSceneIdx === i
+                        ? 'bg-white/[0.12] text-[#F5F5F7]'
+                        : 'text-[#86868B] hover:text-[#F5F5F7]'
+                    }`}
+                  >
+                    Scene {String(i + 1).padStart(2, '0')}
+                  </button>
+                ))}
               </div>
             </div>
-
-            <div className="mt-3 flex items-center justify-center gap-2">
-              {HERO_DEMO_SCENES.map((scene, idx) => (
-                <button
-                  key={scene.badge}
-                  type="button"
-                  onClick={() => setHeroDemoIdx(idx)}
-                  aria-label={`Preview demo scene ${idx + 1}: ${scene.badge}`}
-                  className={`h-2 rounded-full transition-all ${
-                    heroDemoIdx === idx ? 'w-8 bg-[#0B0D11]' : 'w-2.5 bg-[#CBD5E1] hover:bg-[#94A3B8]'
-                  }`}
-                />
-              ))}
+            <div className="aspect-video w-full bg-[#0B0B0D]">
+              <RiggedStageCanvas
+                roomId={currentHeroBeat.roomId}
+                roomName={currentHeroBeat.roomName}
+                propId={currentHeroBeat.propId}
+                pose={currentHeroBeat.pose}
+                expression={currentHeroBeat.expression}
+                shirtColor="#0071E3"
+                hairColor="#1e293b"
+                callout={currentHeroBeat.callout}
+                dualCast={currentHeroBeat.dualCast}
+                framing={currentHeroBeat.framing}
+                paused={prefersReducedMotion}
+              />
             </div>
-          </div>
-        </section>
-
-        {/* SCROLL-LINKED INKFRAME STORY PROPS STRIP (Reversible UP/DOWN Scroll Animation) */}
-        <div
-          aria-hidden="true"
-          className="relative mx-auto my-6 flex max-w-5xl items-center justify-between overflow-hidden rounded-2xl border border-[#E6E8EE] bg-[#F8F9FB] px-6 py-4"
-        >
-          {/* Inking Fountain Pen */}
-          <div style={scrollPropStyle(-18, -4, -12, 0.15)} className="transition-transform duration-75">
-            <svg width="56" height="56" viewBox="0 0 64 64" fill="none">
-              <path d="M12 52L18 32L42 8L56 22L32 46L12 52Z" fill="#FFFFFF" stroke="#0B0D11" strokeWidth="3.2" strokeLinejoin="round" />
-              <path d="M36 14L50 28" stroke="#0B0D11" strokeWidth="3" />
-              <circle cx="14" cy="50" r="3" fill="#0B0D11" />
-            </svg>
-          </div>
-          {/* Storyboard Sticky Note */}
-          <div style={scrollPropStyle(0, -10, 6, 0.25)} className="hidden transition-transform duration-75 sm:block">
-            <svg width="84" height="56" viewBox="0 0 96 64" fill="none">
-              <rect x="4" y="6" width="88" height="52" rx="8" fill="#FEF08A" stroke="#0B0D11" strokeWidth="3.2" />
-              <path d="M16 22H52M16 33H76M16 44H62" stroke="#0B0D11" strokeWidth="3" strokeLinecap="round" />
-            </svg>
-          </div>
-          <div className="text-center">
-            <p className="text-xs font-medium text-[#525866]">
-              All 2D Styles · Runs in Browser
-            </p>
-            <p className="font-display text-sm font-bold tracking-[-0.02em] text-[#0B0D11]">
-              Anime · Vector Storytime · Explainer · Custom Art
-            </p>
-          </div>
-          {/* Film Strip */}
-          <div style={scrollPropStyle(18, 6, 10, 0.35)} className="transition-transform duration-75">
-            <svg width="74" height="52" viewBox="0 0 84 56" fill="none">
-              <rect x="4" y="6" width="76" height="44" rx="7" fill="#FFFFFF" stroke="#0B0D11" strokeWidth="3.2" />
-              <rect x="14" y="14" width="24" height="28" rx="3" fill="#DBEAFE" stroke="#0B0D11" strokeWidth="2.5" />
-              <rect x="46" y="14" width="24" height="28" rx="3" fill="#FCE7F3" stroke="#0B0D11" strokeWidth="2.5" />
-            </svg>
           </div>
         </div>
 
-        {/* 4 CREATOR STYLES SECTION */}
-        <section id="styles" aria-labelledby="styles-heading" className="mx-auto mt-16 max-w-5xl">
-          <div className="flex flex-col items-center text-center">
-            <span className="text-xs font-medium text-[#525866]">
-              Built for every 2D creator
-            </span>
-            <h2
-              id="styles-heading"
-              data-cursor="pen"
-              className="mt-1.5 font-display text-3xl font-extrabold tracking-[-0.03em] text-[#0B0D11] sm:text-4xl"
+        {/* Floating Bottom Glass Pill Dock */}
+        <div
+          ref={heroDockRef}
+          className="inline-flex flex-wrap items-center justify-center gap-4 rounded-full border border-white/[0.12] bg-[#111114]/85 px-5 py-2.5 backdrop-blur-xl"
+        >
+          <span className="text-[12px] font-medium text-[#86868B] sm:text-[13px]">
+            No credit card required · Offline or free API
+          </span>
+          <button
+            type="button"
+            onClick={onEnterStudio}
+            className="studio-btn inline-flex items-center gap-1.5 rounded-full bg-[#0071E3] px-5 py-2 text-[13px] font-medium text-white hover:bg-[#0077ED]"
+          >
+            <span>Launch Studio</span>
+            <ArrowRight className="h-3.5 w-3.5 stroke-[1.5]" />
+          </button>
+        </div>
+      </section>
+
+      {/* 3. "Get the highlights." Horizontal Showcase Carousel */}
+      <section
+        data-reveal-chapter
+        className="border-t border-white/[0.08] py-24 sm:py-32"
+      >
+        <div className="mx-auto max-w-[1200px] px-5 sm:px-8">
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div>
+              <p className="text-[13px] font-medium text-[#86868B]">Animation Modes</p>
+              <h2 className="apple-display mt-2 text-[36px] font-bold leading-tight text-[#F5F5F7] sm:text-[52px]">
+                Get the highlights.
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={onEnterStudio}
+              className="inline-flex items-center gap-1 text-[14px] font-medium text-[#0071E3] hover:text-[#2997ff]"
             >
-              Pick the look that fits your story
-            </h2>
+              <span>Explore in Editor</span>
+              <ChevronRight className="h-4 w-4 stroke-[1.5]" />
+            </button>
           </div>
 
-          <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {CREATOR_STYLES.map((st, idx) => {
-              const selected = idx === activeStyleIdx;
+          <div
+            ref={carouselTrackRef}
+            className="mt-12 flex snap-x snap-mandatory gap-6 overflow-x-auto pb-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            {SHOWCASE_PRESETS.map((preset, idx) => {
+              const isActive = activeSlide === idx;
               return (
-                <button
-                  key={st.id}
-                  type="button"
-                  onClick={() => setActiveStyleIdx(idx)}
-                  aria-pressed={selected}
-                  className={`flex flex-col rounded-2xl border p-4 text-left transition duration-150 ${
-                    selected
-                      ? 'border-[#0B0D11] bg-[#F8F9FB]'
-                      : 'border-[#E6E8EE] bg-white hover:border-[#C9CDD6]'
+                <article
+                  key={preset.id}
+                  data-carousel-card="true"
+                  onClick={() => setActiveSlide(idx)}
+                  className={`w-[86vw] max-w-[540px] shrink-0 snap-start rounded-[24px] border bg-[#0B0B0D] p-5 transition-colors duration-200 sm:w-[500px] sm:p-6 ${
+                    isActive ? 'border-white/[0.24]' : 'border-white/[0.12]'
                   }`}
                 >
-                  <div className="aspect-video w-full overflow-hidden rounded-xl border border-[#E6E8EE] bg-[#F8F9FB]">
-                    <MiniPuppetStageCanvas
-                      roomId={st.roomId}
-                      roomName={st.roomName}
-                      propId={st.propId}
-                      pose={st.pose}
-                      expression={st.expression}
-                      shirtColor={st.shirtColor}
-                      hairColor={st.hairColor}
-                      active={selected}
-                      width={340}
-                      height={192}
+                  <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111114] aspect-video">
+                    <RiggedStageCanvas
+                      roomId={preset.roomId}
+                      roomName={preset.roomName}
+                      propId={preset.propId}
+                      pose={preset.pose}
+                      expression={preset.expression}
+                      shirtColor={preset.shirtColor}
+                      hairColor={preset.hairColor}
+                      callout={preset.callout}
+                      dualCast={idx % 2 === 0}
+                      framing={preset.framing}
+                      paused={carouselPaused || prefersReducedMotion}
                     />
                   </div>
-                  <div className="mt-3 flex items-center justify-between gap-2">
-                    <h3 className="font-display text-sm font-bold tracking-[-0.01em] text-[#0B0D11]">{st.name}</h3>
-                    <span className="text-[11px] font-medium text-[#525866]">
-                      {st.badge}
-                    </span>
+                  <div className="mt-5 flex items-start justify-between gap-4">
+                    <div>
+                      <p className="text-[12px] font-medium text-[#86868B]">{preset.styleLabel}</p>
+                      <h3 className="apple-display mt-1 text-[22px] font-semibold text-[#F5F5F7]">
+                        {preset.title}
+                      </h3>
+                      <p className="mt-1.5 text-[14px] leading-snug text-[#86868B]">
+                        {preset.tagline}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onRemixPreset(preset);
+                      }}
+                      className="studio-btn shrink-0 rounded-full border border-white/[0.14] bg-[#111114] px-3.5 py-1.5 text-[12px] font-medium text-[#F5F5F7] hover:border-white/[0.28] hover:bg-white/[0.08]"
+                    >
+                      Load Look
+                    </button>
                   </div>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#525866]">{st.description}</p>
-                </button>
+                </article>
               );
             })}
           </div>
-          <p className="mt-3 text-center text-xs text-[#525866]">
-            Selected preview style: <strong className="text-[#0B0D11]">{selectedStyle.name}</strong> — switchable anytime inside Auto-Studio.
-          </p>
-        </section>
 
-        {/* FANNED INTERACTIVE SHOWCASE CAROUSEL */}
-        <section id="showcase" aria-labelledby="intro-showcase-heading" className="relative mt-24">
-          <div className="relative flex flex-col items-center">
-            <p className="text-xs font-medium text-[#525866]">
-              Playable examples
-            </p>
-            <h2
-              id="intro-showcase-heading"
-              data-cursor="pen"
-              className="mt-1.5 font-display text-3xl font-extrabold tracking-[-0.03em] text-[#0B0D11] sm:text-4xl"
-            >
-              Stories built with InkFrame
-            </h2>
-
-            {/* Clean Fanned Cards (Crisp white + 1px hairline borders; color stays inside canvas artwork) */}
-            <div className="mt-10 grid w-full max-w-5xl grid-cols-2 gap-4 sm:grid-cols-3 lg:flex lg:items-center lg:justify-center lg:gap-3 lg:px-4">
-              {SHOWCASE_PRESETS.map((preset, idx) => {
-                const isSelected = idx === activeCardIdx;
-                const t = cardTransforms[idx];
-                return (
+          {/* Floating Translucent Pill Control Bar (Dots + Pause/Play) */}
+          <div className="mt-6 flex justify-center">
+            <div className="inline-flex items-center gap-4 rounded-full border border-white/[0.12] bg-[#111114]/90 px-4 py-2 backdrop-blur-xl">
+              <div className="flex items-center gap-2">
+                {SHOWCASE_PRESETS.map((preset, idx) => (
                   <button
                     key={preset.id}
                     type="button"
-                    data-cursor="grab"
-                    onClick={() => setActiveCardIdx(idx)}
-                    aria-pressed={isSelected}
-                    style={{
-                      zIndex: t.zIndex,
-                      transform:
-                        prefersReducedMotion || window.innerWidth < 1024
-                          ? undefined
-                          : `translate(${t.translateX}px, ${t.translateY}px) rotate(${t.rotate}deg) scale(${t.scale})`,
-                    }}
-                    className={`group relative overflow-hidden rounded-2xl border p-2.5 text-left transition-all duration-200 ease-out lg:w-[214px] ${
-                      isSelected
-                        ? 'border-[#0B0D11] bg-[#FFFFFF] shadow-[0_14px_32px_rgba(11,13,17,0.12)]'
-                        : 'border-[#E6E8EE] bg-[#FFFFFF] opacity-95 hover:border-[#C9CDD6] hover:opacity-100'
+                    aria-label={`View ${preset.title}`}
+                    onClick={() => setActiveSlide(idx)}
+                    className={`h-2 rounded-full transition-all duration-200 ${
+                      activeSlide === idx
+                        ? 'w-7 bg-[#F5F5F7]'
+                        : 'w-2 bg-white/[0.26] hover:bg-white/[0.45]'
+                    }`}
+                  />
+                ))}
+              </div>
+              <span className="h-4 w-px bg-white/[0.12]" />
+              <button
+                type="button"
+                aria-label={carouselPaused ? 'Play showcase reel' : 'Pause showcase reel'}
+                onClick={() => setCarouselPaused((prev) => !prev)}
+                className="flex h-7 w-7 items-center justify-center rounded-full bg-white/[0.08] text-[#F5F5F7] transition-colors hover:bg-white/[0.16]"
+              >
+                {carouselPaused ? (
+                  <Play className="h-3.5 w-3.5 stroke-[1.5]" />
+                ) : (
+                  <Pause className="h-3.5 w-3.5 stroke-[1.5]" />
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 4. "Design · Everything to see here." Interactive + Accordion Reveal */}
+      <section
+        id="chapter-design"
+        data-reveal-chapter
+        className="border-t border-white/[0.08] bg-[#0B0B0D]/60 py-24 sm:py-32"
+      >
+        <div className="mx-auto max-w-[1200px] px-5 sm:px-8">
+          <div className="max-w-2xl">
+            <p className="text-[13px] font-medium text-[#86868B]">Design</p>
+            <h2 className="apple-display mt-2 text-[36px] font-bold leading-tight text-[#F5F5F7] sm:text-[52px]">
+              Everything to see here.
+            </h2>
+          </div>
+
+          <div className="mt-12 grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
+            {/* Left Pill Accordions with Rotating + */}
+            <div className="space-y-3 lg:col-span-5">
+              {DESIGN_FEATURES.map((feat) => {
+                const isOpen = feat.id === activeFeatureId;
+                return (
+                  <div
+                    key={feat.id}
+                    className={`rounded-2xl border transition-all duration-200 ${
+                      isOpen
+                        ? 'border-white/[0.22] bg-[#111114]'
+                        : 'border-white/[0.1] bg-[#111114]/65 hover:border-white/[0.18]'
                     }`}
                   >
-                    <div className="aspect-video w-full overflow-hidden rounded-xl border border-[#E6E8EE] bg-[#F8F9FB]">
-                      <MiniPuppetStageCanvas
-                        roomId={preset.roomId}
-                        roomName={preset.roomName}
-                        propId={preset.propId}
-                        pose={preset.pose}
-                        expression={preset.expression}
-                        callout={isSelected ? preset.callout : undefined}
-                        shirtColor={preset.shirtColor}
-                        hairColor={preset.hairColor}
-                        active={isSelected}
-                        width={360}
-                        height={202}
-                      />
-                    </div>
-                    <div className="mt-2.5 px-1 pb-0.5">
-                      <span className="text-[11px] font-medium text-[#525866]">
-                        {preset.styleLabel}
+                    <button
+                      type="button"
+                      onClick={() => setActiveFeatureId(feat.id)}
+                      className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left"
+                    >
+                      <span className="text-[15px] font-semibold text-[#F5F5F7]">
+                        {feat.label}
                       </span>
-                      <p className="mt-0.5 line-clamp-2 min-h-[2rem] font-display text-xs font-bold leading-snug text-[#0B0D11]">
-                        {preset.title}
-                      </p>
-                      <p className="mt-1 font-mono text-[10px] text-[#525866] tabular-nums">
-                        {preset.durationLabel}
-                      </p>
-                    </div>
-                  </button>
+                      <span
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/[0.16] transition-transform duration-200 ${
+                          isOpen ? 'rotate-45 bg-[#F5F5F7] text-[#000000]' : 'text-[#F5F5F7]'
+                        }`}
+                      >
+                        <Plus className="h-3.5 w-3.5 stroke-[1.5]" />
+                      </span>
+                    </button>
+                    {isOpen && (
+                      <div className="px-5 pb-5 text-[14px] leading-relaxed text-[#86868B]">
+                        <p className="font-medium text-[#F5F5F7]/90">{feat.headline}</p>
+                        <p className="mt-1.5">{feat.summary}</p>
+                      </div>
+                    )}
+                  </div>
                 );
               })}
             </div>
 
-            {/* Active Spotlight Card */}
-            <div className="mt-12 grid w-full max-w-4xl grid-cols-1 items-center gap-6 rounded-3xl border border-[#E6E8EE] bg-[#F8F9FB] p-6 md:grid-cols-12">
-              <div className="aspect-video w-full overflow-hidden rounded-2xl border border-[#E6E8EE] bg-white md:col-span-6">
-                <MiniPuppetStageCanvas
-                  roomId={selectedPreset.roomId}
-                  roomName={selectedPreset.roomName}
-                  propId={selectedPreset.propId}
-                  pose={previewBoosting ? 'pointing' : selectedPreset.pose}
-                  expression={previewBoosting ? 'shocked' : selectedPreset.expression}
-                  callout={selectedPreset.callout}
-                  shirtColor={selectedPreset.shirtColor}
-                  hairColor={selectedPreset.hairColor}
-                  zoomScale={previewBoosting ? 1.24 : 1.04}
-                  active
-                  width={560}
-                  height={315}
-                />
-              </div>
-
-              <div className="space-y-3 text-left md:col-span-6">
-                <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#525866]">
-                  <span className="text-[#0B0D11]">{selectedPreset.styleLabel}</span>
-                  <span>·</span>
-                  <span>Hero: {selectedPreset.heroName}</span>
+            {/* Right Live Crossfading Feature Stage */}
+            <div className="lg:col-span-7">
+              <div className="overflow-hidden rounded-[26px] border border-white/[0.12] bg-[#111114] p-4 sm:p-5">
+                <div className="aspect-video overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0B0B0D]">
+                  <RiggedStageCanvas
+                    key={activeDesignFeature.id}
+                    roomId={activeDesignFeature.roomId}
+                    roomName={activeDesignFeature.label}
+                    propId={activeDesignFeature.propId}
+                    pose={
+                      activeDesignFeature.id === 'character-chroma'
+                        ? 'pointing'
+                        : activeDesignFeature.id === 'auto-studio'
+                        ? 'standing'
+                        : activeDesignFeature.id === 'timeline-shortcuts'
+                        ? 'walking'
+                        : 'shocked'
+                    }
+                    expression={
+                      activeDesignFeature.id === 'local-exports'
+                        ? 'laughing'
+                        : activeDesignFeature.id === 'timeline-shortcuts'
+                        ? 'talking'
+                        : 'pointing'
+                    }
+                    shirtColor="#0071E3"
+                    hairColor="#1e293b"
+                    callout={activeDesignFeature.callout}
+                    dualCast={activeDesignFeature.dualCast}
+                    framing={activeDesignFeature.framing}
+                    paused={prefersReducedMotion}
+                  />
                 </div>
-                <h3 data-cursor="pen" className="font-display text-xl font-extrabold leading-tight tracking-[-0.02em] text-[#0B0D11]">
-                  {selectedPreset.title}
-                </h3>
-                <p className="max-w-[55ch] text-sm leading-relaxed text-[#525866]">
-                  {selectedPreset.prompt}
-                </p>
-                <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setPreviewBoosting((prev) => !prev)}
-                    className="flex items-center gap-1.5 rounded-full border border-[#D1D5DB] bg-white px-4 py-2 text-xs font-semibold text-[#0B0D11] transition duration-150 hover:border-[#0B0D11] active:scale-[0.98]"
-                  >
-                    <Play className="h-3.5 w-3.5 text-[#0B0D11]" strokeWidth={1.5} />
-                    {previewBoosting ? 'Normal Framing' : 'Preview Zoom Cut'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onRemixPreset(selectedPreset)}
-                    className="flex items-center gap-1.5 rounded-full border border-[#0B0D11] bg-white px-5 py-2 text-xs font-bold text-[#0B0D11] transition duration-150 hover:bg-[#0B0D11] hover:text-white active:scale-[0.98]"
-                  >
-                    Remix in Studio
-                    <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
-                  </button>
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 px-1 text-[13px] text-[#86868B]">
+                  <span>{activeDesignFeature.label}</span>
+                  <span>Live 60 fps canvas preview</span>
                 </div>
               </div>
             </div>
           </div>
-        </section>
+        </div>
+      </section>
 
-        {/* HOW IT WORKS / BEHIND THE SCENES */}
-        <section id="how-it-works" aria-labelledby="behind-scenes-heading" className="mx-auto mt-24 max-w-5xl">
-          <div className="rounded-3xl border border-[#E6E8EE] bg-[#F8F9FB] p-6 sm:p-10">
-            <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E6E8EE] pb-5">
-              <div>
-                <p className="text-xs font-medium text-[#525866]">
-                  How it works
-                </p>
-                <h2
-                  id="behind-scenes-heading"
-                  data-cursor="pen"
-                  className="mt-1 font-display text-3xl font-extrabold tracking-[-0.03em] text-[#0B0D11] sm:text-4xl"
-                >
-                  From idea to finished MP4
-                </h2>
-              </div>
-              <span className="text-xs font-medium text-[#525866]">
-                Write script → Pick voice → Timeline → Render MP4
+      {/* 5. Giant 3-Column Apple Stat Strip */}
+      <section
+        id="chapter-compare"
+        data-reveal-chapter
+        className="border-y border-white/[0.12] bg-[#000000] py-20 sm:py-24"
+      >
+        <div className="mx-auto grid max-w-[1200px] grid-cols-1 gap-10 px-5 text-center sm:grid-cols-3 sm:gap-8 sm:px-8">
+          <div className="sm:border-r sm:border-white/[0.1] sm:pr-6">
+            <div className="apple-display text-[56px] font-bold leading-none text-[#F5F5F7] sm:text-[72px]">
+              0
+            </div>
+            <p className="mt-3 text-[14px] font-medium text-[#86868B]">
+              Paid APIs required
+            </p>
+          </div>
+          <div className="sm:border-r sm:border-white/[0.1] sm:pr-6">
+            <div className="apple-display text-[56px] font-bold leading-none text-[#F5F5F7] sm:text-[72px]">
+              7
+            </div>
+            <p className="mt-3 text-[14px] font-medium text-[#86868B]">
+              Automatic camera cuts
+            </p>
+          </div>
+          <div>
+            <div className="apple-display text-[56px] font-bold leading-none text-[#F5F5F7] sm:text-[72px]">
+              60 fps
+            </div>
+            <p className="mt-3 text-[14px] font-medium text-[#86868B]">
+              Local MP4 & SRT export
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* 6. "Offline vs. API Mode" Segmented Tab Switcher */}
+      <section
+        id="chapter-modes"
+        data-reveal-chapter
+        className="py-24 sm:py-32"
+      >
+        <div className="mx-auto max-w-[1100px] px-5 sm:px-8">
+          <div className="text-center">
+            <p className="text-[13px] font-medium text-[#86868B]">Workflow Flexibility</p>
+            <h2 className="apple-display mt-2 text-[36px] font-bold leading-tight text-[#F5F5F7] sm:text-[52px]">
+              Offline vs. API Mode.
+            </h2>
+          </div>
+
+          <div className="mt-10 flex justify-center">
+            <div className="inline-flex flex-wrap justify-center gap-1 rounded-full border border-white/[0.12] bg-[#111114] p-1.5">
+              {MODE_TABS.map((tab) => {
+                const selected = tab.id === modeTab;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setModeTab(tab.id)}
+                    className={`rounded-full px-4 py-2 text-[13px] font-medium transition-colors duration-200 ${
+                      selected
+                        ? 'bg-[#F5F5F7] text-[#000000]'
+                        : 'text-[#86868B] hover:text-[#F5F5F7]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="mt-10 grid grid-cols-1 items-center gap-8 rounded-[26px] border border-white/[0.12] bg-[#0B0B0D] p-6 sm:p-10 lg:grid-cols-12">
+            <div className="space-y-4 lg:col-span-6">
+              <span className="inline-block rounded-full border border-white/[0.14] bg-[#111114] px-3 py-1 text-[11px] font-medium text-[#86868B]">
+                {activeModeObj.badge}
               </span>
+              <h3 className="apple-display text-[28px] font-bold leading-tight text-[#F5F5F7] sm:text-[34px]">
+                {activeModeObj.title}
+              </h3>
+              <p className="text-[15px] leading-relaxed text-[#86868B]">
+                {activeModeObj.body}
+              </p>
+              <ul className="space-y-2.5 pt-2">
+                {activeModeObj.bullets.map((line) => (
+                  <li
+                    key={line}
+                    className="flex items-start gap-2.5 text-[14px] text-[#F5F5F7]/90"
+                  >
+                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#0071E3]" />
+                    <span>{line}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
 
-            <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {WORKFLOW_PILLARS.map((item) => (
-                <div
-                  key={item.step}
-                  className="rounded-2xl border border-[#E6E8EE] bg-white p-5"
-                >
-                  <span className="font-mono text-xs font-semibold text-[#525866] tabular-nums">
-                    {item.step}.
-                  </span>
-                  <h3 className="mt-2 font-display text-sm font-bold tracking-[-0.01em] text-[#0B0D11]">
-                    {item.title}
-                  </h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#525866]">
-                    {item.detail}
-                  </p>
+            <div className="lg:col-span-6">
+              <div className="rounded-2xl border border-white/[0.1] bg-[#111114] p-5">
+                <div className="space-y-3">
+                  {modeTab === 'offline' && (
+                    <>
+                      <div className="flex items-center justify-between rounded-xl border border-white/[0.1] bg-[#0B0B0D] px-4 py-3">
+                        <span className="text-[13px] font-medium text-[#F5F5F7]">1. Story Blueprint Engine</span>
+                        <span className="text-[12px] text-[#86868B]">Local · Instant</span>
+                      </div>
+                      <div className="flex items-center justify-between rounded-xl border border-white/[0.1] bg-[#0B0B0D] px-4 py-3">
+                        <span className="text-[13px] font-medium text-[#F5F5F7]">2. Vector Cast + Room SVG</span>
+                        <span className="text-[12px] text-[#86868B]">Sanitized · IndexedDB</span>
+                      </div>
+                      <div className="flex items-center justify-between rounded-xl border border-[#0071E3]/50 bg-[#0071E3]/10 px-4 py-3">
+                        <span className="text-[13px] font-medium text-[#F5F5F7]">3. 60 fps Canvas Export</span>
+                        <span className="text-[12px] text-[#0071E3]">MP4 · ZIP · SRT</span>
+                      </div>
+                    </>
+                  )}
+                  {modeTab === 'api' && (
+                    <>
+                      <div className="flex items-center justify-between rounded-xl border border-[#0071E3]/50 bg-[#0071E3]/10 px-4 py-3">
+                        <span className="text-[13px] font-medium text-[#F5F5F7]">OpenRouter :free Models</span>
+                        <span className="text-[12px] text-[#0071E3]">z-ai/glm-5.3:free</span>
+                      </div>
+                      <div className="flex items-center justify-between rounded-xl border border-white/[0.1] bg-[#0B0B0D] px-4 py-3">
+                        <span className="text-[13px] font-medium text-[#F5F5F7]">Backup & Auto-Failover</span>
+                        <span className="text-[12px] text-[#86868B]">gemma-4-31b-it:free · openrouter/free</span>
+                      </div>
+                      <div className="flex items-center justify-between rounded-xl border border-white/[0.1] bg-[#0B0B0D] px-4 py-3">
+                        <span className="text-[13px] font-medium text-[#F5F5F7]">Google Gemini Free Tier</span>
+                        <span className="text-[12px] text-[#86868B]">Verified via Test Key</span>
+                      </div>
+                    </>
+                  )}
+                  {modeTab === 'voice' && (
+                    <>
+                      <div className="flex items-center justify-between rounded-xl border border-white/[0.1] bg-[#0B0B0D] px-4 py-3">
+                        <span className="text-[13px] font-medium text-[#F5F5F7]">Studio Mic Recorder</span>
+                        <span className="text-[12px] text-[#86868B]">Web Audio Cleanup</span>
+                      </div>
+                      <div className="flex items-center justify-between rounded-xl border border-white/[0.1] bg-[#0B0B0D] px-4 py-3">
+                        <span className="text-[13px] font-medium text-[#F5F5F7]">MP3 Track Import</span>
+                        <span className="text-[12px] text-[#86868B]">Per-Scene Audio Sync</span>
+                      </div>
+                      <div className="flex items-center justify-between rounded-xl border border-[#0071E3]/50 bg-[#0071E3]/10 px-4 py-3">
+                        <span className="text-[13px] font-medium text-[#F5F5F7]">Natural Voice Picker</span>
+                        <span className="text-[12px] text-[#0071E3]">145 WPM Lip-Sync</span>
+                      </div>
+                    </>
+                  )}
                 </div>
-              ))}
+              </div>
             </div>
           </div>
-        </section>
+        </div>
+      </section>
 
-        {/* CLEAN WHITE FAQ ACCORDION */}
-        <section id="faq" aria-labelledby="faq-heading" className="mx-auto mt-24 max-w-3xl">
-          <h2
-            id="faq-heading"
-            data-cursor="pen"
-            className="text-center font-display text-3xl font-extrabold tracking-[-0.03em] text-[#0B0D11] sm:text-4xl"
-          >
-            Frequently asked questions
-          </h2>
+      {/* 7. Clean Footer CTA + Concise FAQ Accordion */}
+      <footer
+        data-reveal-chapter
+        className="border-t border-white/[0.12] bg-[#0B0B0D]/70 py-24 sm:py-32"
+      >
+        <div className="mx-auto max-w-[920px] px-5 sm:px-8">
+          <div className="text-center">
+            <h2 className="apple-display text-[40px] font-bold leading-tight text-[#F5F5F7] sm:text-[60px]">
+              Start animating now.
+            </h2>
+            <p className="mx-auto mt-4 max-w-[50ch] text-[16px] text-[#86868B]">
+              Open the editor to build your first scene or test your free API key in under a minute.
+            </p>
+            <div className="mt-8">
+              <button
+                type="button"
+                onClick={onEnterStudio}
+                className="studio-btn inline-flex items-center gap-2 rounded-full bg-[#0071E3] px-7 py-3 text-[15px] font-medium text-white hover:bg-[#0077ED]"
+              >
+                <span>Open Studio</span>
+                <ArrowRight className="h-4 w-4 stroke-[1.5]" />
+              </button>
+            </div>
+          </div>
 
-          <div className="mt-8 divide-y divide-[#E6E8EE] overflow-hidden rounded-2xl border border-[#E6E8EE] bg-white">
-            {FAQ_ITEMS.map((item, idx) => {
+          <div id="chapter-faq" className="mt-20 border-t border-white/[0.12] scroll-mt-16">
+            {FAQS.map((item, idx) => {
               const isOpen = openFaqIdx === idx;
               return (
-                <div key={item.q}>
+                <div key={item.q} className="border-b border-white/[0.12]">
                   <button
                     type="button"
-                    data-cursor="pen"
-                    aria-expanded={isOpen}
                     onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
-                    className="flex w-full items-center justify-between gap-4 px-6 py-4 text-left transition-colors hover:bg-[#F8F9FB]"
+                    className="flex w-full items-center justify-between gap-4 py-5 text-left"
                   >
-                    <span className="font-display text-sm font-bold text-[#0B0D11] sm:text-base">
+                    <span className="text-[15px] font-medium text-[#F5F5F7] sm:text-[16px]">
                       {item.q}
                     </span>
                     <Plus
-                      strokeWidth={1.5}
-                      className={`h-5 w-5 shrink-0 text-[#0B0D11] transition-transform duration-150 ${
-                        isOpen ? 'rotate-45' : ''
+                      className={`h-4 w-4 shrink-0 stroke-[1.5] text-[#86868B] transition-transform duration-200 ${
+                        isOpen ? 'rotate-45 text-[#F5F5F7]' : ''
                       }`}
                     />
                   </button>
                   {isOpen && (
-                    <div className="max-w-[62ch] px-6 pb-5 text-xs leading-relaxed text-[#525866] sm:text-sm">
+                    <p className="pb-5 text-[14px] leading-relaxed text-[#86868B]">
                       {item.a}
-                    </div>
+                    </p>
                   )}
                 </div>
               );
             })}
           </div>
-        </section>
-      </main>
+
+          <div className="mt-10 flex flex-wrap items-center justify-between gap-4 text-[12px] text-[#86868B]">
+            <span>InkFrame Studio</span>
+            <span>Client-side 2D Animation & Storyboard Engine</span>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

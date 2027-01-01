@@ -30,6 +30,7 @@ import {
   StudioAsset,
   SubtitleStyleId,
   TimelineScene,
+  VectorRoomAsset,
   VideoProvider,
 } from '../types/studio';
 import { StudioImage } from './StudioImage';
@@ -61,6 +62,8 @@ interface RightInspectorDrawerProps {
   onCloseMobile?: () => void;
   onToast?: (message: string, variant?: ToastVariant) => void;
   focusPropertiesNonce?: number;
+  vectorRooms?: VectorRoomAsset[];
+  visualRenderMode?: 'anime-cutout' | 'vector-puppet';
 }
 
 export function RightInspectorDrawer({
@@ -83,6 +86,8 @@ export function RightInspectorDrawer({
   onCloseMobile,
   onToast,
   focusPropertiesNonce,
+  vectorRooms = [],
+  visualRenderMode,
 }: RightInspectorDrawerProps) {
   const [tab, setTab] = useState<'properties' | 'assets'>('properties');
   useEffect(() => {
@@ -472,27 +477,67 @@ export function RightInspectorDrawer({
                   </div>
                 )}
 
-                <select
-                  value={activeScene.backgroundPreset}
-                  title={
-                    BACKGROUND_PRESETS.find((b) => b.id === activeScene.backgroundPreset)?.name ??
-                    activeScene.backgroundPreset
+                {(() => {
+                  const isVector =
+                    activeScene.renderMode === 'vector-puppet' || visualRenderMode === 'vector-puppet';
+                  if (isVector && vectorRooms.length > 0) {
+                    const currentRoomId =
+                      activeScene.locationId && vectorRooms.some((r) => r.id === activeScene.locationId)
+                        ? activeScene.locationId
+                        : vectorRooms[0].id;
+                    const currentRoom =
+                      vectorRooms.find((r) => r.id === currentRoomId) ?? vectorRooms[0];
+                    return (
+                      <select
+                        value={currentRoomId}
+                        aria-label="Scene room"
+                        title={`Room: ${currentRoom?.name || currentRoomId}`}
+                        onChange={(e) => {
+                          const nextRoom = vectorRooms.find((r) => r.id === e.target.value);
+                          if (!nextRoom) return;
+                          onUpdateScene(activeScene.id, {
+                            locationId: nextRoom.id,
+                            vectorRoomSvg: nextRoom.svgMarkup,
+                            backgroundUrl: nextRoom.dataUrl,
+                            spriteUrl: nextRoom.dataUrl,
+                            spriteOpenUrl: nextRoom.dataUrl,
+                            useVectorArt: true,
+                          });
+                        }}
+                        className="h-9 w-full rounded-lg border border-white/[0.12] bg-[#0B0B0D] px-2.5 text-xs text-[#F5F5F7]"
+                      >
+                        {vectorRooms.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            Room: {r.name}
+                          </option>
+                        ))}
+                      </select>
+                    );
                   }
-                  onChange={(e) => {
-                    const preset = BACKGROUND_PRESETS.find((b) => b.id === e.target.value);
-                    onUpdateScene(activeScene.id, {
-                      backgroundPreset: e.target.value,
-                      backgroundUrl: preset?.starterImage ?? activeScene.backgroundUrl,
-                    });
-                  }}
-                  className="h-9 w-full rounded-lg border border-[#262b36] bg-[#0b0d11] px-2.5 text-xs text-[#f1f3f5]"
-                >
-                  {BACKGROUND_PRESETS.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
+                  return (
+                    <select
+                      value={activeScene.backgroundPreset}
+                      title={
+                        BACKGROUND_PRESETS.find((b) => b.id === activeScene.backgroundPreset)?.name ??
+                        activeScene.backgroundPreset
+                      }
+                      onChange={(e) => {
+                        const preset = BACKGROUND_PRESETS.find((b) => b.id === e.target.value);
+                        onUpdateScene(activeScene.id, {
+                          backgroundPreset: e.target.value,
+                          backgroundUrl: preset?.starterImage ?? activeScene.backgroundUrl,
+                        });
+                      }}
+                      className="h-9 w-full rounded-lg border border-white/[0.12] bg-[#0B0B0D] px-2.5 text-xs text-[#F5F5F7]"
+                    >
+                      {BACKGROUND_PRESETS.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </select>
+                  );
+                })()}
 
                 {/* Per-Scene Direct Photo/Video & Sprite Replacement */}
                 <div className="grid grid-cols-2 gap-1.5">
@@ -833,7 +878,7 @@ export function RightInspectorDrawer({
                   {assetFilter === 'sprite'
                     ? 'No character sprites saved yet — generate or save one in Character Studio'
                     : assetFilter === 'background'
-                    ? 'No 4K backgrounds saved yet — render or save one in 4K Library'
+                    ? 'No backgrounds saved yet — save one in Library'
                     : 'No saved assets yet — create characters or import media to inspect them here.'}
                 </p>
               </div>

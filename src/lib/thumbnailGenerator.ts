@@ -291,7 +291,7 @@ export async function renderYouTubeThumbnailDataUrl(
   ctx.save();
   ctx.fillStyle = accentHex;
   ctx.fillRect(58, 126, 252, 42);
-  ctx.font = '900 22px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.font = '900 22px "Inter", -apple-system, BlinkMacSystemFont, sans-serif';
   ctx.fillStyle = '#07080c';
   ctx.textBaseline = 'middle';
   ctx.fillText('ANIMATED STORY', 76, 148);

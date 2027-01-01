@@ -505,59 +505,216 @@ export function buildLocalStructuredBeatPlan(params: {
   const desiredFastBeats =
     lengthMinutes <= 1 ? Math.min(12, Math.max(8, baseScenes.length)) : lengthMinutes <= 3 ? 22 : lengthMinutes <= 5 ? 30 : baseScenes.length;
 
+  const cleanTopic = cleanTitle.replace(/^what if\s+/i, '').replace(/[?.!]+$/, '').trim() || 'your life changed overnight';
+  const topicWords = prompt.trim().replace(/^what if\s+/i, '').replace(/[?.!]+$/, '').trim() || cleanTopic;
+  const uniqueContinuationBeats: Array<{
+    text: string;
+    pose: ExpressionId;
+    cam: AutoBuildBeat['cameraPreset'];
+    callout?: string;
+    sfx: AutoBuildBeat['sfxCue'];
+  }> = [
+    {
+      text: `You double-check the news feed to be sure ${topicWords.slice(0, 72)} isn't a prank.`,
+      pose: 'shocked',
+      cam: 'close-up',
+      callout: 'NOT A PRANK',
+      sfx: 'boom',
+    },
+    {
+      text: `Your closest friend tries to test the new rule out loud and immediately regrets it.`,
+      pose: 'talking',
+      cam: 'medium',
+      callout: 'BAD IDEA',
+      sfx: 'whoosh',
+    },
+    {
+      text: `By midday, the whole street rearranges itself around ${cleanHero}'s strange new reality.`,
+      pose: 'neutral',
+      cam: 'wide',
+      sfx: 'whoosh',
+    },
+    {
+      text: `Someone slides a handwritten warning across the desk before you can say another word.`,
+      pose: 'pointing',
+      cam: 'punch-zoom',
+      callout: 'READ THIS',
+      sfx: 'boom',
+    },
+    {
+      text: `Every shortcut you used to rely on breaks at the exact moment it matters most.`,
+      pose: 'sad',
+      cam: 'slow-zoom',
+      sfx: 'rain',
+    },
+    {
+      text: `You spot the single detail everyone else missed hiding right in plain sight.`,
+      pose: 'pointing',
+      cam: 'close-up',
+      callout: 'THE CLUE',
+      sfx: 'spark',
+    },
+    {
+      text: `A rival steps into the doorway demanding proof before the clock hits zero.`,
+      pose: 'angry',
+      cam: 'subtle-shake',
+      callout: 'FINAL DEMAND',
+      sfx: 'boom',
+    },
+    {
+      text: `You stop running and lay out the boldest plan you have ever tried on the spot.`,
+      pose: 'talking',
+      cam: 'medium',
+      sfx: 'whoosh',
+    },
+    {
+      text: `Silence falls over the room while the plan either saves everything or blows up.`,
+      pose: 'neutral',
+      cam: 'slow-zoom',
+      callout: 'HOLD BREATH',
+      sfx: 'rain',
+    },
+    {
+      text: `Against every odd, the twist flips in your favor right as the final warning chimes.`,
+      pose: 'laughing',
+      cam: 'wide',
+      callout: 'PLOT TWIST',
+      sfx: 'spark',
+    },
+    {
+      text: `Word spreads fast that ${cleanHero} broke the cycle before anyone else even tried.`,
+      pose: 'talking',
+      cam: 'medium',
+      sfx: 'spark',
+    },
+    {
+      text: `You step back outside into the fresh air, knowing the story is only just getting started.`,
+      pose: 'neutral',
+      cam: 'wide',
+      sfx: 'whoosh',
+    },
+    {
+      text: `A brand-new message lights up your pocket screen with one unanswered question.`,
+      pose: 'shocked',
+      cam: 'punch-zoom',
+      callout: 'PART TWO?',
+      sfx: 'boom',
+    },
+    {
+      text: `Neighbors start asking how you stayed calm when the entire block lost its nerve.`,
+      pose: 'laughing',
+      cam: 'medium',
+      sfx: 'whoosh',
+    },
+    {
+      text: `You tuck the evidence away somewhere nobody will think to check until next week.`,
+      pose: 'pointing',
+      cam: 'close-up',
+      callout: 'LOCKED AWAY',
+      sfx: 'spark',
+    },
+    {
+      text: `Tomorrow morning looks ordinary again, except now you know the real rules.`,
+      pose: 'neutral',
+      cam: 'slow-zoom',
+      sfx: 'whoosh',
+    },
+    {
+      text: `One careless word in the hallway threatens to undo everything you just rebuilt.`,
+      pose: 'sad',
+      cam: 'subtle-shake',
+      callout: 'CLOSE CALL',
+      sfx: 'boom',
+    },
+    {
+      text: `You glance at the exit, count to three, and decide to face the crowd head-on.`,
+      pose: 'angry',
+      cam: 'close-up',
+      sfx: 'whoosh',
+    },
+    {
+      text: `Turns out the person chasing you was trying to protect the exact same secret.`,
+      pose: 'shocked',
+      cam: 'medium',
+      callout: 'UNEXPECTED ALLY',
+      sfx: 'spark',
+    },
+    {
+      text: `Together you rewrite the ending so nobody else wakes up trapped in the same loop.`,
+      pose: 'talking',
+      cam: 'wide',
+      sfx: 'spark',
+    },
+  ];
+
   const beats: AutoBuildBeat[] = [];
   for (let i = 0; i < desiredFastBeats; i++) {
-    const src = baseScenes[i % baseScenes.length];
-    const loc = locations.find((l) => l.id === src.backgroundPreset) ?? locations[i % locations.length];
-    const pose: ExpressionId =
-      i === 0
+    const hasBase = i < baseScenes.length;
+    const src = hasBase ? baseScenes[i] : undefined;
+    const ext = !hasBase ? uniqueContinuationBeats[(i - baseScenes.length) % uniqueContinuationBeats.length] : undefined;
+    const loc = src
+      ? locations.find((l) => l.id === src.backgroundPreset) ?? locations[i % locations.length]
+      : locations[i % locations.length];
+
+    const pose: ExpressionId = src
+      ? i === 0
         ? 'neutral'
         : i === Math.floor(desiredFastBeats * 0.72)
         ? 'pointing'
         : i === desiredFastBeats - 1
-        ? 'laughing'
+        ? 'talking'
         : src.expression === 'god-mode' || src.expression === 'angry'
         ? 'shocked'
-        : poseCycle[i % poseCycle.length];
+        : poseCycle[i % poseCycle.length]
+      : ext!.pose;
 
-    const cam: AutoBuildBeat['cameraPreset'] =
-      src.cameraMotion === 'crash-zoom'
+    const cam: AutoBuildBeat['cameraPreset'] = src
+      ? src.cameraMotion === 'crash-zoom'
         ? 'punch-zoom'
         : src.cameraMotion === 'shake'
         ? 'subtle-shake'
-        : camCycle[i % camCycle.length];
+        : camCycle[i % camCycle.length]
+      : ext!.cam;
 
     const dur =
       lengthMinutes <= 1
         ? Number(Math.max(3.6, Math.min(6.4, 60 / desiredFastBeats + (i % 3 === 0 ? -0.4 : i % 3 === 1 ? 0.4 : 0))).toFixed(1))
         : lengthMinutes <= 5
-        ? Number((3.6 + (i % 4) * 0.6).toFixed(1)) // Strictly within 3.0s - 6.0s
-        : Math.max(4.5, src.durationSec);
+        ? Number((3.6 + (i % 4) * 0.6).toFixed(1))
+        : Math.max(4.5, src?.durationSec ?? 5.2);
 
-    const callout =
-      cam === 'punch-zoom'
+    const callout = src
+      ? cam === 'punch-zoom'
         ? 'WAIT WHAT?!'
         : cam === 'subtle-shake'
         ? 'IMPACT!'
         : pose === 'pointing'
         ? 'READ THIS'
-        : undefined;
+        : undefined
+      : ext!.callout;
+
+    const narration = src
+      ? src.narration
+      : i >= baseScenes.length + uniqueContinuationBeats.length
+      ? `Chapter ${i + 1}: ${ext!.text}`
+      : ext!.text;
 
     beats.push({
-      narration: src.narration,
+      narration,
       durationSec: dur,
       locationId: loc.id,
       pose,
       cameraPreset: cam,
       propOrCallout: callout,
-      sfxCue:
-        cam === 'subtle-shake' || cam === 'punch-zoom'
+      sfxCue: src
+        ? cam === 'subtle-shake' || cam === 'punch-zoom'
           ? 'boom'
           : src.mood === 'rain' || src.mood === 'storm'
           ? 'rain'
           : pose === 'pointing' || pose === 'laughing'
           ? 'spark'
-          : 'whoosh',
+          : 'whoosh'
+        : ext!.sfx,
     });
   }
 

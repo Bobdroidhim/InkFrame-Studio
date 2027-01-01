@@ -1739,19 +1739,12 @@ export function buildLocalStoryBlueprint(
 
   const hookCore = (promptFlavor || cleanTitle)
     .replace(/^what if\s+/i, '')
+    .replace(/\s+/g, ' ')
     .replace(/[?.!]+$/, '')
     .trim();
   const beatOffset = Math.abs(seed) % beats.length;
   const beatUsageCount = new Map<number, number>();
-
-  const truncateWordSafe = (str: string, maxLen: number): string => {
-    const clean = str.trim();
-    if (clean.length <= maxLen) return clean;
-    const cut = clean.slice(0, maxLen);
-    const lastSpace = cut.lastIndexOf(' ');
-    return (lastSpace > maxLen * 0.5 ? cut.slice(0, lastSpace) : cut).replace(/[,\s;:-]+$/, '');
-  };
-  const safeTitleQuote = `${cleanTitle.replace(/[?.!]+$/, '')}?`;
+  const safeTitleQuote = `${(cleanTitle.length > 72 ? hookCore.slice(-64).replace(/^\S*\s+/, '') : cleanTitle).replace(/[?.!]+$/, '')}?`;
 
   const sanitizeExpressionBySentiment = (text: string, fallback: ExpressionId): ExpressionId => {
     const lower = text.toLowerCase();

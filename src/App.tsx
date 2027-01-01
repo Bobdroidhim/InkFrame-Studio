@@ -82,7 +82,6 @@ import { AccountVaultModal } from './components/AccountVaultModal';
 import { ProjectsHub } from './components/ProjectsHub';
 import { ProfileAvatarIcon } from './components/ProfileAvatarIcon';
 import { ExportVideoModal } from './components/ExportVideoModal';
-import { QuickStartTutorialModal } from './components/QuickStartTutorialModal';
 import { SettingsModal } from './components/SettingsModal';
 import { BeginnerAutoStudio } from './components/BeginnerAutoStudio';
 import { TabCharacterMaker } from './components/TabCharacterMaker';
@@ -109,7 +108,7 @@ const RAIL_ITEMS: Array<{
 }> = [
   { id: 'beginner', label: 'Auto-Studio', icon: Clapperboard },
   { id: 'character', label: 'Character', icon: UserSquare2 },
-  { id: 'backgrounds', label: '4K Library', icon: ImageIcon },
+  { id: 'backgrounds', label: 'Library', icon: ImageIcon },
   { id: 'media', label: 'Photo & Video', icon: Camera },
   { id: 'script', label: 'Script', icon: MessageSquareText },
   { id: 'timeline', label: 'Timeline', icon: Film },
@@ -208,31 +207,8 @@ export default function App() {
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
 
-  // Pillowfort-inspired first-visit intro persistence
-  const [introOpen, setIntroOpen] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('inkframe_skip_intro_v1') !== 'true';
-    } catch {
-      return false;
-    }
-  });
-
-  // First-visit animated tutorial persistence
-  const [tutorialDismissed, setTutorialDismissed] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('inkframe_tutorial_dismissed_v1') === 'true';
-    } catch {
-      return false;
-    }
-  });
-  const [tutorialOpen, setTutorialOpen] = useState<boolean>(() => {
-    try {
-      const skipIntro = localStorage.getItem('inkframe_skip_intro_v1') === 'true';
-      return skipIntro && localStorage.getItem('inkframe_tutorial_dismissed_v1') !== 'true';
-    } catch {
-      return false;
-    }
-  });
+  // Always open the full-screen Intro on every website launch
+  const [introOpen, setIntroOpen] = useState<boolean>(true);
 
   const [settings, setSettings] = useState<ApiSettings>(() => loadApiSettings());
   const [avatarConfig, setAvatarConfig] = useState<AvatarConfig>(() => loadAvatarConfig());
@@ -1213,28 +1189,6 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authReady, vaultReady, authUser?.uid, authUser?.emailVerified, emailVerifiedTick]);
 
-  const handleCloseTutorial = (dontShowAgain: boolean) => {
-    setTutorialOpen(false);
-    if (dontShowAgain) {
-      setTutorialDismissed(true);
-      try {
-        localStorage.setItem('inkframe_tutorial_dismissed_v1', 'true');
-      } catch {
-        // Ignore storage error
-      }
-    }
-  };
-
-  const handleToggleTutorialOnStartup = (showOnStartup: boolean) => {
-    const dismissed = !showOnStartup;
-    setTutorialDismissed(dismissed);
-    try {
-      localStorage.setItem('inkframe_tutorial_dismissed_v1', String(dismissed));
-    } catch {
-      // Ignore storage error
-    }
-  };
-
   const handleResetProject = () => {
     const fresh = createInitialStory(avatarConfig);
     setStory(fresh);
@@ -1295,7 +1249,6 @@ export default function App() {
     exportModalOpen ||
       vaultModalOpen ||
       settingsModalOpen ||
-      tutorialOpen ||
       mobileInspectorOpen ||
       introOpen
   );
@@ -1307,7 +1260,6 @@ export default function App() {
     exportModalOpen ||
     vaultModalOpen ||
     settingsModalOpen ||
-    tutorialOpen ||
     mobileInspectorOpen ||
     introOpen;
 
@@ -1367,12 +1319,10 @@ export default function App() {
           activeEl.blur();
         }
         const totalDur = scenesList.reduce((acc, s) => acc + Math.max(1, s.durationSec), 0);
-        setIsPlaying((prev) => {
-          if (!prev && currentTimeRef.current >= Math.max(0, totalDur - 0.1)) {
-            setCurrentTimeSec(0);
-          }
-          return !prev;
-        });
+        if (currentTimeRef.current >= Math.max(0, totalDur - 0.1)) {
+          setCurrentTimeSec(0);
+        }
+        setIsPlaying((prev) => !prev);
       } else if (
         e.code === 'ArrowLeft' ||
         e.key === 'ArrowLeft' ||
@@ -1425,30 +1375,20 @@ export default function App() {
       }
     };
 
-    window.addEventListener('keydown', onKeyDown, true);
-    window.addEventListener('keyup', onKeyUp, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    document.addEventListener('keyup', onKeyUp, true);
     return () => {
-      window.removeEventListener('keydown', onKeyDown, true);
-      window.removeEventListener('keyup', onKeyUp, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+      document.removeEventListener('keyup', onKeyUp, true);
     };
   }, [handleUndo, handleRedo]);
 
   const handleEnterStudioFromIntro = () => {
-    try {
-      localStorage.setItem('inkframe_skip_intro_v1', 'true');
-    } catch {
-      // Ignore storage error
-    }
     setIntroOpen(false);
     setMode('beginner');
   };
 
   const handleRemixIntroPreset = (preset: IntroShowcasePreset) => {
-    try {
-      localStorage.setItem('inkframe_skip_intro_v1', 'true');
-    } catch {
-      // Ignore storage error
-    }
     const anchor = buildCharacterAnchor(avatarConfig, preset.heroName);
     const seed = computeStorySeed(`${preset.title}-${preset.heroName}`);
     const refreshedScenes = buildLocalStoryBlueprint(
@@ -1487,11 +1427,6 @@ export default function App() {
   };
 
   const handleReplayIntro = () => {
-    try {
-      localStorage.removeItem('inkframe_skip_intro_v1');
-    } catch {
-      // Ignore storage error
-    }
     setIntroOpen(true);
   };
 
@@ -1615,9 +1550,18 @@ export default function App() {
 
           <button
             type="button"
+            onClick={handleReplayIntro}
+            title="Replay full-screen Intro"
+            className="studio-btn hidden h-8 shrink-0 items-center rounded-full border border-white/[0.12] bg-[#111114] px-3 text-xs font-medium text-[#86868B] hover:border-white/[0.24] hover:text-[#F5F5F7] md:flex"
+          >
+            Intro
+          </button>
+
+          <button
+            type="button"
             onClick={() => setSettingsModalOpen(true)}
             aria-label="Open Studio Settings"
-            title="Settings & Quick-Start Guide"
+            title="Studio Settings & Replay Intro"
             className="studio-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#26272c] bg-[#1b1c21] text-[#d4d4d8] hover:border-[#3f4048] hover:text-white"
           >
             <Settings className="h-4 w-4" strokeWidth={1.5} />
@@ -1979,6 +1923,8 @@ export default function App() {
             onDeleteAsset={handleDeleteAsset}
             onToast={pushSimpleToast}
             focusPropertiesNonce={inspectorFocusNonce}
+            vectorRooms={story.vectorRooms}
+            visualRenderMode={story.visualRenderMode}
           />
         </div>
       </div>
@@ -2047,6 +1993,8 @@ export default function App() {
               onCloseMobile={() => setMobileInspectorOpen(false)}
               onToast={pushSimpleToast}
               focusPropertiesNonce={inspectorFocusNonce}
+              vectorRooms={story.vectorRooms}
+              visualRenderMode={story.visualRenderMode}
             />
           </div>
         </div>
@@ -2099,25 +2047,13 @@ export default function App() {
       <SettingsModal
         isOpen={settingsModalOpen}
         onClose={() => setSettingsModalOpen(false)}
-        showTutorialOnStartup={!tutorialDismissed}
-        onToggleTutorialOnStartup={handleToggleTutorialOnStartup}
         subtitleStyle={story.subtitleStyle}
         onSubtitleStyleChange={(subtitleStyle: SubtitleStyleId) =>
           setStory((prev) => ({ ...prev, subtitleStyle, updatedAt: Date.now() }))
         }
-        onLaunchTutorial={() => setTutorialOpen(true)}
         onReplayIntro={handleReplayIntro}
         onOpenApiKeys={() => openVault('keys')}
         onResetProject={handleResetProject}
-      />
-
-      <QuickStartTutorialModal
-        isOpen={tutorialOpen}
-        freeBrowserMode={settings.freeBrowserMode}
-        onSwitchCreatorMode={handleSwitchCreatorMode}
-        onClose={handleCloseTutorial}
-        onJumpToMode={(m) => setMode(m)}
-        onOpenKeys={() => openVault('keys')}
       />
 
       <ToastHost toasts={toasts} onDismiss={dismissToast} />

@@ -268,31 +268,33 @@ function buildLocalVectorBible(
 }
 
 function inferTopicProfile(prompt: string): {
-  kind: 'school' | 'money' | 'power' | 'tech' | 'everyday';
+  kind: 'school' | 'money' | 'power' | 'tech' | 'scifi' | 'everyday';
   keyProp: string;
   secondaryProp: string;
+  thirdProp: string;
   actionNoun: string;
 } {
   const lower = prompt.toLowerCase();
   if (/school|class|exam|teacher|homework|grade|college|test/.test(lower)) {
-    return { kind: 'school', keyProp: 'book', secondaryProp: 'chalkboard', actionNoun: 'pop quiz' };
+    return { kind: 'school', keyProp: 'book', secondaryProp: 'chalkboard', thirdProp: 'note', actionNoun: 'pop quiz' };
   }
-  if (/money|rich|billion|million|bank|job|boss|office|work|rent/.test(lower)) {
-    return { kind: 'money', keyProp: 'money-bag', secondaryProp: 'briefcase', actionNoun: 'wire transfer' };
+  if (/money|rich|billion|million|bank|job|boss|office|work|rent|auction|ledger/.test(lower)) {
+    return { kind: 'money', keyProp: 'briefcase', secondaryProp: 'money-bag', thirdProp: 'laptop', actionNoun: 'ledger audit' };
   }
-  if (/superpower|doctor|clinic|sleep|dream|fly|invisible|mind|hear|lie/.test(lower)) {
-    return { kind: 'power', keyProp: 'exam-table', secondaryProp: 'megaphone', actionNoun: 'wild side effect' };
+  if (/sunrise|planet|cathedral|memory|magic|curse|world|superpower|doctor|clinic|sleep|dream|fly|invisible|mind|lie/.test(lower)) {
+    return { kind: 'power', keyProp: 'note', secondaryProp: 'megaphone', thirdProp: 'laptop', actionNoun: 'strange countdown' };
   }
   if (/phone|app|ai|robot|game|screen|hacker|wifi|internet|video/.test(lower)) {
-    return { kind: 'tech', keyProp: 'laptop', secondaryProp: 'phone', actionNoun: 'glitch alert' };
+    return { kind: 'tech', keyProp: 'laptop', secondaryProp: 'phone', thirdProp: 'note', actionNoun: 'glitch alert' };
   }
-  return { kind: 'everyday', keyProp: 'coffee-cup', secondaryProp: 'trophy', actionNoun: 'strange twist' };
+  return { kind: 'everyday', keyProp: 'coffee-cup', secondaryProp: 'note', thirdProp: 'trophy', actionNoun: 'strange twist' };
 }
 
 function mapRoomIdToBackgroundPreset(roomId: string): string {
   const lower = (roomId || '').toLowerCase();
   if (/exam|doctor|clinic|hospital|medical/.test(lower)) return 'hospital-corridor';
   if (/school|hall|class|locker|office|boardroom|court/.test(lower)) return 'highschool-hallway';
+  if (/bedroom|room|hq|apartment|loft|penthouse|home|studio/.test(lower)) return 'penthouse-glass';
   if (/rooftop|roof|balcony/.test(lower)) return 'night-rooftop';
   if (/street|alley|downtown|city|park|station/.test(lower)) return 'cyber-alley';
   return 'suburban-street';
@@ -344,6 +346,28 @@ function inferSmartFraming(params: {
   return picked;
 }
 
+function summarizePromptPreservingEnd(raw: string, maxLen = 148): string {
+  const clean = raw.replace(/^what if\s+/i, '').replace(/\s+/g, ' ').replace(/[?.!]+$/, '').trim();
+  if (!clean) return 'every memory has a hidden timer before sunrise';
+  if (clean.length <= maxLen) return clean;
+  // Keep both opening hook and final clause so critical ending nouns (e.g. "before sunrise...") are never lost
+  const sentences = clean.split(/(?<=[.!?])\s+/).filter(Boolean);
+  if (sentences.length >= 2) {
+    const tail = sentences[sentences.length - 1];
+    if (tail.length <= maxLen) {
+      const headBudget = maxLen - tail.length - 3;
+      if (headBudget > 24) {
+        const head = sentences[0].slice(0, headBudget).replace(/\s+\S*$/, '');
+        return `${head} — ${tail}`;
+      }
+      return tail;
+    }
+  }
+  const headPart = clean.slice(0, Math.floor(maxLen * 0.48)).replace(/\s+\S*$/, '');
+  const tailPart = clean.slice(-Math.floor(maxLen * 0.44)).replace(/^\S*\s+/, '');
+  return `${headPart} ... ${tailPart}`;
+}
+
 function buildLocalVectorBatch(params: {
   bible: VectorStoryBible;
   startIndex: number;
@@ -352,14 +376,12 @@ function buildLocalVectorBatch(params: {
   prompt: string;
 }): RawVectorSceneSpec[] {
   const { bible, startIndex, count, totalScenes, prompt } = params;
-  const cleanHook = prompt.replace(/^what if\s+/i, '').replace(/[?.!]+$/, '').trim();
-  const shortTopic =
-    cleanHook.length <= 54 ? cleanHook : `${cleanHook.slice(0, 48).replace(/\s+\S*$/, '')}`;
+  const fullHookTopic = summarizePromptPreservingEnd(prompt, 148);
   const hero = bible.cast[0]?.id || 'hero';
   const friend = bible.cast[1]?.id || hero;
   const authority = bible.cast[2]?.id || friend;
   const friendName = bible.cast[1]?.name || 'your friend';
-  const authorityName = bible.cast[2]?.name || 'the boss';
+  const authorityName = bible.cast[2]?.name || 'the warden';
   const heroName = bible.protagonistName || 'Kai';
   const topic = inferTopicProfile(prompt);
 
@@ -369,17 +391,19 @@ function buildLocalVectorBatch(params: {
     pose: VectorCharacterPose;
     otherPose?: VectorCharacterPose;
     otherCast?: string;
+    speakerRole?: 'hero' | 'other';
     prop: string;
     framing: VectorCameraFraming;
     camera: CameraMotionId;
     expr: ExpressionId;
+    otherExpr?: ExpressionId;
     lookAt: VectorScenePlacement['lookAt'];
     callout?: string;
     sfx: 'whoosh' | 'boom' | 'rain' | 'spark' | 'none';
   }> = [
     {
-      title: 'Morning Gone Sideways',
-      narration: `You wake up expecting zero drama, right before ${shortTopic} flips your whole morning upside down.`,
+      title: 'Countdown Before Sunrise',
+      narration: `${fullHookTopic.charAt(0).toUpperCase()}${fullHookTopic.slice(1)} — and everyone overlooked ${heroName} until right now.`,
       pose: 'shocked',
       prop: topic.secondaryProp,
       framing: 'wide',
@@ -391,34 +415,38 @@ function buildLocalVectorBatch(params: {
     },
     {
       title: 'Quick Reality Check',
-      narration: `You blink twice and grab your notes, praying nobody else in the room notices yet.`,
+      narration: `You blink twice and grip the evidence tight, hoping nobody else in the room notices yet.`,
       pose: 'pointing',
       otherPose: 'standing',
       otherCast: friend,
+      speakerRole: 'hero',
       prop: topic.keyProp,
       framing: 'two-shot',
       camera: 'zoom-in',
       expr: 'talking',
+      otherExpr: 'neutral',
       lookAt: 'prop',
       sfx: 'whoosh',
     },
     {
-      title: 'Overhearing the Rumor',
-      narration: `${friendName} leans over and whispers that everyone already saw the whole thing happen live.`,
+      title: 'Overhearing the Warning',
+      narration: `${friendName} leans close and whispers that the whole district already knows your timer is ticking.`,
       pose: 'standing',
       otherPose: 'pointing',
       otherCast: friend,
-      prop: 'coffee-cup',
+      speakerRole: 'other',
+      prop: topic.thirdProp,
       framing: 'over-the-shoulder',
       camera: 'pan-right',
       expr: 'shocked',
+      otherExpr: 'talking',
       lookAt: 'speaker',
       callout: 'SERIOUSLY?!',
       sfx: 'whoosh',
     },
     {
-      title: 'Sneaking Down the Hall',
-      narration: `Every step squeaks across the floor while you race to beat the morning clock.`,
+      title: 'Racing the Clock',
+      narration: `Every footstep echoes across the floor while you sprint toward the only door still open.`,
       pose: 'low-angle-feet',
       prop: 'none',
       framing: 'low-angle',
@@ -428,24 +456,26 @@ function buildLocalVectorBatch(params: {
       sfx: 'whoosh',
     },
     {
-      title: 'Emergency Checkup Table',
-      narration: `${authorityName} points straight at the chart and asks what triggered the ${topic.actionNoun}.`,
-      pose: 'lying-down',
+      title: 'Blocked at the Threshold',
+      narration: `${authorityName} steps straight across your path and demands to know how you unlocked this.`,
+      pose: 'standing',
       otherPose: 'pointing',
       otherCast: authority,
-      prop: 'exam-table',
+      speakerRole: 'other',
+      prop: topic.keyProp,
       framing: 'medium',
       camera: 'pull-out',
-      expr: 'talking',
+      expr: 'angry',
+      otherExpr: 'angry',
       lookAt: 'speaker',
       callout: 'EXPLAIN THIS',
       sfx: 'spark',
     },
     {
       title: 'Sudden Red Alert',
-      narration: `Your heart drops the exact second a giant flashing alert fills your screen.`,
+      narration: `Your stomach drops the exact second a crimson warning timer flashes zero days left.`,
       pose: 'shocked',
-      prop: 'laptop',
+      prop: topic.thirdProp,
       framing: 'prop-insert',
       camera: 'shake',
       expr: 'angry',
@@ -455,23 +485,25 @@ function buildLocalVectorBatch(params: {
     },
     {
       title: 'Sketching Plan B',
-      narration: `You huddle behind the desk and sketch out a ridiculous last-minute backup plan together.`,
+      narration: `You huddle behind cover and map out a risky last-minute countermove before dawn arrives.`,
       pose: 'sitting',
       otherPose: 'standing',
       otherCast: friend,
+      speakerRole: 'hero',
       prop: 'note',
       framing: 'two-shot',
       camera: 'pan-left',
       expr: 'pointing',
+      otherExpr: 'neutral',
       lookAt: 'prop',
       callout: 'GENIUS PLAN',
       sfx: 'spark',
     },
     {
-      title: 'Testing the Volume',
-      narration: `One tiny test goes way too loud and echoes straight through every hallway.`,
+      title: 'Testing the Signal',
+      narration: `One tiny test rings way too loud and echoes through every corridor at once.`,
       pose: 'pointing',
-      prop: topic.kind === 'school' ? 'chalkboard' : 'megaphone',
+      prop: topic.secondaryProp,
       framing: 'close-up',
       camera: 'crash-zoom',
       expr: 'shocked',
@@ -481,22 +513,24 @@ function buildLocalVectorBatch(params: {
     },
     {
       title: 'Face-to-Face Standoff',
-      narration: `${authorityName} locks eyes with you across the desk, waiting for one honest explanation.`,
+      narration: `${authorityName} locks eyes with you across the room, waiting for one honest answer.`,
       pose: 'standing',
       otherPose: 'pointing',
       otherCast: authority,
-      prop: topic.kind === 'money' ? 'briefcase' : 'book',
+      speakerRole: 'other',
+      prop: topic.kind === 'money' ? 'briefcase' : 'note',
       framing: 'over-the-shoulder',
       camera: 'zoom-in',
-      expr: 'talking',
+      expr: 'neutral',
+      otherExpr: 'talking',
       lookAt: 'speaker',
       sfx: 'whoosh',
     },
     {
-      title: 'Racing Out the Door',
-      narration: `Instead of freezing up, ${heroName} sprints toward the exit with seconds left on the timer.`,
+      title: 'Sprint to the Horizon',
+      narration: `Instead of freezing up, ${heroName} bursts through the double doors with seconds remaining.`,
       pose: 'walking',
-      prop: 'radio-notes',
+      prop: topic.keyProp,
       framing: 'wide',
       camera: 'pan-right',
       expr: 'pointing',
@@ -505,34 +539,38 @@ function buildLocalVectorBatch(params: {
     },
     {
       title: 'Unlikely Breakthrough',
-      narration: `Right when everything should crash, the weirdest detail flips completely in your favor.`,
+      narration: `Right when every exit locks shut, one hidden clause flips the entire system in your favor.`,
       pose: 'pointing',
       otherPose: 'shocked',
       otherCast: friend,
+      speakerRole: 'hero',
       prop: 'trophy',
       framing: 'prop-insert',
       camera: 'crash-zoom',
       expr: 'laughing',
+      otherExpr: 'shocked',
       lookAt: 'prop',
       callout: 'CLUTCH WIN!',
       sfx: 'spark',
     },
     {
-      title: 'The Honest Aftermath',
-      narration: `You finally catch your breath and realize ${shortTopic} taught you something unforgettable.`,
+      title: 'After the Turning Point',
+      narration: `You catch your breath as the first light clears the sky and everything finally makes sense.`,
       pose: 'standing',
       otherPose: 'standing',
       otherCast: friend,
+      speakerRole: 'hero',
       prop: 'coffee-cup',
       framing: 'wide',
       camera: 'pull-out',
       expr: 'talking',
+      otherExpr: 'neutral',
       lookAt: 'speaker',
       sfx: 'none',
     },
     {
-      title: 'Group Chat Blowup',
-      narration: `Before dinner even hits, forty messages pop up asking how you survived the afternoon.`,
+      title: 'Incoming Flood of Alerts',
+      narration: `Before morning settles, dozens of messages light up asking how you beat the deadline.`,
       pose: 'sitting',
       prop: 'phone',
       framing: 'prop-insert',
@@ -543,8 +581,8 @@ function buildLocalVectorBatch(params: {
       sfx: 'spark',
     },
     {
-      title: 'Plot Twist on the Steps',
-      narration: `Stepping outside, you spot one last bright sticky clue waiting beside your shoes.`,
+      title: 'Final Clue on the Steps',
+      narration: `Stepping outside, you spot one sealed envelope waiting quietly beside your boots.`,
       pose: 'low-angle-feet',
       prop: 'note',
       framing: 'low-angle',
@@ -555,21 +593,23 @@ function buildLocalVectorBatch(params: {
       sfx: 'whoosh',
     },
     {
-      title: 'Counting the Damage',
-      narration: `Between the cleanup and the chaos, tomorrow definitely needs a much smarter rulebook.`,
+      title: 'Counting the Cost',
+      narration: `Between the cleanup and the stakes, tomorrow clearly demands a sharper set of rules.`,
       pose: 'sitting',
       otherPose: 'standing',
       otherCast: authority,
-      prop: 'money-bag',
+      speakerRole: 'other',
+      prop: topic.keyProp,
       framing: 'two-shot',
       camera: 'pull-out',
       expr: 'sad',
+      otherExpr: 'talking',
       lookAt: 'speaker',
       sfx: 'none',
     },
     {
       title: 'Rule Number One',
-      narration: `From now on you always read every single line before saying yes to anything.`,
+      narration: `From today onward, you read every hidden line before anyone else sets the clock.`,
       pose: 'pointing',
       prop: 'briefcase',
       framing: 'medium',
@@ -579,6 +619,13 @@ function buildLocalVectorBatch(params: {
       callout: 'LESSON LEARNED',
       sfx: 'spark',
     },
+  ];
+
+  const cyclePrefixes = [
+    '',
+    'Hours later, the ripple reaches deeper: ',
+    'Before the dust even settles, ',
+    'On the third turn of the clock, ',
   ];
 
   const out: RawVectorSceneSpec[] = [];
@@ -592,16 +639,18 @@ function buildLocalVectorBatch(params: {
 
     let narration = template.narration;
     if (isFirst) {
-      narration = `What if ${shortTopic}? On day one you laugh it off—until noon hits hard.`;
+      narration = `What if ${fullHookTopic}? At midnight you freeze—until the final countdown starts.`;
     } else if (isLast) {
-      narration = `By the final bell, you master the chaos and never take normal mornings lightly.`;
+      narration = `By sunrise, ${heroName} turns the impossible deadline into a whole new beginning.`;
     } else if (cycle > 0) {
-      narration = `Later that afternoon, ${narration.charAt(0).toLowerCase()}${narration.slice(1)}`;
+      const prefix = cyclePrefixes[cycle % cyclePrefixes.length];
+      narration = `${prefix}${narration.charAt(0).toLowerCase()}${narration.slice(1)}`;
     }
 
     const heroPose: VectorCharacterPose = isLast ? 'standing' : template.pose;
     const heroExpr: ExpressionId = isLast ? 'talking' : template.expr;
     const framing: VectorCameraFraming = isLast ? 'wide' : template.framing;
+    const heroTalking = template.speakerRole !== 'other' || !template.otherCast;
 
     const placements: VectorScenePlacement[] = [
       {
@@ -610,9 +659,9 @@ function buildLocalVectorBatch(params: {
         xPercent: template.otherCast ? -16 : 0,
         scale: framing === 'low-angle' ? 1.15 : 1,
         flip: false,
-        talking: true,
+        talking: heroTalking,
         expression: heroExpr,
-        lookAt: isLast ? 'center' : template.lookAt,
+        lookAt: isLast ? 'center' : !heroTalking ? 'speaker' : template.lookAt,
       },
     ];
     if (template.otherCast && framing !== 'low-angle' && framing !== 'close-up' && framing !== 'prop-insert') {
@@ -622,17 +671,17 @@ function buildLocalVectorBatch(params: {
         xPercent: 22,
         scale: 0.96,
         flip: true,
-        talking: false,
-        expression: heroExpr === 'laughing' ? 'shocked' : 'talking',
-        lookAt: 'speaker',
+        talking: !heroTalking,
+        expression: template.otherExpr ?? (heroTalking ? 'neutral' : 'talking'),
+        lookAt: heroTalking ? 'speaker' : 'center',
       });
     }
 
     out.push({
       chapterTitle: isFirst
-        ? 'The Day Everything Flipped'
+        ? 'Countdown Before Sunrise'
         : isLast
-        ? 'A Whole New Normal'
+        ? 'Dawn After the Deadline'
         : cycle > 0
         ? `${template.title} · Pt ${cycle + 1}`
         : template.title,
@@ -685,12 +734,20 @@ function hydrateVectorScene(
 
   const propId = (raw.propId || 'none').trim().toLowerCase();
   const hasPartner = rawPlacements.length > 1;
+  // Guarantee exactly one active speaker when multiple characters are framed together
+  let speakerAssigned = false;
   const placements: VectorScenePlacement[] = rawPlacements.slice(0, 3).map((p, idx) => {
     const pose = VALID_POSES.includes(p.pose) ? p.pose : 'standing';
+    const wantsSpeak = p.talking !== undefined ? Boolean(p.talking) : idx === 0;
+    const isSpeakingHere = wantsSpeak && !speakerAssigned;
+    if (isSpeakingHere) speakerAssigned = true;
+
     const lookAt: VectorScenePlacement['lookAt'] =
       p.lookAt ||
       (pose === 'walking'
         ? 'movement'
+        : !isSpeakingHere && hasPartner
+        ? 'speaker'
         : idx === 0 && propId !== 'none' && index % 2 === 0
         ? 'prop'
         : hasPartner
@@ -703,14 +760,17 @@ function hydrateVectorScene(
       yOffsetPercent: typeof p.yOffsetPercent === 'number' ? p.yOffsetPercent : 0,
       scale: typeof p.scale === 'number' ? Math.max(0.65, Math.min(1.3, p.scale)) : 1,
       flip: Boolean(p.flip ?? idx > 0),
-      talking: p.talking !== undefined ? Boolean(p.talking) : idx === 0,
-      expression: VALID_EXPRESSIONS.includes(p.expression as ExpressionId) ? p.expression : 'talking',
+      talking: isSpeakingHere,
+      expression: VALID_EXPRESSIONS.includes(p.expression as ExpressionId) ? p.expression : isSpeakingHere ? 'talking' : 'neutral',
       armAngleDeg: p.armAngleDeg,
       headTiltDeg: p.headTiltDeg,
       lookAt,
       lookX: p.lookX,
     };
   });
+  if (placements.length > 0 && !placements.some((p) => p.talking)) {
+    placements[0] = { ...placements[0], talking: true };
+  }
 
   const primaryExpr = placements[0]?.expression || 'talking';
   const framing = inferSmartFraming({
@@ -891,7 +951,7 @@ export async function runVectorDirectorPipeline(params: {
   "protagonistName": "short hero name",
   "acts": [{"actNumber":1,"title":"short act title","summary":"1-sentence summary"}],
   "cast": [
-    {"id":"hero","name":"Kai","role":"hero","skinColor":"#fde2c8","hairColor":"#1e293b","hairStyle":"shaggy","shirtColor":"#6366f1","pantsColor":"#1e293b","shoeColor":"#f43f5e","accessory":"none","eyeStyle":"sharp"},
+    {"id":"hero","name":"Kai","role":"hero","skinColor":"#fde2c8","hairColor":"#1e293b","hairStyle":"shaggy","shirtColor":"#0071E3","pantsColor":"#1e293b","shoeColor":"#f43f5e","accessory":"none","eyeStyle":"sharp"},
     {"id":"friend","name":"Mina","role":"friend","skinColor":"#f9d5b7","hairColor":"#7c2d12","hairStyle":"ponytail","shirtColor":"#10b981","pantsColor":"#334155","shoeColor":"#ffffff","accessory":"glasses","eyeStyle":"soft"},
     {"id":"authority","name":"Doctor Vance","role":"authority","skinColor":"#ecc5a8","hairColor":"#475569","hairStyle":"swept","shirtColor":"#f8fafc","pantsColor":"#1e293b","shoeColor":"#0f172a","accessory":"glasses","eyeStyle":"determined"}
   ],
@@ -922,7 +982,7 @@ Keep cast to 3-4 distinct characters and rooms to 4-6 unique reusable locations.
                   skinColor: c.skinColor || '#fde2c8',
                   hairColor: c.hairColor || '#1e293b',
                   hairStyle: normalizeHairStyle(c.hairStyle),
-                  shirtColor: c.shirtColor || '#6366f1',
+                  shirtColor: c.shirtColor || '#0071E3',
                   pantsColor: c.pantsColor || '#1e293b',
                   shoeColor: c.shoeColor || '#f43f5e',
                   accessory: c.accessory || 'none',

@@ -344,22 +344,24 @@ export function MultiTrackTimeline({
                       referrerPolicy="no-referrer"
                       className="h-full w-full bg-zinc-900 object-cover opacity-80"
                     />
-                    <div className="absolute inset-0 flex items-center justify-between bg-gradient-to-r from-black/75 via-black/35 to-black/65 pl-2 pr-3 text-[10px]">
-                      <span className="flex min-w-0 flex-1 items-center gap-1 truncate pr-1 font-semibold text-white">
+                    <div className="absolute inset-0 flex items-center justify-between bg-gradient-to-r from-black/75 via-black/35 to-black/65 pl-2 pr-5 text-[10px]">
+                      <span className="flex min-w-0 flex-1 items-center gap-1 truncate pr-2 font-semibold text-white">
                         {scene.videoUrl && <Video className="h-3 w-3 shrink-0 text-[#e4e4e7]" strokeWidth={1.5} />}
                         <span className="truncate">{scene.chapterTitle}</span>
                       </span>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onQuickSwapCamera(scene.id);
-                        }}
-                        title="Click to cycle camera motion"
-                        className="ml-1 mr-1 shrink-0 rounded bg-black/75 px-1.5 py-0.5 font-mono text-[9px] text-[#e4e4e7] hover:bg-white hover:text-[#0d0e11]"
-                      >
-                        {cam}
-                      </button>
+                      {widthPx >= 120 && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onQuickSwapCamera(scene.id);
+                          }}
+                          title="Click to cycle camera motion"
+                          className="relative z-10 mr-1 shrink-0 rounded bg-black/80 px-1.5 py-0.5 font-mono text-[9px] text-[#e4e4e7] ring-1 ring-white/15 hover:bg-white hover:text-[#000000]"
+                        >
+                          {cam}
+                        </button>
+                      )}
                     </div>
                   </div>
                 );

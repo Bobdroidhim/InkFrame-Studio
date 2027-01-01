@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Clapperboard, RotateCcw, X } from 'lucide-react';
+import { RotateCcw, X } from 'lucide-react';
 import { SUBTITLE_STYLES } from '../lib/constants';
 import { SubtitleStyleId } from '../types/studio';
 import { useModalAccessibility } from '../hooks/useModalAccessibility';
@@ -7,12 +7,9 @@ import { useModalAccessibility } from '../hooks/useModalAccessibility';
 interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
-  showTutorialOnStartup: boolean;
-  onToggleTutorialOnStartup: (next: boolean) => void;
   subtitleStyle: SubtitleStyleId;
   onSubtitleStyleChange: (style: SubtitleStyleId) => void;
-  onLaunchTutorial: () => void;
-  onReplayIntro?: () => void;
+  onReplayIntro: () => void;
   onOpenApiKeys: () => void;
   onResetProject: () => void;
 }
@@ -20,11 +17,8 @@ interface SettingsModalProps {
 export function SettingsModal({
   isOpen,
   onClose,
-  showTutorialOnStartup,
-  onToggleTutorialOnStartup,
   subtitleStyle,
   onSubtitleStyleChange,
-  onLaunchTutorial,
   onReplayIntro,
   onOpenApiKeys,
   onResetProject,
@@ -36,7 +30,7 @@ export function SettingsModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
@@ -45,86 +39,57 @@ export function SettingsModal({
         aria-modal="true"
         aria-labelledby="settings-modal-title"
         tabIndex={-1}
-        className="w-full max-w-md overflow-hidden rounded-xl border border-[#26272c] bg-[#141519] shadow-2xl focus:outline-none"
+        className="w-full max-w-md overflow-hidden rounded-2xl border border-white/[0.12] bg-[#0B0B0D] shadow-2xl focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-[#26272c] px-5 py-4">
-          <h2 id="settings-modal-title" className="font-display text-base font-bold text-[#f4f4f5]">
+        <div className="flex items-center justify-between border-b border-white/[0.12] px-5 py-4">
+          <h2 id="settings-modal-title" className="apple-display text-base font-semibold text-[#F5F5F7]">
             Studio Settings
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close settings"
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#26272c] bg-[#1b1c21] text-[#a1a1aa] hover:text-white"
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.12] bg-[#111114] text-[#86868B] hover:text-[#F5F5F7]"
           >
             <X className="h-4 w-4" strokeWidth={1.5} />
           </button>
         </div>
 
         <div className="space-y-5 p-5">
-          {/* Prominent Replay Tutorial Action */}
-          <div className="space-y-2.5 rounded-xl border border-[#2e2f36] bg-[#1b1c21] p-4">
-            <p className="text-xs font-semibold text-[#f4f4f5]">Need a refresher?</p>
-            <p className="text-xs leading-relaxed text-[#a1a1aa]">
-              Replay the 5-step walkthrough covering free API keys, Auto-Studio, poses, lip-sync, and video export.
+          {/* Replay Full-Screen Intro */}
+          <div className="space-y-2.5 rounded-xl border border-white/[0.12] bg-[#111114] p-4">
+            <p className="text-xs font-semibold text-[#F5F5F7]">Need a refresher?</p>
+            <p className="text-xs leading-relaxed text-[#86868B]">
+              Reopen the full-screen InkFrame Studio overview covering Offline vs. API Key Mode, Character Maker, Auto-Studio, Timeline shortcuts, and local exports.
             </p>
-            <div className="flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onLaunchTutorial();
-                }}
-                className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#f4f4f5] px-4 py-2.5 text-xs font-semibold text-[#0d0e11] hover:bg-white"
-              >
-                <Clapperboard className="h-4 w-4" strokeWidth={1.5} />
-                View Quick-Start Walkthrough
-              </button>
-              {onReplayIntro && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onReplayIntro();
-                  }}
-                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#2e2f36] bg-[#141519] px-4 py-2 text-xs font-semibold text-[#e4e4e7] hover:border-[#3f4048] hover:text-white"
-                >
-                  <RotateCcw className="h-3.5 w-3.5 text-[#a1a1aa]" strokeWidth={1.5} />
-                  Replay Intro
-                </button>
-              )}
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onReplayIntro();
+              }}
+              className="studio-btn flex w-full items-center justify-center gap-2 rounded-full bg-[#0071E3] px-4 py-2.5 text-xs font-medium text-white hover:bg-[#0077ED]"
+            >
+              <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
+              Replay Intro
+            </button>
           </div>
-
-          {/* Startup Toggle */}
-          <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-[#26272c] bg-[#1b1c21] px-3.5 py-3">
-            <div>
-              <p className="text-xs font-semibold text-[#f4f4f5]">Auto-launch tutorial on startup</p>
-              <p className="text-[11px] text-[#a1a1aa]">Show the Quick-Start guide when opening InkFrame Studio.</p>
-            </div>
-            <input
-              type="checkbox"
-              checked={showTutorialOnStartup}
-              onChange={(e) => onToggleTutorialOnStartup(e.target.checked)}
-              className="h-4 w-4 accent-[#f4f4f5]"
-            />
-          </label>
 
           {/* Default Subtitle Style */}
           <div className="space-y-2">
-            <span className="text-xs font-semibold text-[#d4d4d8]">Default Subtitle Style</span>
-            <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#0d0e11] p-1">
+            <span className="text-xs font-semibold text-[#F5F5F7]">Default Subtitle Style</span>
+            <div className="grid grid-cols-3 gap-1 rounded-full border border-white/[0.12] bg-[#000000] p-1">
               {SUBTITLE_STYLES.map((st) => (
                 <button
                   key={st.id}
                   type="button"
                   aria-pressed={subtitleStyle === st.id}
                   onClick={() => onSubtitleStyleChange(st.id)}
-                  className={`rounded-md py-1.5 text-xs font-medium transition-colors ${
+                  className={`rounded-full py-1.5 text-xs font-medium transition-colors ${
                     subtitleStyle === st.id
-                      ? 'bg-[#26272c] text-white'
-                      : 'text-[#a1a1aa] hover:text-white'
+                      ? 'bg-[#F5F5F7] text-[#000000]'
+                      : 'text-[#86868B] hover:text-[#F5F5F7]'
                   }`}
                 >
                   {st.label}
@@ -134,14 +99,14 @@ export function SettingsModal({
           </div>
 
           {/* Quick Links */}
-          <div className="flex items-center justify-between gap-2 border-t border-[#26272c] pt-4">
+          <div className="flex items-center justify-between gap-2 border-t border-white/[0.12] pt-4">
             <button
               type="button"
               onClick={() => {
                 onClose();
                 onOpenApiKeys();
               }}
-              className="rounded-lg border border-[#26272c] bg-[#1b1c21] px-3.5 py-2 text-xs font-medium text-[#e4e4e7] hover:border-[#3f4048]"
+              className="rounded-full border border-white/[0.14] bg-[#111114] px-4 py-2 text-xs font-medium text-[#F5F5F7] hover:border-white/[0.28]"
             >
               Manage API Keys
             </button>
@@ -152,7 +117,7 @@ export function SettingsModal({
                 onResetProject();
                 onClose();
               }}
-              className="flex items-center gap-1.5 rounded-lg border border-[#26272c] bg-[#1b1c21] px-3.5 py-2 text-xs font-medium text-[#a1a1aa] hover:border-rose-500/40 hover:text-rose-300"
+              className="flex items-center gap-1.5 rounded-full border border-white/[0.14] bg-[#111114] px-4 py-2 text-xs font-medium text-[#86868B] hover:border-rose-500/40 hover:text-rose-300"
             >
               <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
               Reset Project

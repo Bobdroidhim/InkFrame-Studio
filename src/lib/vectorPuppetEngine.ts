@@ -303,7 +303,7 @@ export function generateSafeVectorRoomSvg(
   let wallBottom = '#cbd5e1';
   let floorFill = '#94a3b8';
   let trimFill = '#64748b';
-  let accent = '#6366f1';
+  let accent = '#0071E3';
   let details = '';
 
   if (/exam|doctor|clinic|hospital|medical/.test(hint)) {
@@ -330,7 +330,7 @@ export function generateSafeVectorRoomSvg(
     wallBottom = '#fde68a';
     floorFill = '#d6b48c';
     trimFill = '#b45309';
-    accent = '#4f46e5';
+    accent = '#0071E3';
     details = `
       <rect x="330" y="95" width="620" height="250" rx="10" fill="#1e3a2f" stroke="${INK_COLOR}" stroke-width="6"/>
       <rect x="348" y="113" width="584" height="214" rx="4" fill="#234739" stroke="#f59e0b" stroke-width="3"/>
@@ -352,9 +352,9 @@ export function generateSafeVectorRoomSvg(
     accent = isNight ? '#facc15' : '#fb923c';
     details = `
       <circle cx="1040" cy="125" r="48" fill="${isNight ? '#fef08a' : '#fde047'}" stroke="${INK_COLOR}" stroke-width="5"/>
-      <rect x="70" y="210" width="190" height="310" fill="${isNight ? '#1e1b4b' : '#cbd5e1'}" stroke="${INK_COLOR}" stroke-width="5"/>
-      <rect x="290" y="160" width="220" height="360" fill="${isNight ? '#312e81' : '#e2e8f0'}" stroke="${INK_COLOR}" stroke-width="5"/>
-      <rect x="890" y="185" width="250" height="335" fill="${isNight ? '#1e293b' : '#cbd5e1'}" stroke="${INK_COLOR}" stroke-width="5"/>
+      <rect x="70" y="210" width="190" height="310" fill="${isNight ? '#0f172a' : '#cbd5e1'}" stroke="${INK_COLOR}" stroke-width="5"/>
+      <rect x="290" y="160" width="220" height="360" fill="${isNight ? '#1e293b' : '#e2e8f0'}" stroke="${INK_COLOR}" stroke-width="5"/>
+      <rect x="890" y="185" width="250" height="335" fill="${isNight ? '#0f172a' : '#cbd5e1'}" stroke="${INK_COLOR}" stroke-width="5"/>
       <rect x="110" y="255" width="42" height="48" rx="4" fill="${accent}" stroke="${INK_COLOR}" stroke-width="3.5"/>
       <rect x="180" y="255" width="42" height="48" rx="4" fill="${accent}" stroke="${INK_COLOR}" stroke-width="3.5"/>
       <rect x="335" y="210" width="48" height="54" rx="4" fill="#e0f2fe" stroke="${INK_COLOR}" stroke-width="3.5"/>
@@ -365,22 +365,22 @@ export function generateSafeVectorRoomSvg(
     `;
   } else {
     // Cozy bedroom / apartment / living room interior
-    wallTop = '#ede9fe';
-    wallBottom = '#ddd6fe';
+    wallTop = '#f1f5f9';
+    wallBottom = '#e2e8f0';
     floorFill = '#c4a484';
     trimFill = '#92400e';
-    accent = '#6366f1';
+    accent = '#0071E3';
     details = `
       <rect x="450" y="100" width="380" height="210" rx="14" fill="#bae6fd" stroke="${INK_COLOR}" stroke-width="6"/>
       <line x1="640" y1="100" x2="640" y2="310" stroke="${INK_COLOR}" stroke-width="5"/>
       <line x1="450" y1="205" x2="830" y2="205" stroke="${INK_COLOR}" stroke-width="5"/>
       <rect x="115" y="125" width="160" height="200" rx="10" fill="#ffffff" stroke="${INK_COLOR}" stroke-width="5"/>
-      <rect x="140" y="150" width="110" height="150" rx="6" fill="#a5b4fc" stroke="${INK_COLOR}" stroke-width="4"/>
+      <rect x="140" y="150" width="110" height="150" rx="6" fill="#38bdf8" stroke="${INK_COLOR}" stroke-width="4"/>
       <rect x="955" y="255" width="225" height="265" rx="10" fill="#f8fafc" stroke="${INK_COLOR}" stroke-width="5"/>
       <line x1="955" y1="340" x2="1180" y2="340" stroke="${INK_COLOR}" stroke-width="4"/>
       <line x1="955" y1="425" x2="1180" y2="425" stroke="${INK_COLOR}" stroke-width="4"/>
       <rect x="990" y="280" width="30" height="58" rx="4" fill="#f43f5e" stroke="${INK_COLOR}" stroke-width="3"/>
-      <rect x="1028" y="288" width="28" height="50" rx="4" fill="#6366f1" stroke="${INK_COLOR}" stroke-width="3"/>
+      <rect x="1028" y="288" width="28" height="50" rx="4" fill="#0071E3" stroke="${INK_COLOR}" stroke-width="3"/>
       <rect x="1064" y="276" width="32" height="62" rx="4" fill="#10b981" stroke="${INK_COLOR}" stroke-width="3"/>
     `;
   }
@@ -430,7 +430,7 @@ export function generateSafeVectorPropSvg(propId: string, label = ''): string {
       <line x1="92" y1="88" x2="138" y2="38" stroke="${INK_COLOR}" stroke-width="5" stroke-linecap="round"/>
       <circle cx="115" cy="142" r="28" fill="#1e293b" stroke="${INK_COLOR}" stroke-width="5"/>
       <circle cx="195" cy="142" r="28" fill="#1e293b" stroke="${INK_COLOR}" stroke-width="5"/>
-      <circle cx="240" cy="48" r="10" fill="#6366f1" stroke="${INK_COLOR}" stroke-width="4"/>
+      <circle cx="240" cy="48" r="10" fill="#0071E3" stroke="${INK_COLOR}" stroke-width="4"/>
       <line x1="250" y1="48" x2="250" y2="20" stroke="${INK_COLOR}" stroke-width="4"/>
     `;
   } else if (key === 'brick-castle') {
@@ -463,13 +463,13 @@ export function generateSafeVectorPropSvg(propId: string, label = ''): string {
   } else if (key === 'laptop') {
     inner = `
       <rect x="64" y="44" width="192" height="118" rx="12" fill="#334155" stroke="${INK_COLOR}" stroke-width="6"/>
-      <rect x="78" y="58" width="164" height="90" rx="6" fill="#a5b4fc" stroke="${INK_COLOR}" stroke-width="4"/>
+      <rect x="78" y="58" width="164" height="90" rx="6" fill="#7dd3fc" stroke="${INK_COLOR}" stroke-width="4"/>
       <polygon points="44,164 276,164 294,194 26,194" fill="#94a3b8" stroke="${INK_COLOR}" stroke-width="6"/>
     `;
   } else if (key === 'book') {
     inner = `
-      <rect x="72" y="34" width="176" height="156" rx="10" fill="#4f46e5" stroke="${INK_COLOR}" stroke-width="6"/>
-      <rect x="72" y="34" width="28" height="156" rx="6" fill="#3730a3" stroke="${INK_COLOR}" stroke-width="5"/>
+      <rect x="72" y="34" width="176" height="156" rx="10" fill="#0071E3" stroke="${INK_COLOR}" stroke-width="6"/>
+      <rect x="72" y="34" width="28" height="156" rx="6" fill="#0369a1" stroke="${INK_COLOR}" stroke-width="5"/>
       <rect x="120" y="64" width="102" height="32" rx="6" fill="#fef08a" stroke="${INK_COLOR}" stroke-width="4"/>
       <polygon points="196,190 218,190 218,214 207,204 196,214" fill="#f43f5e" stroke="${INK_COLOR}" stroke-width="4"/>
     `;
@@ -613,7 +613,7 @@ export function drawVectorPropOverlay(
       const nx = (-20 + i * 32 + Math.sin(floatT * 6 + i) * 10) * S;
       const ny = (-74 - floatT * 66) * S;
       ctx.globalAlpha = 1 - floatT;
-      ctx.fillStyle = i % 2 === 0 ? '#6366f1' : '#f43f5e';
+      ctx.fillStyle = i % 2 === 0 ? '#0071E3' : '#f43f5e';
       ctx.beginPath();
       ctx.arc(nx, ny, 7 * S, 0, Math.PI * 2);
       ctx.fill();
@@ -708,7 +708,7 @@ export function drawVectorPropOverlay(
     ctx.lineTo(22 * S, 24 * S);
     ctx.stroke();
   } else if (key === 'book') {
-    ctx.fillStyle = '#4f46e5';
+    ctx.fillStyle = '#0071E3';
     ctx.beginPath();
     ctx.roundRect(-62 * S, -74 * S, 124 * S, 148 * S, 10 * S);
     ctx.fill();
@@ -781,7 +781,7 @@ export function drawVectorPropOverlay(
     ctx.fill();
     ctx.stroke();
   } else {
-    ctx.fillStyle = '#a5b4fc';
+    ctx.fillStyle = '#7dd3fc';
     ctx.beginPath();
     ctx.roundRect(-68 * S, -48 * S, 136 * S, 96 * S, 14 * S);
     ctx.fill();
@@ -868,10 +868,15 @@ function drawHairFront(
 }
 
 /**
- * Draws a layered geometric vector puppet (clean dark ink outlines, spherical head,
- * jointed tube limbs + ball hands, animated blinks, mouth lip-flaps, poses & floor shadows)
- * smoothly at 60fps onto Canvas 2D.
+ * Draws a rigged hierarchical 2D geometric vector puppet (hips -> spine/torso -> neck/head,
+ * parent-child shoulder/elbow/wrist limbs, anticipation squash-and-stretch, strict speaker phoneme
+ * lip-sync vs silent listener gaze/head-tilt reactions) smoothly at 60fps onto Canvas 2D.
  */
+function easeInOutCubic(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+}
+
 export function drawGeometricVectorPuppet(
   ctx: CanvasRenderingContext2D,
   placement: VectorScenePlacement,
@@ -898,7 +903,11 @@ export function drawGeometricVectorPuppet(
   const floorY = H * 0.875 + ((placement.yOffsetPercent ?? 0) / 100) * H;
   const flipDir = placement.flip ? -1 : 1;
 
-  // Compute subtle eye gaze + head turn toward speaker, prop, or movement direction
+  // Strict speaker vs listener state:
+  // Talking ONLY when explicitly marked speaker (never animate open mouth on silent listeners)
+  const isSpeaker = placement.talking === true;
+
+  // Gaze & head orientation target: speaker faces target/audience/prop; silent listener tracks speaker
   let worldTargetDx = flipDir;
   if (typeof placement.lookX === 'number') {
     worldTargetDx = placement.lookX;
@@ -910,39 +919,40 @@ export function drawGeometricVectorPuppet(
     worldTargetDx = 0;
   } else if (placement.lookAt === 'prop' && typeof options?.propAnchorXPercent === 'number') {
     worldTargetDx = Math.sign(options.propAnchorXPercent - (placement.xPercent ?? 0)) || flipDir;
+  } else if (!isSpeaker && typeof options?.speakerXPercent === 'number') {
+    const diff = options.speakerXPercent - (placement.xPercent ?? 0);
+    worldTargetDx = Math.abs(diff) > 2 ? Math.sign(diff) : flipDir;
   } else if (placement.lookAt === 'speaker' && typeof options?.speakerXPercent === 'number') {
     const diff = options.speakerXPercent - (placement.xPercent ?? 0);
     worldTargetDx = Math.abs(diff) > 2 ? Math.sign(diff) : flipDir;
   } else if (pose === 'walking' || placement.lookAt === 'movement') {
     worldTargetDx = flipDir;
-  } else if (!placement.talking && typeof options?.speakerXPercent === 'number') {
-    const diff = options.speakerXPercent - (placement.xPercent ?? 0);
-    if (Math.abs(diff) > 3) worldTargetDx = Math.sign(diff);
   }
-  const localGazeSweep = isPlaying ? Math.sin(sceneElapsed * 1.45 + (placement.xPercent ?? 0) * 0.1) * 0.28 : 0;
-  const localLook = Math.max(-1.1, Math.min(1.1, worldTargetDx * flipDir * 0.72 + localGazeSweep));
 
-  const isSpeaker = placement.talking !== false && (placement.talking === true || Boolean(options?.lipSync));
+  const localGazeSweep = isPlaying ? Math.sin(sceneElapsed * 1.45 + (placement.xPercent ?? 0) * 0.1) * 0.22 : 0;
+  const localLook = Math.max(-1.1, Math.min(1.1, worldTargetDx * flipDir * 0.76 + localGazeSweep));
+
+  // Audio/phoneme mouth amplitude strictly zero for silent listeners
   const amp = isSpeaker
     ? typeof options?.audioAmplitude === 'number' && options.audioAmplitude > 0.02
       ? options.audioAmplitude
       : isPlaying
-      ? 0.25 + 0.55 * Math.abs(Math.sin(sceneElapsed * 13.5))
-      : 0.18
+      ? 0.28 + 0.56 * Math.abs(Math.sin(sceneElapsed * 12.6))
+      : 0.22
     : 0;
 
-  // Ease-out-back anticipation / squash-stretch pop-in during the opening 0.35s
-  const tEnt = isPlaying ? Math.min(1, Math.max(0, sceneElapsed / 0.35)) : 1;
+  // Hierarchical anticipation + easeOutBack entrance squash-and-stretch (0.38s)
+  const tEnt = isPlaying ? Math.min(1, Math.max(0, sceneElapsed / 0.38)) : 1;
   const c1 = 1.70158;
   const c3 = c1 + 1;
   const backEase = tEnt < 1 ? 1 + c3 * Math.pow(tEnt - 1, 3) + c1 * Math.pow(tEnt - 1, 2) : 1;
   const entranceStretchY = tEnt < 1 ? Math.max(0.86, Math.min(1.12, 0.88 + backEase * 0.12)) : 1;
   const entranceSquashX = 2 - entranceStretchY;
 
-  const talkBounce = isPlaying && amp > 0.05 ? -Math.abs(Math.sin(sceneElapsed * 14)) * 5 * amp * charScale : 0;
-  const breathY = isPlaying ? Math.sin(sceneElapsed * 2.5 + anchorX * 0.01) * 3.2 * charScale : 0;
+  const talkBounce = isPlaying && isSpeaker && amp > 0.05 ? -Math.abs(Math.sin(sceneElapsed * 13.5)) * 4.5 * amp * charScale : 0;
+  const breathY = isPlaying ? easeInOutCubic(0.5 + 0.5 * Math.sin(sceneElapsed * 2.2 + anchorX * 0.01)) * 4.2 * charScale : 0;
 
-  // Low-angle feet close-up perspective shot (iconically framed sneakers & ankles)
+  // Low-angle feet close-up shot
   if (pose === 'low-angle-feet') {
     ctx.save();
     ctx.translate(anchorX, H * 0.84);
@@ -950,7 +960,6 @@ export function drawGeometricVectorPuppet(
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    // Huge floor shadow
     ctx.fillStyle = 'rgba(11, 13, 17, 0.26)';
     ctx.beginPath();
     ctx.ellipse(0, 32, 220, 34, 0, 0, Math.PI * 2);
@@ -960,7 +969,6 @@ export function drawGeometricVectorPuppet(
     for (const side of [-1, 1]) {
       const sx = side * 78;
       const sy = side === -1 ? stepOffset : -stepOffset;
-      // Pants cuff receding up
       ctx.strokeStyle = outline;
       ctx.lineWidth = 42;
       ctx.beginPath();
@@ -974,7 +982,6 @@ export function drawGeometricVectorPuppet(
       ctx.lineTo(sx, sy - 20);
       ctx.stroke();
 
-      // Chunky storytime sneaker foreground
       ctx.fillStyle = member.shoeColor || '#f43f5e';
       ctx.strokeStyle = outline;
       ctx.lineWidth = 5;
@@ -993,7 +1000,7 @@ export function drawGeometricVectorPuppet(
     return;
   }
 
-  // Lying-down pose (e.g. on exam table or bed)
+  // Lying-down pose (e.g. exam table or bed)
   if (pose === 'lying-down') {
     ctx.save();
     ctx.translate(anchorX, floorY - 125 * charScale + breathY * 0.4);
@@ -1028,7 +1035,6 @@ export function drawGeometricVectorPuppet(
     ctx.fill();
     ctx.stroke();
 
-    // Head propped up on pillow side
     ctx.translate(-108, -32);
     ctx.rotate(-0.18);
     const headR = 54;
@@ -1041,25 +1047,29 @@ export function drawGeometricVectorPuppet(
     ctx.fill();
     ctx.stroke();
     drawHairFront(ctx, member.hairStyle, member.hairColor, outline, headR, strokeW);
-    // Eyes & mouth
     ctx.fillStyle = outline;
     ctx.beginPath();
     ctx.arc(16 + localLook * 2, -6, 5.5, 0, Math.PI * 2);
     ctx.arc(-8 + localLook * 2, -6, 5.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.beginPath();
-    ctx.arc(6, 20, 8 + amp * 6, 0, Math.PI * (amp > 0.1 ? 2 : 1));
+    if (isSpeaker && amp > 0.14) {
+      ctx.arc(6, 20, 7 + amp * 5, 0, Math.PI * 2);
+    } else {
+      ctx.arc(6, 19, 8, 0.15 * Math.PI, 0.85 * Math.PI);
+    }
     ctx.stroke();
     ctx.restore();
     return;
   }
 
+  // Grounded hierarchical rig root (hips -> legs + torso -> arms + head)
   ctx.save();
   ctx.translate(anchorX, floorY);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // Ground floor shadow (does not flip vertically)
+  // Ground contact floor shadow
   ctx.fillStyle = 'rgba(11, 13, 17, 0.25)';
   ctx.beginPath();
   ctx.ellipse(0, 4 * charScale, (pose === 'sitting' ? 76 : 64) * charScale, 15 * charScale, 0, 0, Math.PI * 2);
@@ -1067,31 +1077,40 @@ export function drawGeometricVectorPuppet(
 
   ctx.scale(flipDir * charScale * entranceSquashX, charScale * entranceStretchY);
 
-  const drawLimb = (
-    x1: number,
-    y1: number,
-    jx: number,
-    jy: number,
-    x2: number,
-    y2: number,
-    w: number,
-    col: string
-  ) => {
+  // Hierarchical 2-segment bone limb helper using shoulder/elbow angle kinematics
+  const drawBoneChain = (
+    originX: number,
+    originY: number,
+    upperAngleRad: number,
+    upperLen: number,
+    forearmBendRad: number,
+    lowerLen: number,
+    width: number,
+    color: string
+  ): { endX: number; endY: number } => {
+    const jx = originX + Math.sin(upperAngleRad) * upperLen;
+    const jy = originY + Math.cos(upperAngleRad) * upperLen;
+    const totalLowerAngle = upperAngleRad + forearmBendRad;
+    const ex = jx + Math.sin(totalLowerAngle) * lowerLen;
+    const ey = jy + Math.cos(totalLowerAngle) * lowerLen;
+
     ctx.strokeStyle = outline;
-    ctx.lineWidth = w + strokeW * 1.9;
+    ctx.lineWidth = width + strokeW * 1.9;
     ctx.beginPath();
-    ctx.moveTo(x1, y1);
+    ctx.moveTo(originX, originY);
     ctx.lineTo(jx, jy);
-    ctx.lineTo(x2, y2);
+    ctx.lineTo(ex, ey);
     ctx.stroke();
 
-    ctx.strokeStyle = col;
-    ctx.lineWidth = w;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
     ctx.beginPath();
-    ctx.moveTo(x1, y1);
+    ctx.moveTo(originX, originY);
     ctx.lineTo(jx, jy);
-    ctx.lineTo(x2, y2);
+    ctx.lineTo(ex, ey);
     ctx.stroke();
+
+    return { endX: ex, endY: ey };
   };
 
   const drawBallHand = (hx: number, hy: number) => {
@@ -1114,7 +1133,6 @@ export function drawGeometricVectorPuppet(
     ctx.stroke();
   };
 
-  // Optional clean stool when sitting
   if (pose === 'sitting') {
     ctx.fillStyle = '#475569';
     ctx.strokeStyle = outline;
@@ -1131,66 +1149,84 @@ export function drawGeometricVectorPuppet(
     ctx.stroke();
   }
 
-  const hipY = pose === 'sitting' ? -98 : -118 + talkBounce;
+  const hipY = pose === 'sitting' ? -98 : -118 + talkBounce * 0.45;
   const walkPhase = pose === 'walking' && isPlaying ? sceneElapsed * 7.5 : 0;
-  const legSwing = pose === 'walking' ? Math.sin(walkPhase) * 34 : 0;
-  const kneeLiftA = pose === 'walking' ? Math.max(0, -Math.cos(walkPhase)) * 18 : 0;
-  const kneeLiftB = pose === 'walking' ? Math.max(0, Math.cos(walkPhase)) * 18 : 0;
 
-  // Back leg & Front leg
+  // Lower-body leg chain anchored to hips
   if (pose === 'sitting') {
-    drawLimb(10, hipY, 46, hipY + 8, 52, -6, 21, member.pantsColor);
-    drawShoe(52, -4);
-    drawLimb(-10, hipY, 26, hipY + 8, 32, -6, 21, member.pantsColor);
-    drawShoe(32, -4);
+    const legR = drawBoneChain(10, hipY, 1.32, 38, -1.28, 72, 21, member.pantsColor);
+    drawShoe(legR.endX, Math.min(-4, legR.endY));
+    const legL = drawBoneChain(-10, hipY, 1.32, 38, -1.28, 72, 21, member.pantsColor);
+    drawShoe(legL.endX, Math.min(-4, legL.endY));
   } else if (pose === 'shocked') {
-    drawLimb(-18, hipY, -34, -58, -28, -4, 21, member.pantsColor);
-    drawLimb(18, hipY, 34, -58, 28, -4, 21, member.pantsColor);
-    drawShoe(-28, -4);
-    drawShoe(28, -4);
+    const legL = drawBoneChain(-18, hipY, -0.26, 62, 0.34, 58, 21, member.pantsColor);
+    const legR = drawBoneChain(18, hipY, 0.26, 62, -0.34, 58, 21, member.pantsColor);
+    drawShoe(legL.endX, -4);
+    drawShoe(legR.endX, -4);
+  } else if (pose === 'walking') {
+    const sw = Math.sin(walkPhase) * 0.56;
+    const kneeBendA = Math.max(0, -Math.cos(walkPhase)) * 0.55;
+    const kneeBendB = Math.max(0, Math.cos(walkPhase)) * 0.55;
+    const legL = drawBoneChain(-16, hipY, -sw, 60, -kneeBendB, 58, 21, member.pantsColor);
+    drawShoe(legL.endX, Math.min(-4, legL.endY));
+    const legR = drawBoneChain(16, hipY, sw, 60, -kneeBendA, 58, 21, member.pantsColor);
+    drawShoe(legR.endX, Math.min(-4, legR.endY));
   } else {
-    drawLimb(-16, hipY, -18 - legSwing * 0.45, -58 - kneeLiftB, -20 - legSwing, -4, 21, member.pantsColor);
-    drawShoe(-20 - legSwing, -4);
-    drawLimb(16, hipY, 18 + legSwing * 0.45, -58 - kneeLiftA, 20 + legSwing, -4, 21, member.pantsColor);
-    drawShoe(20 + legSwing, -4);
+    const legL = drawBoneChain(-16, hipY, -0.05, 58, 0.03, 58, 21, member.pantsColor);
+    drawShoe(legL.endX, -4);
+    const legR = drawBoneChain(16, hipY, 0.05, 58, -0.03, 58, 21, member.pantsColor);
+    drawShoe(legR.endX, -4);
   }
 
-  // Torso (rounded pill with clean shirt accent)
-  const shoulderY = hipY - 96 + (pose === 'sitting' ? 0 : breathY * 0.5);
-  const torsoTopY = shoulderY - 8;
-  const torsoBotY = hipY + 8;
-
-  // Back arm
-  const backArmAngle =
-    pose === 'shocked'
-      ? -2.15
+  // Spine pivot around hips -> subtle torso lean toward action or listener engagement
+  const torsoTiltRad =
+    pose === 'pointing'
+      ? 0.06
+      : pose === 'shocked'
+      ? -0.08
       : pose === 'walking'
-      ? -Math.sin(walkPhase) * 0.55 + 0.25
-      : 0.28 + (isPlaying ? Math.sin(sceneElapsed * 2.1) * 0.06 : 0);
-  const baElbowX = -28 - Math.sin(backArmAngle) * 32;
-  const baElbowY = shoulderY + 12 + Math.cos(backArmAngle) * 34;
-  const baHandX = baElbowX - Math.sin(backArmAngle * 1.1) * 34;
-  const baHandY = baElbowY + Math.cos(backArmAngle * 1.1) * 34;
-  drawLimb(-24, shoulderY + 8, baElbowX, baElbowY, baHandX, baHandY, 17, member.shirtColor);
-  drawBallHand(baHandX, baHandY);
+      ? 0.07
+      : isSpeaker
+      ? Math.sin(sceneElapsed * 3.4) * 0.03
+      : localLook * 0.04;
+
+  ctx.save();
+  ctx.translate(0, hipY + (pose === 'sitting' ? 0 : breathY * 0.45));
+  ctx.rotate(torsoTiltRad);
+
+  const shoulderLocalY = -96;
+  const torsoTopY = shoulderLocalY - 8;
+
+  // Back arm bone chain
+  const backUpperAng =
+    pose === 'shocked'
+      ? -2.35
+      : pose === 'walking'
+      ? -Math.sin(walkPhase) * 0.58 - 0.12
+      : isSpeaker
+      ? -0.22 - (isPlaying ? Math.sin(sceneElapsed * 3.2) * 0.1 : 0)
+      : -0.18 - (isPlaying ? Math.sin(sceneElapsed * 1.9) * 0.04 : 0);
+  const backForeBend = pose === 'shocked' ? 0.32 : isSpeaker ? 0.42 : 0.22;
+  const backHand = drawBoneChain(-26, shoulderLocalY + 8, backUpperAng, 44, backForeBend, 42, 17, member.shirtColor);
+  drawBallHand(backHand.endX, backHand.endY);
 
   // Torso body
   ctx.fillStyle = member.shirtColor;
   ctx.strokeStyle = outline;
   ctx.lineWidth = strokeW;
   ctx.beginPath();
-  ctx.roundRect(-34, torsoTopY, 68, torsoBotY - torsoTopY, 26);
+  ctx.roundRect(-34, torsoTopY, 68, -torsoTopY + 8, 26);
   ctx.fill();
   ctx.stroke();
 
-  // Simple collar detail
+  // Collar
   ctx.fillStyle = member.skinColor;
   ctx.beginPath();
   ctx.arc(0, torsoTopY + 4, 15, 0, Math.PI);
   ctx.fill();
   ctx.stroke();
 
-  // Optional scarf accessory
+  // Scarf accessory
   if (member.accessory === 'scarf') {
     ctx.fillStyle = '#e11d48';
     ctx.beginPath();
@@ -1203,62 +1239,64 @@ export function drawGeometricVectorPuppet(
     ctx.stroke();
   }
 
-  // Front arm (pointing, shocked wave, walking, talking gesture, or idle)
-  let faElbowX = 34;
-  let faElbowY = shoulderY + 48;
-  let faHandX = 40;
-  let faHandY = shoulderY + 88;
-  const gestureWave = isPlaying ? Math.sin(sceneElapsed * 5.2) * (amp > 0.1 ? 16 : 5) : 0;
+  // Front arm hierarchical bone chain (speaking dialogue beats vs calm listener)
+  const gestureWave = isPlaying
+    ? Math.sin(sceneElapsed * (isSpeaker ? 5.6 : 1.9)) * (isSpeaker ? 0.24 : 0.05)
+    : 0;
+  let frontUpperAng = 0.18 + gestureWave * 0.25;
+  let frontForeBend = 0.24;
 
   if (pose === 'pointing') {
-    const rad = ((placement.armAngleDeg ?? -14) * Math.PI) / 180;
-    faElbowX = 28 + Math.cos(rad) * 42;
-    faElbowY = shoulderY + 12 + Math.sin(rad) * 42;
-    faHandX = faElbowX + Math.cos(rad) * 46;
-    faHandY = faElbowY + Math.sin(rad) * 46 + gestureWave * 0.3;
+    const targetRad = (((placement.armAngleDeg ?? -14) - 90) * Math.PI) / 180;
+    frontUpperAng = -targetRad;
+    frontForeBend = 0.12 + gestureWave * 0.35;
   } else if (pose === 'shocked') {
-    faElbowX = 52;
-    faElbowY = shoulderY - 12;
-    faHandX = 64 + Math.sin(sceneElapsed * 18) * 4;
-    faHandY = shoulderY - 56;
+    frontUpperAng = 2.25;
+    frontForeBend = -0.35 + (isPlaying ? Math.sin(sceneElapsed * 16) * 0.08 : 0);
   } else if (pose === 'sitting') {
-    faElbowX = 34;
-    faElbowY = shoulderY + 46;
-    faHandX = 52;
-    faHandY = shoulderY + 72 - gestureWave * 0.4;
+    frontUpperAng = 0.34;
+    frontForeBend = 0.58 - gestureWave * 0.3;
   } else if (pose === 'walking') {
-    const sw = Math.sin(walkPhase) * 34;
-    faElbowX = 28 + sw * 0.45;
-    faElbowY = shoulderY + 46;
-    faHandX = 32 + sw;
-    faHandY = shoulderY + 84;
-  } else if (amp > 0.12) {
-    faElbowX = 42;
-    faElbowY = shoulderY + 44;
-    faHandX = 58;
-    faHandY = shoulderY + 26 - gestureWave;
+    frontUpperAng = Math.sin(walkPhase) * 0.58 + 0.1;
+    frontForeBend = 0.35;
+  } else if (isSpeaker) {
+    // Expressive dialogue gesturing only for the talking character
+    frontUpperAng = 0.32 + Math.sin(sceneElapsed * 4.2) * 0.14;
+    frontForeBend = 1.05 + gestureWave * 1.1;
+  } else {
+    // Silent attentive listener posture
+    frontUpperAng = 0.14;
+    frontForeBend = 0.34 + (isPlaying ? Math.sin(sceneElapsed * 1.8) * 0.04 : 0);
   }
 
-  drawLimb(24, shoulderY + 8, faElbowX, faElbowY, faHandX, faHandY, 17, member.shirtColor);
-  drawBallHand(faHandX, faHandY);
+  const frontHand = drawBoneChain(26, shoulderLocalY + 8, frontUpperAng, 44, frontForeBend, 44, 17, member.shirtColor);
+  drawBallHand(frontHand.endX, frontHand.endY);
 
-  // Spherical Head + Expression + Subtle Eye Gaze & Head Turn
+  // Head child bone pivoted cleanly above neck
   const headR = 54;
-  const headCenterY = shoulderY - headR + 4 + (isPlaying ? Math.sin(sceneElapsed * 2.5) * 2.5 : 0);
-  const headTurnShiftX = localLook * 3.5;
-  const headTilt =
-    ((placement.headTiltDeg ??
-      (expr === 'shocked' ? -6 : expr === 'sad' ? 7 : localLook * 2.2 + Math.sin(sceneElapsed * 1.9) * 2.6)) *
-      Math.PI) /
-    180;
+  const headLocalY = shoulderLocalY - headR + 4 + (isPlaying ? Math.sin(sceneElapsed * 2.4) * 1.8 : 0);
+  const headTurnShiftX = localLook * 3.6;
+  const headNodRad =
+    !isSpeaker && isPlaying
+      ? Math.sin(sceneElapsed * 2.8) * 0.035 // Subtle listener nod
+      : 0;
+  const baseTiltDeg =
+    placement.headTiltDeg ??
+    (expr === 'shocked'
+      ? -5
+      : expr === 'sad'
+      ? 6.5
+      : isSpeaker
+      ? localLook * 2.0 + Math.sin(sceneElapsed * 2.2) * 2.2
+      : localLook * 3.4);
+  const headTilt = (baseTiltDeg * Math.PI) / 180 + headNodRad;
 
   ctx.save();
-  ctx.translate(headTurnShiftX, headCenterY);
+  ctx.translate(headTurnShiftX, headLocalY);
   ctx.rotate(headTilt);
 
   drawHairBackAndCrown(ctx, member.hairStyle, member.hairColor, outline, headR, strokeW);
 
-  // Rounded spherical head with subtle cel highlight
   ctx.fillStyle = member.skinColor;
   ctx.strokeStyle = outline;
   ctx.lineWidth = strokeW;
@@ -1275,21 +1313,19 @@ export function drawGeometricVectorPuppet(
   ctx.stroke();
   ctx.restore();
 
-  // Subtle blushing cheeks
-  if (expr === 'laughing' || expr === 'shocked' || expr === 'talking') {
-    ctx.fillStyle = 'rgba(244, 63, 94, 0.24)';
+  if (expr === 'laughing' || expr === 'shocked' || (isSpeaker && expr === 'talking')) {
+    ctx.fillStyle = 'rgba(244, 63, 94, 0.22)';
     ctx.beginPath();
-    ctx.ellipse(-26 + headTurnShiftX * 0.4, 12, 10, 6, 0, 0, Math.PI * 2);
-    ctx.ellipse(30 + headTurnShiftX * 0.4, 12, 10, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(-26 + headTurnShiftX * 0.35, 12, 10, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(30 + headTurnShiftX * 0.35, 12, 10, 6, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Periodic natural blink
-  const blinkMod = sceneElapsed % 3.4;
-  const isBlinking = isPlaying && expr !== 'shocked' && blinkMod > 3.24;
+  // Natural staggered blink offset per character X position so duo never blinks in robotic unison
+  const blinkPhase = (sceneElapsed + Math.abs((placement.xPercent ?? 0) * 0.045)) % 3.5;
+  const isBlinking = isPlaying && expr !== 'shocked' && blinkPhase > 3.33;
 
-  // Eyes (curved lids, pupil side-eye gaze & expressive squint)
-  const gazeDx = localLook * 3.6;
+  const gazeDx = localLook * 3.8;
   const eyeLx = -11 + localLook * 2.2;
   const eyeRx = 22 + localLook * 2.2;
   ctx.fillStyle = outline;
@@ -1323,7 +1359,6 @@ export function drawGeometricVectorPuppet(
     ctx.stroke();
   } else {
     for (const ex of [eyeLx, eyeRx]) {
-      // Subtle white sclera curve + dark expressive pupil
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
       ctx.ellipse(ex + gazeDx * 0.25, -4, 8.5, 9.2, 0, 0, Math.PI * 2);
@@ -1334,13 +1369,11 @@ export function drawGeometricVectorPuppet(
       ctx.beginPath();
       ctx.ellipse(ex + gazeDx * 0.72, -4, 4.9, 6.8, 0, 0, Math.PI * 2);
       ctx.fill();
-      // Crisp eye highlight shifting with gaze
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
       ctx.arc(ex + gazeDx * 0.8 - 1.3, -6.8, 2.0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Subtle upper eyelid arc for squint/determined acting
       if (expr === 'angry' || expr === 'pointing' || expr === 'sad') {
         ctx.strokeStyle = outline;
         ctx.beginPath();
@@ -1383,7 +1416,6 @@ export function drawGeometricVectorPuppet(
     ctx.stroke();
   }
 
-  // Glasses accessory
   if (member.accessory === 'glasses') {
     ctx.strokeStyle = outline;
     ctx.lineWidth = 3.2;
@@ -1395,48 +1427,81 @@ export function drawGeometricVectorPuppet(
     ctx.stroke();
   }
 
-  // Animated talking mouth lip-flap
+  // Phoneme-driven speaker mouth vs strictly closed attentive listener mouth
   ctx.strokeStyle = outline;
   ctx.lineWidth = Math.max(2.4, 3.4 * charScale);
-  if (expr === 'shocked') {
+  if (isSpeaker && amp > 0.12) {
+    // 4-shape phoneme cadence synced to sceneElapsed + amplitude
+    const phonemeStep = Math.floor(sceneElapsed * 9.5) % 4;
+    if (phonemeStep === 0 && amp < 0.45) {
+      // Narrow wide "eh/ee"
+      ctx.fillStyle = '#7f1d1d';
+      ctx.beginPath();
+      ctx.ellipse(6, 20, 12, 3.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (phonemeStep === 2) {
+      // Rounded "oh/oo"
+      ctx.fillStyle = '#7f1d1d';
+      ctx.beginPath();
+      ctx.ellipse(6, 21, 7.5, 6.5 + Math.min(5, amp * 7), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      // Open "ah/aa" with tongue
+      const openH = 4.5 + Math.min(10.5, amp * 12);
+      ctx.fillStyle = '#7f1d1d';
+      ctx.beginPath();
+      ctx.ellipse(6, 21, 10.5, openH, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f43f5e';
+      ctx.beginPath();
+      ctx.arc(6, 21 + openH * 0.42, 4.8, 0, Math.PI);
+      ctx.fill();
+    }
+  } else if (isSpeaker && expr === 'shocked') {
     ctx.fillStyle = '#7f1d1d';
     ctx.beginPath();
     ctx.ellipse(6, 23, 8.5, 11.5, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-  } else if (amp > 0.16) {
-    const openH = 4 + Math.min(11, amp * 13);
+  } else if (expr === 'shocked') {
+    // Surprised silent listener gasp (tiny "o")
     ctx.fillStyle = '#7f1d1d';
     ctx.beginPath();
-    ctx.ellipse(6, 21, 11, openH, 0, 0, Math.PI * 2);
+    ctx.ellipse(6, 22, 5.2, 6.8, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = '#f43f5e';
-    ctx.beginPath();
-    ctx.arc(6, 21 + openH * 0.4, 5, 0, Math.PI);
-    ctx.fill();
   } else if (expr === 'laughing') {
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(6, 17, 13, 0, Math.PI);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  } else if (expr === 'sad') {
+    if (isSpeaker) {
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(6, 17, 13, 0, Math.PI);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      // Silent cheerful closed-mouth smile
+      ctx.beginPath();
+      ctx.arc(6, 16, 11, 0.1 * Math.PI, 0.9 * Math.PI);
+      ctx.stroke();
+    }
+  } else if (expr === 'sad' || expr === 'angry') {
     ctx.beginPath();
     ctx.arc(6, 27, 10, Math.PI * 1.15, Math.PI * 1.85);
     ctx.stroke();
   } else {
+    // Neutral / listening closed mouth
     ctx.beginPath();
-    ctx.arc(6, 18, 10, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.arc(6, 18, 9.5, 0.18 * Math.PI, 0.82 * Math.PI);
     ctx.stroke();
   }
 
   drawHairFront(ctx, member.hairStyle, member.hairColor, outline, headR, strokeW);
 
-  // Headphones accessory
   if (member.accessory === 'headphones') {
-    ctx.strokeStyle = '#6366f1';
+    ctx.strokeStyle = '#0071E3';
     ctx.lineWidth = 7;
     ctx.beginPath();
     ctx.arc(0, -4, headR + 4, Math.PI * 1.05, Math.PI * 1.95);
@@ -1451,6 +1516,7 @@ export function drawGeometricVectorPuppet(
   }
 
   ctx.restore(); // End head transform
+  ctx.restore(); // End torso spine transform
   ctx.restore(); // End puppet transform
 }
 
@@ -1467,7 +1533,7 @@ export function createDefaultVectorCast(
       skinColor: avatarConfig?.skinColor || '#fde2c8',
       hairColor: avatarConfig?.hairColor || '#1e293b',
       hairStyle: avatarConfig?.hairStyle || 'shaggy',
-      shirtColor: avatarConfig?.outfitPrimary || '#6366f1',
+      shirtColor: avatarConfig?.outfitPrimary || '#0071E3',
       pantsColor: '#1e293b',
       shoeColor: '#f43f5e',
       accessory: avatarConfig?.accessory || 'none',
