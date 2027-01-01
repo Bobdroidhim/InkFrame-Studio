@@ -536,13 +536,13 @@ export function StudioStage({
       {/* Canvas Stage Area */}
       <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4 sm:p-6">
         <div
-          className={`relative aspect-video overflow-hidden rounded-lg border border-[#2a2f3c] bg-[#0c0d10] shadow-2xl transition-all duration-150 ${zoomWidthClass}`}
+          className={`relative aspect-video overflow-hidden rounded-lg bg-[#0c0d10] ring-1 ring-[#2a2f3c] shadow-2xl transition-all duration-150 ${zoomWidthClass}`}
         >
           <canvas
             ref={canvasRef}
             width={STAGE_WIDTH}
             height={STAGE_HEIGHT}
-            className="h-full w-full object-contain"
+            className="block h-full w-full object-cover"
             aria-label="16:9 Animation Stage Preview"
           />
         </div>

@@ -95,6 +95,7 @@ import { predecodeStarterImages } from './components/StudioImage';
 import { ToastHost, ToastItem, ToastVariant } from './components/ToastHost';
 import { applyIFNationDirectorPreset } from './lib/autoDirector';
 import { TabMediaStudio } from './components/TabMediaStudio';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
 const RAIL_ITEMS: Array<{
   id: StudioMode;
@@ -1249,16 +1250,22 @@ export default function App() {
     pushToast({ title: 'Redid last change', variant: 'info' });
   }, [pushToast]);
 
+  const modeRef = useRef(mode);
+  const scenesRef = useRef(story.scenes);
+  const activeSceneIdRef = useRef(activeSceneId);
+  const exportOpenRef = useRef(exportModalOpen);
+  modeRef.current = mode;
+  scenesRef.current = story.scenes;
+  activeSceneIdRef.current = activeSceneId;
+  exportOpenRef.current = exportModalOpen;
+
   // Global keyboard shortcuts (Ctrl+Z / Ctrl+Shift+Z Undo/Redo, plus Timeline Space & ArrowLeft/Right)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const targetEl = e.target as HTMLElement | null;
-      const tag = targetEl?.tagName;
-      const isEditable =
-        tag === 'INPUT' ||
-        tag === 'TEXTAREA' ||
-        tag === 'SELECT' ||
-        Boolean(targetEl?.isContentEditable);
+      const isEditable = Boolean(
+        targetEl?.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]')
+      );
 
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !isEditable) {
         if (e.shiftKey) {
@@ -1273,22 +1280,25 @@ export default function App() {
         return;
       }
 
-      if (mode !== 'timeline' || isEditable) return;
+      if (modeRef.current !== 'timeline' || isEditable || exportOpenRef.current) return;
+      const scenesList = scenesRef.current;
+      if (scenesList.length === 0) return;
+
       if (e.code === 'Space' || e.key === ' ') {
         e.preventDefault();
+        e.stopPropagation();
         setIsPlaying((prev) => !prev);
       } else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
         e.preventDefault();
+        e.stopPropagation();
         const delta = e.code === 'ArrowLeft' ? -1 : 1;
-        const idx = Math.max(
-          0,
-          story.scenes.findIndex((s) => s.id === activeSceneId)
-        );
-        const nextIdx = Math.min(story.scenes.length - 1, Math.max(0, idx + delta));
-        const target = story.scenes[nextIdx];
+        const foundIdx = scenesList.findIndex((s) => s.id === activeSceneIdRef.current);
+        const idx = foundIdx >= 0 ? foundIdx : 0;
+        const nextIdx = Math.min(scenesList.length - 1, Math.max(0, idx + delta));
+        const target = scenesList[nextIdx];
         if (!target) return;
         let start = 0;
-        for (let i = 0; i < nextIdx; i++) start += Math.max(1, story.scenes[i].durationSec);
+        for (let i = 0; i < nextIdx; i++) start += Math.max(1, scenesList[i].durationSec);
         setIsPlaying(false);
         setActiveSceneId(target.id);
         setCurrentTimeSec(start);
@@ -1296,7 +1306,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [mode, story.scenes, activeSceneId, handleUndo, handleRedo]);
+  }, [handleUndo, handleRedo]);
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-[#0b0d11] text-[#f1f5f9]">
@@ -1526,7 +1536,7 @@ export default function App() {
                   autoBgmEnabled={story.autoBgmEnabled !== false}
                   bgmVolume={story.bgmVolume ?? 0.34}
                   bgmMood={story.bgmMood ?? 'dark-piano'}
-                  cinematicBars={story.cinematicBars === true}
+                  cinematicBars={false}
                   autoChapterCards={story.autoChapterCards !== false}
                   autoSpeedLines={story.autoSpeedLines !== false}
                   autoOutroCard={story.autoOutroCard !== false}
@@ -1858,14 +1868,19 @@ export default function App() {
         onToast={pushSimpleToast}
       />
 
-      <ExportVideoModal
-        isOpen={exportModalOpen}
-        onClose={() => setExportModalOpen(false)}
-        project={story}
-        assets={assets}
-        avatarConfig={avatarConfig}
-        onToast={pushSimpleToast}
-      />
+      <ErrorBoundary
+        fallbackTitle="Export Video hit an unexpected error"
+        onReset={() => setExportModalOpen(false)}
+      >
+        <ExportVideoModal
+          isOpen={exportModalOpen}
+          onClose={() => setExportModalOpen(false)}
+          project={story}
+          assets={assets}
+          avatarConfig={avatarConfig}
+          onToast={pushSimpleToast}
+        />
+      </ErrorBoundary>
 
       <SettingsModal
         isOpen={settingsModalOpen}

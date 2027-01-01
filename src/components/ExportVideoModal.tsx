@@ -86,18 +86,71 @@ export function ExportVideoModal({
   const modalRef = useRef<HTMLDivElement | null>(null);
   useModalAccessibility(isOpen, () => !rendering && onClose(), modalRef, rendering);
 
-  const uploadKit = useMemo(() => buildYouTubeUploadKit(project), [project]);
+  const safeScenes = useMemo(() => (Array.isArray(project?.scenes) ? project.scenes : []), [project?.scenes]);
+  const safeTitle = (project?.title ?? '').trim() || 'InkFrame Story';
+  const safeAssets = useMemo(() => (Array.isArray(assets) ? assets : []), [assets]);
+
+  const uploadKit = useMemo(() => {
+    try {
+      return buildYouTubeUploadKit({ ...project, title: safeTitle, scenes: safeScenes });
+    } catch {
+      return {
+        titleIdeas: [safeTitle],
+        description: safeTitle,
+        chaptersText: '',
+        tags: 'animated story, what if story',
+      };
+    }
+  }, [project, safeTitle, safeScenes]);
+
+  const chunkOptions = useMemo(() => {
+    const opts: Array<{ id: string; label: string; startIdx: number; endIdx: number }> = [
+      {
+        id: 'all',
+        label: `Full Timeline (${safeScenes.length} scenes)`,
+        startIdx: 0,
+        endIdx: Math.max(0, safeScenes.length - 1),
+      },
+    ];
+    if (safeScenes.length > 10) {
+      const size = 10;
+      for (let i = 0; i < safeScenes.length; i += size) {
+        const endIdx = Math.min(safeScenes.length - 1, i + size - 1);
+        opts.push({
+          id: `${i}-${endIdx}`,
+          label: `Part ${Math.floor(i / size) + 1} · Scenes ${i + 1}–${endIdx + 1}`,
+          startIdx: i,
+          endIdx,
+        });
+      }
+    }
+    return opts;
+  }, [safeScenes.length]);
 
   useEffect(() => {
     if (!isOpen) return;
-    const hook = project.thumbnailHookText || buildAutoThumbnailHook(project.title);
+    let alive = true;
+    const hook = project?.thumbnailHookText?.trim() || buildAutoThumbnailHook(safeTitle);
     setThumbHook(hook);
     setThumbLoading(true);
-    void renderYouTubeThumbnailDataUrl(project, hook, thumbStyle)
-      .then(setThumbUrl)
-      .catch(() => {})
-      .finally(() => setThumbLoading(false));
-  }, [isOpen, modalTab, project, thumbStyle]);
+    void renderYouTubeThumbnailDataUrl(
+      { ...project, title: safeTitle, scenes: safeScenes },
+      hook,
+      thumbStyle
+    )
+      .then((url) => {
+        if (alive) setThumbUrl(url);
+      })
+      .catch(() => {
+        if (alive) setThumbUrl(safeScenes[0]?.backgroundUrl ?? null);
+      })
+      .finally(() => {
+        if (alive) setThumbLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [isOpen, modalTab, project, safeTitle, safeScenes, thumbStyle]);
 
   if (!isOpen) return null;
 
@@ -111,34 +164,10 @@ export function ExportVideoModal({
     }
   };
 
-  const chunkOptions = useMemo(() => {
-    const opts: Array<{ id: string; label: string; startIdx: number; endIdx: number }> = [
-      {
-        id: 'all',
-        label: `Full Timeline (${project.scenes.length} scenes)`,
-        startIdx: 0,
-        endIdx: Math.max(0, project.scenes.length - 1),
-      },
-    ];
-    if (project.scenes.length > 10) {
-      const size = 10;
-      for (let i = 0; i < project.scenes.length; i += size) {
-        const endIdx = Math.min(project.scenes.length - 1, i + size - 1);
-        opts.push({
-          id: `${i}-${endIdx}`,
-          label: `Part ${Math.floor(i / size) + 1} · Scenes ${i + 1}–${endIdx + 1}`,
-          startIdx: i,
-          endIdx,
-        });
-      }
-    }
-    return opts;
-  }, [project.scenes.length]);
-
   const activeRange = chunkOptions.find((o) => o.id === exportChunk) ?? chunkOptions[0];
-  const rangedScenes = project.scenes.slice(activeRange.startIdx, activeRange.endIdx + 1);
-  const totalSec = rangedScenes.reduce((sum, s) => sum + Math.max(1, s.durationSec), 0);
-  const voiceScenesCount = rangedScenes.filter((s) => Boolean(s.audioUrl)).length;
+  const rangedScenes = safeScenes.slice(activeRange.startIdx, activeRange.endIdx + 1);
+  const totalSec = rangedScenes.reduce((sum, s) => sum + Math.max(1, s?.durationSec || 1), 0);
+  const voiceScenesCount = rangedScenes.filter((s) => Boolean(s?.audioUrl)).length;
 
   const handleDownloadSrt = () => {
     let cursor = 0;
@@ -240,12 +269,13 @@ export function ExportVideoModal({
       const bgFolder = zip.folder('backgrounds');
       const scriptFolder = zip.folder('script');
 
-      for (let i = 0; i < assets.length; i++) {
-        const asset = assets[i];
+      for (let i = 0; i < safeAssets.length; i++) {
+        const asset = safeAssets[i];
+        if (!asset?.url) continue;
         try {
           const resp = await fetch(asset.url);
           const blob = await resp.blob();
-          const safe = asset.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+          const safe = (asset.name || `asset-${i + 1}`).toLowerCase().replace(/[^a-z0-9]+/g, '-');
           const ext = blob.type.includes('jpeg') ? 'jpg' : 'png';
           if (asset.type === 'sprite') {
             spritesFolder?.file(`${String(i + 1).padStart(2, '0')}-${safe}.${ext}`, blob);

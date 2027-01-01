@@ -982,10 +982,10 @@ export function buildLocalStoryBlueprint(
       promptLower.includes('locked') ||
       promptLower.includes('investigat'));
 
-  // Scale scene count & beat pacing cleanly from 1 min up to 80+ mins (12+ unique beats for 1m)
+  // Scale scene count & beat pacing cleanly (1m = 8 crisp beats ~150-165 words / ~60s)
   const targetScenes =
     clampedMin <= 1
-      ? 12
+      ? 8
       : clampedMin <= 5
       ? 16
       : clampedMin <= 10
@@ -1386,7 +1386,7 @@ export function buildLocalStoryBlueprint(
     },
     {
       chapterTitle: 'The Public Expose',
-      expression: 'laughing',
+      expression: 'talking',
       bg: 'bridge-highway',
       camera: 'pan-right',
       characterMotion: 'enter-left',
@@ -1462,7 +1462,7 @@ export function buildLocalStoryBlueprint(
     },
     {
       chapterTitle: 'Sunrise Over the Valley',
-      expression: 'laughing',
+      expression: 'neutral',
       bg: 'cliff-overlook',
       camera: 'pan-right',
       characterMotion: 'enter-right',
@@ -1684,7 +1684,7 @@ export function buildLocalStoryBlueprint(
     },
     {
       chapterTitle: 'The Safe Horizon',
-      expression: 'laughing',
+      expression: 'neutral',
       bg: 'cliff-overlook',
       camera: 'pan-right',
       characterMotion: 'close-up-step-in',
@@ -1834,34 +1834,49 @@ export function buildLocalStoryBlueprint(
     const isGod = beat.expression === 'god-mode' || Boolean(beat.powerAura);
 
     // Dynamically personalize narration around the chosen Video Title & Hero Name
-    let customNarration = beat.text;
-    const shortHook = truncateWordSafe(hookCore, 72);
+    // Keep 1m offline builds tight (~150-165 words total / ~60s natural pacing) and never slice prompts mid-phrase
+    const firstSentence = (beat.text.split(/(?<=[.!?])\s+/)[0] || beat.text).trim();
+    const compactBeat = clampedMin <= 1 ? firstSentence : beat.text;
+    let customNarration = compactBeat;
+    const fullHook = hookCore.trim() || cleanTitle.replace(/[?.!]+$/, '').trim();
     if (idx === 0) {
-      customNarration = `Imagine this: ${hookCore}. Everybody calls you ${name}, and until today you swore your life was as ordinary as everyone else's.`;
+      customNarration = `Imagine this: ${fullHook}. Everyone thought ${name} was completely ordinary—until tonight.`;
     } else if (idx === 2) {
-      customNarration = `${beat.text} One question hangs in the air: "${safeTitleQuote}" Your pulse spikes, and in that moment there is no turning back.`;
+      customNarration = `${compactBeat} One question hangs in the air: "${safeTitleQuote}"`;
     } else if (idx === Math.floor(targetScenes * 0.55)) {
-      customNarration = `${beat.text} Still ringing in ${name}'s mind is "${shortHook}"—and nobody can stop what comes next.`;
+      customNarration = `${compactBeat} And "${fullHook}" changes everything from here.`;
     } else if (usedSoFar > 1) {
       const ext = cycleContinuations[(idx + usedSoFar) % cycleContinuations.length];
-      customNarration = `${ext} ${beat.text}`;
-    } else if (targetScenes > beats.length && idx % 3 === 1 && shortHook) {
-      customNarration = `${beat.text} Every second pushes ${name} deeper into "${shortHook}".`;
+      customNarration = `${ext} ${compactBeat}`;
+    } else if (targetScenes > beats.length && idx % 3 === 1 && fullHook) {
+      customNarration = `${compactBeat} Every second pushes ${name} deeper into "${fullHook}".`;
     }
 
-    // Pace narration naturally (~145 words per minute) instead of stretching sparse lines across 20m
+    // Pace narration naturally (~155 words per minute) instead of stretching sparse lines across minutes
     const wordCount = customNarration.trim().split(/\s+/).filter(Boolean).length;
-    const naturalDur = Math.max(4.0, Math.round(((wordCount / 145) * 60) * 10) / 10);
+    const naturalDur = Math.max(4.0, Math.round(((wordCount / 155) * 60) * 10) / 10);
     const sceneDur =
-      targetTotalSec <= targetScenes * 16
+      clampedMin <= 1
+        ? naturalDur
+        : targetTotalSec <= targetScenes * 16
         ? idx === targetScenes - 1
           ? Math.max(4.2, Math.round((naturalDur * 1.08) * 10) / 10)
           : Math.min(22, Math.max(4.0, Math.round(((naturalDur + Math.min(avgSecPerScene, naturalDur * 1.25)) / 2) * 10) / 10))
         : Math.min(24, naturalDur);
     runningSec += sceneDur;
 
-    const matchedBg = matchDayNightBackground(customNarration, beat.bg);
-    const matchedExpr = sanitizeExpressionBySentiment(customNarration, beat.expression);
+    const isEnding = idx === targetScenes - 1;
+    let matchedBg = matchDayNightBackground(customNarration, beat.bg);
+    const hasStormWords = /\b(storm|thunder|lightning|rain|hurricane|flood|pouring)\b/i.test(customNarration);
+    if (isEnding && matchedBg === 'stormy-sky' && !hasStormWords) {
+      matchedBg = isMoneyDrama ? 'suburban-street' : 'bridge-highway';
+    }
+    let matchedExpr = sanitizeExpressionBySentiment(customNarration, beat.expression);
+    if (isEnding && matchedExpr === 'laughing') {
+      matchedExpr = 'talking';
+    }
+    const matchedMood: SceneMoodId =
+      isEnding && beat.mood === 'storm' && !hasStormWords ? 'calm' : beat.mood;
 
     // Exact matching background artwork per scene location (instant SVG or starter image)
     const imageUrl = resolveBackgroundUrl(matchedBg);
@@ -1886,8 +1901,8 @@ export function buildLocalStoryBlueprint(
       lipSync: false,
       cameraNote: `${actLabels[actIdx]} · ${beat.cameraNote}`,
       powerAura: isGod,
-      visualPrompt: `${beat.visualPrompt}, story theme: ${truncateWordSafe(hookCore, 96)}`,
-      mood: beat.mood,
+      visualPrompt: `${beat.visualPrompt}, story theme: ${fullHook}`,
+      mood: matchedMood,
       transitionType: beat.transition,
       propOrCallout: beat.propOrCallout,
       sfxCue: beat.sfxCue || 'whoosh',
