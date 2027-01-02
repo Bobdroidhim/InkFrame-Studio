@@ -214,7 +214,7 @@ function buildLocalVectorBible(
 
   if (/school|class|teacher|exam|student/.test(lower)) {
     baseCast[2].name = 'Mr. Sterling';
-  } else if (/office|boss|job|company|billion/.test(lower)) {
+  } else if (/office|boss|ceo|exec|manager|job|company|billion/.test(lower)) {
     baseCast[2].name = 'Director Hale';
   }
 
@@ -227,7 +227,7 @@ function buildLocalVectorBible(
     {
       id: 'hallway-school',
       name: 'Main Hallway',
-      description: 'Bright school/building corridor with chalkboard and clock',
+      description: 'Bright building corridor with doors, lockers, and wall signs',
     },
     {
       id: 'exam-room',
@@ -282,7 +282,7 @@ function inferTopicProfile(prompt: string): {
     return { kind: 'money', keyProp: 'briefcase', secondaryProp: 'money-bag', thirdProp: 'laptop', actionNoun: 'ledger audit' };
   }
   if (/sunrise|planet|cathedral|memory|magic|curse|world|superpower|doctor|clinic|sleep|dream|fly|invisible|mind|lie/.test(lower)) {
-    return { kind: 'power', keyProp: 'note', secondaryProp: 'megaphone', thirdProp: 'laptop', actionNoun: 'strange countdown' };
+    return { kind: 'power', keyProp: 'note', secondaryProp: 'megaphone', thirdProp: 'laptop', actionNoun: 'sudden twist' };
   }
   if (/phone|app|ai|robot|game|screen|hacker|wifi|internet|video/.test(lower)) {
     return { kind: 'tech', keyProp: 'laptop', secondaryProp: 'phone', thirdProp: 'note', actionNoun: 'glitch alert' };
@@ -348,7 +348,7 @@ function inferSmartFraming(params: {
 
 function summarizePromptPreservingEnd(raw: string, maxLen = 148): string {
   const clean = raw.replace(/^what if\s+/i, '').replace(/\s+/g, ' ').replace(/[?.!]+$/, '').trim();
-  if (!clean) return 'every memory has a hidden timer before sunrise';
+  if (!clean) return 'one ordinary moment flips your entire day upside down';
   if (clean.length <= maxLen) return clean;
   // Keep both opening hook and final clause so critical ending nouns (e.g. "before sunrise...") are never lost
   const sentences = clean.split(/(?<=[.!?])\s+/).filter(Boolean);
@@ -402,7 +402,7 @@ function buildLocalVectorBatch(params: {
     sfx: 'whoosh' | 'boom' | 'rain' | 'spark' | 'none';
   }> = [
     {
-      title: 'Countdown Before Sunrise',
+      title: 'The Opening Twist',
       narration: `${fullHookTopic.charAt(0).toUpperCase()}${fullHookTopic.slice(1)} — and everyone overlooked ${heroName} until right now.`,
       pose: 'shocked',
       prop: topic.secondaryProp,
@@ -415,7 +415,7 @@ function buildLocalVectorBatch(params: {
     },
     {
       title: 'Quick Reality Check',
-      narration: `You blink twice and grip the evidence tight, hoping nobody else in the room notices yet.`,
+      narration: `You blink twice and scan the room carefully, hoping nobody else noticed what just happened.`,
       pose: 'pointing',
       otherPose: 'standing',
       otherCast: friend,
@@ -429,8 +429,8 @@ function buildLocalVectorBatch(params: {
       sfx: 'whoosh',
     },
     {
-      title: 'Overhearing the Warning',
-      narration: `${friendName} leans close and whispers that the whole district already knows your timer is ticking.`,
+      title: 'Whispered Reaction',
+      narration: `${friendName} leans close and whispers that people nearby are already talking about that slip-up.`,
       pose: 'standing',
       otherPose: 'pointing',
       otherCast: friend,
@@ -445,8 +445,8 @@ function buildLocalVectorBatch(params: {
       sfx: 'whoosh',
     },
     {
-      title: 'Racing the Clock',
-      narration: `Every footstep echoes across the floor while you sprint toward the only door still open.`,
+      title: 'No Time to Hesitate',
+      narration: `Every footstep echoes across the floor while you hurry toward the nearest open exit.`,
       pose: 'low-angle-feet',
       prop: 'none',
       framing: 'low-angle',
@@ -456,8 +456,8 @@ function buildLocalVectorBatch(params: {
       sfx: 'whoosh',
     },
     {
-      title: 'Blocked at the Threshold',
-      narration: `${authorityName} steps straight across your path and demands to know how you unlocked this.`,
+      title: 'Blocked at the Door',
+      narration: `${authorityName} steps straight across your path and demands to know what you are doing in here.`,
       pose: 'standing',
       otherPose: 'pointing',
       otherCast: authority,
@@ -472,20 +472,20 @@ function buildLocalVectorBatch(params: {
       sfx: 'spark',
     },
     {
-      title: 'Sudden Red Alert',
-      narration: `Your stomach drops the exact second a crimson warning timer flashes zero days left.`,
+      title: 'Awkward Realization',
+      narration: `Your stomach drops the exact second you realize this whole misunderstanding just got ten times worse.`,
       pose: 'shocked',
       prop: topic.thirdProp,
       framing: 'prop-insert',
       camera: 'shake',
       expr: 'angry',
       lookAt: 'prop',
-      callout: 'RED ALERT!',
+      callout: 'OH NO...',
       sfx: 'boom',
     },
     {
       title: 'Sketching Plan B',
-      narration: `You huddle behind cover and map out a risky last-minute countermove before dawn arrives.`,
+      narration: `You step aside for a moment and piece together a risky last-second save on the spot.`,
       pose: 'sitting',
       otherPose: 'standing',
       otherCast: friend,
@@ -500,8 +500,8 @@ function buildLocalVectorBatch(params: {
       sfx: 'spark',
     },
     {
-      title: 'Testing the Signal',
-      narration: `One tiny test rings way too loud and echoes through every corridor at once.`,
+      title: 'Testing the Plan',
+      narration: `Your first cover story rings way too awkward and draws every single eye straight toward you.`,
       pose: 'pointing',
       prop: topic.secondaryProp,
       framing: 'close-up',
@@ -513,7 +513,7 @@ function buildLocalVectorBatch(params: {
     },
     {
       title: 'Face-to-Face Standoff',
-      narration: `${authorityName} locks eyes with you across the room, waiting for one honest answer.`,
+      narration: `${authorityName} locks eyes with you across the room, waiting for one honest explanation.`,
       pose: 'standing',
       otherPose: 'pointing',
       otherCast: authority,
@@ -527,8 +527,8 @@ function buildLocalVectorBatch(params: {
       sfx: 'whoosh',
     },
     {
-      title: 'Sprint to the Horizon',
-      narration: `Instead of freezing up, ${heroName} bursts through the double doors with seconds remaining.`,
+      title: 'Bold Move Forward',
+      narration: `Instead of freezing up, ${heroName} takes a steady breath and walks straight through the doorway.`,
       pose: 'walking',
       prop: topic.keyProp,
       framing: 'wide',
@@ -539,7 +539,7 @@ function buildLocalVectorBatch(params: {
     },
     {
       title: 'Unlikely Breakthrough',
-      narration: `Right when every exit locks shut, one hidden clause flips the entire system in your favor.`,
+      narration: `Right when things look completely doomed, one lucky detail flips the whole room in your favor.`,
       pose: 'pointing',
       otherPose: 'shocked',
       otherCast: friend,
@@ -555,7 +555,7 @@ function buildLocalVectorBatch(params: {
     },
     {
       title: 'After the Turning Point',
-      narration: `You catch your breath as the first light clears the sky and everything finally makes sense.`,
+      narration: `You finally catch your breath as the awkward tension clears and everyone laughs it off.`,
       pose: 'standing',
       otherPose: 'standing',
       otherCast: friend,
@@ -569,8 +569,8 @@ function buildLocalVectorBatch(params: {
       sfx: 'none',
     },
     {
-      title: 'Incoming Flood of Alerts',
-      narration: `Before morning settles, dozens of messages light up asking how you beat the deadline.`,
+      title: 'Messages Pouring In',
+      narration: `Before long, dozens of messages light up your phone asking how on earth you pulled that off.`,
       pose: 'sitting',
       prop: 'phone',
       framing: 'prop-insert',
@@ -582,7 +582,7 @@ function buildLocalVectorBatch(params: {
     },
     {
       title: 'Final Clue on the Steps',
-      narration: `Stepping outside, you spot one sealed envelope waiting quietly beside your boots.`,
+      narration: `Stepping back outside, you spot one unexpected detail waiting quietly right in front of you.`,
       pose: 'low-angle-feet',
       prop: 'note',
       framing: 'low-angle',
@@ -594,7 +594,7 @@ function buildLocalVectorBatch(params: {
     },
     {
       title: 'Counting the Cost',
-      narration: `Between the cleanup and the stakes, tomorrow clearly demands a sharper set of rules.`,
+      narration: `After all that chaos, one thing is obvious—tomorrow calls for a much smarter playbook.`,
       pose: 'sitting',
       otherPose: 'standing',
       otherCast: authority,
@@ -609,7 +609,7 @@ function buildLocalVectorBatch(params: {
     },
     {
       title: 'Rule Number One',
-      narration: `From today onward, you read every hidden line before anyone else sets the clock.`,
+      narration: `From today onward, you double-check every sign on the door before stepping into any new room.`,
       pose: 'pointing',
       prop: 'briefcase',
       framing: 'medium',
@@ -623,9 +623,9 @@ function buildLocalVectorBatch(params: {
 
   const cyclePrefixes = [
     '',
-    'Hours later, the ripple reaches deeper: ',
+    'Moments later, the ripple reaches deeper: ',
     'Before the dust even settles, ',
-    'On the third turn of the clock, ',
+    'In the very next twist, ',
   ];
 
   const out: RawVectorSceneSpec[] = [];
@@ -639,9 +639,9 @@ function buildLocalVectorBatch(params: {
 
     let narration = template.narration;
     if (isFirst) {
-      narration = `What if ${fullHookTopic}? At midnight you freeze—until the final countdown starts.`;
+      narration = `What if ${fullHookTopic}? You freeze for one split second—and everything spirals from there.`;
     } else if (isLast) {
-      narration = `By sunrise, ${heroName} turns the impossible deadline into a whole new beginning.`;
+      narration = `In the end, ${heroName} turns an unbelievable mistake into a comeback nobody forgets.`;
     } else if (cycle > 0) {
       const prefix = cyclePrefixes[cycle % cyclePrefixes.length];
       narration = `${prefix}${narration.charAt(0).toLowerCase()}${narration.slice(1)}`;
@@ -679,9 +679,9 @@ function buildLocalVectorBatch(params: {
 
     out.push({
       chapterTitle: isFirst
-        ? 'Countdown Before Sunrise'
+        ? 'The Opening Twist'
         : isLast
-        ? 'Dawn After the Deadline'
+        ? 'The Aftermath'
         : cycle > 0
         ? `${template.title} · Pt ${cycle + 1}`
         : template.title,

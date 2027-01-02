@@ -245,7 +245,7 @@ export function StudioStage({
   const lastRafTimeRef = useRef<number>(currentTimeSec);
 
   const hasBakedAudio = scenes.some((s) => Boolean(s.audioUrl));
-  const totalDuration = scenes.reduce((sum, s) => sum + Math.max(1, s.durationSec), 0);
+  const totalDuration = scenes.reduce((sum, s) => sum + Math.max(1, Number(s.durationSec) || 1), 0);
 
   // Determine active scene & local progress from currentTimeSec
   const resolveSceneAtTime = (t: number) => {
@@ -253,7 +253,7 @@ export function StudioStage({
     if (!isPlaying && activeSceneId) {
       let cursor = 0;
       for (let i = 0; i < scenes.length; i++) {
-        const dur = Math.max(1, scenes[i].durationSec);
+        const dur = Math.max(1, Number(scenes[i].durationSec) || 1);
         if (scenes[i].id === activeSceneId && t >= cursor - 0.05 && t <= cursor + dur + 0.05) {
           return {
             scene: scenes[i],
@@ -267,7 +267,7 @@ export function StudioStage({
     }
     let cursor = 0;
     for (let i = 0; i < scenes.length; i++) {
-      const dur = Math.max(1, scenes[i].durationSec);
+      const dur = Math.max(1, Number(scenes[i].durationSec) || 1);
       if (t < cursor + dur || i === scenes.length - 1) {
         return {
           scene: scenes[i],

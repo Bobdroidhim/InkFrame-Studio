@@ -1896,7 +1896,7 @@ export function buildLocalStoryBlueprint(
     `Behind closed doors, whispers start turning into real decisions nobody can undo.`,
     `Taking a slow breath, ${name} weighs the risk of staying silent against telling the whole truth.`,
     `What felt like a simple moment minutes ago now changes who can actually be trusted.`,
-    `With the clock still ticking, one more unexpected detail flips the entire room upside down.`,
+    `Just when things seem settled, one more unexpected detail flips the entire room upside down.`,
   ];
 
   const pickedIndices = new Set<number>();
@@ -1949,7 +1949,7 @@ export function buildLocalStoryBlueprint(
     if (idx === 0) {
       customNarration = /sunrise/i.test(fullHook)
         ? `Imagine this: ${fullHook}. Everyone overlooked ${name}—until right now.`
-        : `Imagine this: ${fullHook}. Every sunrise felt ordinary to ${name}—until right now.`;
+        : `Imagine this: ${fullHook}. Everything felt completely ordinary to ${name}—until right now.`;
     } else if (idx === 2 && clampedMin > 1) {
       customNarration = `${compactBeat} One question hangs in the air: "${safeTitleQuote}"`;
     } else if (idx === Math.floor(targetScenes * 0.55) && clampedMin > 1) {

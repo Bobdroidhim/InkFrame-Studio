@@ -515,27 +515,27 @@ export function buildLocalStructuredBeatPlan(params: {
     sfx: AutoBuildBeat['sfxCue'];
   }> = [
     {
-      text: `You double-check the news feed to be sure ${topicWords.slice(0, 72)} isn't a prank.`,
+      text: `You replay the moment twice in your head to be sure ${topicWords.slice(0, 72)} isn't a prank.`,
       pose: 'shocked',
       cam: 'close-up',
       callout: 'NOT A PRANK',
       sfx: 'boom',
     },
     {
-      text: `Your closest friend tries to test the new rule out loud and immediately regrets it.`,
+      text: `Your closest friend tries to test the new reality out loud and immediately regrets it.`,
       pose: 'talking',
       cam: 'medium',
       callout: 'BAD IDEA',
       sfx: 'whoosh',
     },
     {
-      text: `By midday, the whole street rearranges itself around ${cleanHero}'s strange new reality.`,
+      text: `Before long, everyone nearby seems caught up in ${cleanHero}'s strange new situation.`,
       pose: 'neutral',
       cam: 'wide',
       sfx: 'whoosh',
     },
     {
-      text: `Someone slides a handwritten warning across the desk before you can say another word.`,
+      text: `Someone slides a handwritten note across the desk before you can say another word.`,
       pose: 'pointing',
       cam: 'punch-zoom',
       callout: 'READ THIS',
@@ -555,14 +555,14 @@ export function buildLocalStructuredBeatPlan(params: {
       sfx: 'spark',
     },
     {
-      text: `A rival steps into the doorway demanding proof before the clock hits zero.`,
+      text: `Someone steps right into the doorway demanding an honest explanation on the spot.`,
       pose: 'angry',
       cam: 'subtle-shake',
-      callout: 'FINAL DEMAND',
+      callout: 'EXPLAIN NOW',
       sfx: 'boom',
     },
     {
-      text: `You stop running and lay out the boldest plan you have ever tried on the spot.`,
+      text: `You stop overthinking and lay out the boldest plan you have ever tried on the spot.`,
       pose: 'talking',
       cam: 'medium',
       sfx: 'whoosh',
@@ -575,7 +575,7 @@ export function buildLocalStructuredBeatPlan(params: {
       sfx: 'rain',
     },
     {
-      text: `Against every odd, the twist flips in your favor right as the final warning chimes.`,
+      text: `Against every odd, the twist flips in your favor right at the decisive moment.`,
       pose: 'laughing',
       cam: 'wide',
       callout: 'PLOT TWIST',

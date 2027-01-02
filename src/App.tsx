@@ -1366,7 +1366,7 @@ export default function App() {
       }
       return Boolean(
         typeof el.closest === 'function' &&
-          el.closest('textarea, select, [contenteditable="true"], [contenteditable=""]')
+          el.closest('textarea, select, [contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"]')
       );
     };
 
@@ -1383,7 +1383,7 @@ export default function App() {
       const activeEl = document.activeElement;
       const isTextFocused = isTextInputElement(targetEl) || isTextInputElement(activeEl);
 
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !isTextFocused) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !isTextFocused && !anyModalOpenRef.current) {
         if (e.shiftKey) {
           if (historyFutureRef.current.length > 0) {
             e.preventDefault();
@@ -1417,7 +1417,7 @@ export default function App() {
         if (isElementLike(activeEl) && isRangeInputElement(activeEl)) {
           activeEl.blur();
         }
-        const totalDur = scenesList.reduce((acc, s) => acc + Math.max(1, s.durationSec), 0);
+        const totalDur = scenesList.reduce((acc, s) => acc + Math.max(1, Number(s.durationSec) || 1), 0);
         if (currentTimeRef.current >= Math.max(0, totalDur - 0.1)) {
           currentTimeRef.current = 0;
           setCurrentTimeSec(0);
@@ -1435,14 +1435,14 @@ export default function App() {
           const target = scenesList[nextIdx];
           if (!target) return;
           let start = 0;
-          for (let i = 0; i < nextIdx; i++) start += Math.max(1, scenesList[i].durationSec);
+          for (let i = 0; i < nextIdx; i++) start += Math.max(1, Number(scenesList[i].durationSec) || 1);
           setIsPlaying(false);
           activeSceneIdRef.current = target.id;
           currentTimeRef.current = start;
           setActiveSceneId(target.id);
           setCurrentTimeSec(start);
         } else {
-          const totalDur = scenesList.reduce((acc, s) => acc + Math.max(1, s.durationSec), 0);
+          const totalDur = scenesList.reduce((acc, s) => acc + Math.max(1, Number(s.durationSec) || 1), 0);
           const nextSec = Math.max(
             0,
             Math.min(Math.max(0, totalDur - 0.05), currentTimeRef.current + dir * 2)
@@ -1451,7 +1451,7 @@ export default function App() {
           setCurrentTimeSec(nextSec);
           let cursor = 0;
           for (let i = 0; i < scenesList.length; i++) {
-            const dur = Math.max(1, scenesList[i].durationSec);
+            const dur = Math.max(1, Number(scenesList[i].durationSec) || 1);
             if (nextSec < cursor + dur || i === scenesList.length - 1) {
               activeSceneIdRef.current = scenesList[i].id;
               setActiveSceneId(scenesList[i].id);
@@ -2076,7 +2076,10 @@ export default function App() {
               type="button"
               role="tab"
               aria-selected={active}
-              onClick={() => setMode(item.id)}
+              onClick={() => {
+                setMode(item.id);
+                if (item.id !== 'timeline') setIsPlaying(false);
+              }}
               className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 px-0.5 py-1 text-[9.5px] font-medium ${
                 active ? 'text-white' : 'text-[#9ca3af]'
               }`}

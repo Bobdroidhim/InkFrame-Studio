@@ -700,13 +700,6 @@ export function IntroLandingScreen({
             <button
               type="button"
               onClick={onEnterStudio}
-              className="studio-btn whitespace-nowrap rounded-full border border-white/[0.14] bg-white/[0.06] px-3.5 py-1.5 text-[12px] font-medium text-[#F5F5F7] hover:border-white/[0.28] hover:bg-white/[0.12]"
-            >
-              Skip Intro
-            </button>
-            <button
-              type="button"
-              onClick={onEnterStudio}
               className="studio-btn whitespace-nowrap rounded-full bg-[#0071E3] px-4 py-1.5 text-[12px] font-medium text-white hover:bg-[#0077ED]"
             >
               Launch Studio
