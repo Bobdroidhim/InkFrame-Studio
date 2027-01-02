@@ -53,6 +53,7 @@ import { maskApiKey, testKeyAndModelPing } from '../lib/keyTester';
 import { fetchOpenRouterModels } from '../lib/providers';
 import { FEATURED_OPENROUTER_FREE_MODELS } from '../lib/constants';
 import {
+  ACTIVE_GEMINI_DEFAULTS,
   DEFAULT_GEMINI_TEXT_MODEL,
   DEFAULT_OPENROUTER_FREE_MODEL,
   ModelDirectoryCache,
@@ -1580,6 +1581,47 @@ export function AccountVaultModal({
                     Save Key
                   </button>
                 </div>
+
+                {/* Gemini quick free-tier model selector (including Gemini Helium) */}
+                {newProvider === 'gemini' && (
+                  <div className="space-y-1.5 rounded-lg border border-white/[0.08] bg-[#0B0B0D] p-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[10.5px] font-medium text-[#a1a1aa]">
+                        Gemini Model (Free AI Studio key works within Google rate limits)
+                      </span>
+                      <span className="font-mono text-[10px] text-[#2997ff]">
+                        {newTextModel || settings.geminiTextModel || DEFAULT_GEMINI_TEXT_MODEL}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {ACTIVE_GEMINI_DEFAULTS.map((gm) => {
+                        const activeChoice =
+                          (newTextModel || settings.geminiTextModel || DEFAULT_GEMINI_TEXT_MODEL) ===
+                          gm.id;
+                        return (
+                          <button
+                            key={gm.id}
+                            type="button"
+                            onClick={() => {
+                              setNewTextModel(gm.id);
+                              setPendingModelSelection({ provider: 'gemini', modelId: gm.id });
+                              if (savedProviders.gemini) {
+                                onSettingsChange({ ...settings, geminiTextModel: gm.id });
+                              }
+                            }}
+                            className={`rounded-full border px-2.5 py-0.5 font-mono text-[10.5px] transition-colors ${
+                              activeChoice
+                                ? 'border-[#0071E3] bg-[#0071E3]/20 text-[#F5F5F7]'
+                                : 'border-white/[0.12] bg-[#111114] text-[#86868B] hover:border-white/[0.24] hover:text-[#F5F5F7]'
+                            }`}
+                          >
+                            {gm.id}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 {/* Optional OpenRouter searchable picker + custom model ID */}
                 {newProvider === 'openrouter' && (

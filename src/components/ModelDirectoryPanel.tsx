@@ -337,6 +337,34 @@ export function ModelDirectoryPanel({
       )}
 
       {/* Provider-Specific Notes */}
+      {filter === 'google' && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.12] bg-[#0B0B0D] px-3.5 py-2.5 text-[11px] text-[#86868B]">
+          <span>
+            Google AI Studio returns all <span className="font-mono text-[#F5F5F7]">/v1beta/models</span> on your key (Google&apos;s list endpoint does not return per-key free vs. paid quota). Known free-tier models including <strong className="font-medium text-[#F5F5F7]">Gemini Helium</strong> &amp; <strong className="font-medium text-[#F5F5F7]">Hydrogen</strong> are marked FREE; other new releases show Check Tier.
+          </span>
+          <div className="flex items-center gap-2">
+            <a
+              href={PROVIDER_DASHBOARD_LINKS.gemini.keysUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-7 items-center gap-1 rounded-full border border-white/[0.12] bg-[#111114] px-2.5 text-[11px] font-medium text-[#86868B] hover:border-white/[0.24] hover:text-[#F5F5F7]"
+            >
+              AI Studio Tier &amp; Keys
+              <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
+            </a>
+            {!savedProviders.gemini && (
+              <button
+                type="button"
+                onClick={() => onRequestAddKey('gemini')}
+                className="inline-flex h-7 items-center gap-1 rounded-full border border-white/[0.16] bg-[#111114] px-3 text-[11px] font-medium text-[#F5F5F7] hover:border-white/[0.3]"
+              >
+                <KeyRound className="h-3 w-3" strokeWidth={1.5} />
+                Add Gemini Key
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       {(filter === 'groq' || filter === 'requesty' || filter === 'nvidia') && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.12] bg-[#0B0B0D] px-3.5 py-2.5 text-[11px] text-[#86868B]">
           <span>
@@ -405,7 +433,7 @@ export function ModelDirectoryPanel({
             aria-label="Search models by name, ID, or provider"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search models (openrouter/free, gemini-3.5, gpt-4.1, claude)..."
+            placeholder="Search models (openrouter/free, gemini-helium, gemini-4-hydrogen, gpt-4.1)..."
             className="h-9 w-full rounded-full border border-white/[0.12] bg-[#000000] pl-9 pr-4 text-xs text-[#F5F5F7] placeholder-[#86868B] focus:border-[#0071E3] focus:outline-none"
           />
         </div>

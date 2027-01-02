@@ -140,7 +140,8 @@ export const ACTIVE_GEMINI_DEFAULTS: UnifiedModelEntry[] = [
     supportsImage: false,
     pinned: true,
     createdAt: 1767484800,
-    description: 'Fast experimental Gemini Helium free-tier model for creative direction.',
+    description:
+      'Works with free Google AI Studio keys within rate limits (automatically omits thinking_budget & temperature to avoid HTTP 400).',
   },
 ];
 
@@ -571,9 +572,19 @@ export function loadCachedModelDirectory(): ModelDirectoryCache {
           (m.provider !== 'gemini' || !isRetiredGeminiModel(m.id))
       )
       .map((m) => {
-        if (m.provider !== 'gemini' || m.isFree) return m;
-        if (m.tierStatus) return m;
+        if (m.provider !== 'gemini') return m;
         const explicitPaid = /pro-paid|ultra/i.test(m.id);
+        const freeMatch = /flash|lite|hydrogen|helium/i.test(`${m.id} ${m.name || ''}`) && !explicitPaid;
+        if (freeMatch) {
+          return {
+            ...m,
+            isFree: true,
+            tierStatus: 'free' as const,
+            promptPricePerM: 0,
+            completionPricePerM: 0,
+          };
+        }
+        if (m.isFree || m.tierStatus) return m;
         return {
           ...m,
           tierStatus: (explicitPaid ? 'paid' : 'unknown') as 'paid' | 'unknown',
@@ -630,7 +641,19 @@ function mergePinnedDefaults(models: UnifiedModelEntry[]): UnifiedModelEntry[] {
   for (const def of ACTIVE_GEMINI_DEFAULTS) {
     const k = `gemini:${def.id}`;
     const existing = byKey.get(k);
-    byKey.set(k, existing ? { ...existing, pinned: true } : def);
+    byKey.set(
+      k,
+      existing
+        ? {
+            ...existing,
+            pinned: true,
+            isFree: true,
+            tierStatus: 'free',
+            promptPricePerM: 0,
+            completionPricePerM: 0,
+          }
+        : def
+    );
   }
   for (const def of DEFAULT_OPENROUTER_MODELS) {
     const k = `openrouter:${def.id}`;
@@ -795,8 +818,9 @@ export async function fetchLiveGeminiDirectory(apiKey: string): Promise<UnifiedM
     })
     .map((m) => {
       const cleanId = (m.name || '').replace(/^models\//i, '').trim();
+      const labelHaystack = `${cleanId} ${m.displayName || ''}`;
       const isExplicitlyPaid = /pro-paid|ultra/i.test(cleanId);
-      const isFlashFreeTier = /flash|lite|hydrogen|helium/i.test(cleanId) && !isExplicitlyPaid;
+      const isFlashFreeTier = /flash|lite|hydrogen|helium/i.test(labelHaystack) && !isExplicitlyPaid;
       const tierStatus: 'free' | 'paid' | 'unknown' = isFlashFreeTier
         ? 'free'
         : isExplicitlyPaid
