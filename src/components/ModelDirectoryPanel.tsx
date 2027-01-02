@@ -171,7 +171,7 @@ export function ModelDirectoryPanel({
     const q = search.trim().toLowerCase();
     const list = directory.models.filter((m) => {
       if (filter === 'free' && !m.isFree) return false;
-      if (filter === 'paid' && m.isFree) return false;
+      if (filter === 'paid' && (m.isFree || m.tierStatus === 'unknown')) return false;
       if (filter === 'google' && m.provider !== 'gemini') return false;
       if (filter === 'openrouter' && m.provider !== 'openrouter') return false;
       if (filter === 'groq' && m.provider !== 'groq') return false;
@@ -250,7 +250,7 @@ export function ModelDirectoryPanel({
   const selectedIsPaid = Boolean(
     activeTextProvider === 'openai' ||
       activeTextProvider === 'anthropic' ||
-      (activeEntry && !activeEntry.isFree)
+      (activeEntry && !activeEntry.isFree && activeEntry.tierStatus !== 'unknown')
   );
 
   const latestFetchTs = Math.max(
@@ -505,7 +505,7 @@ export function ModelDirectoryPanel({
 
       {/* Clean Model Rows */}
       <div className="overflow-hidden rounded-2xl border border-white/[0.12] bg-[#0B0B0D]">
-        <div className="hidden items-center gap-3 border-b border-white/[0.1] bg-[#111114] px-4 py-2 text-[10px] font-medium uppercase tracking-wider text-[#86868B] md:grid md:grid-cols-[minmax(0,1fr)_96px_80px_124px_68px_168px]">
+        <div className="hidden items-center gap-3 border-b border-white/[0.1] bg-[#111114] px-4 py-2 text-[10px] font-medium uppercase tracking-wider text-[#86868B] md:grid md:grid-cols-[minmax(0,1fr)_96px_92px_124px_68px_168px]">
           <span>Model</span>
           <span>Provider</span>
           <span>Tier</span>
@@ -533,7 +533,7 @@ export function ModelDirectoryPanel({
               return (
                 <div
                   key={`${model.provider}:${model.id}`}
-                  className={`grid grid-cols-1 items-center gap-2 px-4 py-3 transition-colors md:grid-cols-[minmax(0,1fr)_96px_80px_124px_68px_168px] md:gap-3 ${
+                  className={`grid grid-cols-1 items-center gap-2 px-4 py-3 transition-colors md:grid-cols-[minmax(0,1fr)_96px_92px_124px_68px_168px] md:gap-3 ${
                     isSelected ? 'bg-[#0071E3]/[0.12]' : 'hover:bg-white/[0.03]'
                   }`}
                 >
@@ -559,10 +559,18 @@ export function ModelDirectoryPanel({
                       className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-medium ${
                         model.isFree
                           ? 'bg-[#0071E3]/15 text-[#2997ff]'
+                          : model.tierStatus === 'unknown'
+                          ? 'border border-white/[0.14] bg-[#111114] text-[#a1a1aa]'
                           : 'border border-white/[0.14] bg-[#111114] text-[#86868B]'
                       }`}
                     >
-                      {isFreeTierProvider ? 'FREE TIER' : model.isFree ? 'FREE' : 'PAID'}
+                      {isFreeTierProvider
+                        ? 'FREE TIER'
+                        : model.isFree
+                        ? 'FREE'
+                        : model.tierStatus === 'unknown'
+                        ? 'Check Tier'
+                        : 'PAID'}
                     </span>
                   </div>
 

@@ -18,6 +18,7 @@ export interface UnifiedModelEntry {
   promptPricePerM: number | null;
   completionPricePerM: number | null;
   isFree: boolean;
+  tierStatus?: 'free' | 'paid' | 'unknown';
   supportsImage: boolean;
   createdAt?: number;
   pinned?: boolean;
@@ -81,6 +82,12 @@ export function sanitizeGeminiTextModel(modelId?: string): string {
   return clean;
 }
 
+export function isConfirmedStandardGeminiConfigModel(modelId?: string): boolean {
+  const clean = (modelId || '').trim().replace(/^models\//i, '');
+  if (!clean || /helium/i.test(clean)) return false;
+  return /^gemini-(?:3\.5|3\.8|4-hydrogen)/i.test(clean);
+}
+
 export const ACTIVE_GEMINI_DEFAULTS: UnifiedModelEntry[] = [
   {
     id: 'gemini-3.5-flash-lite',
@@ -120,6 +127,19 @@ export const ACTIVE_GEMINI_DEFAULTS: UnifiedModelEntry[] = [
     pinned: true,
     createdAt: 1767398400,
     description: 'High-capability Gemini model for complex multi-character scripts.',
+  },
+  {
+    id: 'gemini-helium',
+    name: 'Gemini Helium',
+    provider: 'gemini',
+    contextLength: 1_000_000,
+    promptPricePerM: 0,
+    completionPricePerM: 0,
+    isFree: true,
+    supportsImage: false,
+    pinned: true,
+    createdAt: 1767484800,
+    description: 'Fast experimental Gemini Helium free-tier model for creative direction.',
   },
 ];
 
@@ -542,12 +562,22 @@ export function loadCachedModelDirectory(): ModelDirectoryCache {
     if (!raw) return defaults;
     const parsed = JSON.parse(raw) as Partial<ModelDirectoryCache>;
     if (!Array.isArray(parsed.models) || parsed.models.length === 0) return defaults;
-    const valid = parsed.models.filter(
-      (m) =>
-        m &&
-        typeof m.id === 'string' &&
-        (m.provider !== 'gemini' || !isRetiredGeminiModel(m.id))
-    );
+    const valid = parsed.models
+      .filter(
+        (m) =>
+          m &&
+          typeof m.id === 'string' &&
+          (m.provider !== 'gemini' || !isRetiredGeminiModel(m.id))
+      )
+      .map((m) => {
+        if (m.provider !== 'gemini' || m.isFree) return m;
+        if (m.tierStatus) return m;
+        const explicitPaid = /pro-paid|ultra/i.test(m.id);
+        return {
+          ...m,
+          tierStatus: (explicitPaid ? 'paid' : 'unknown') as 'paid' | 'unknown',
+        };
+      });
     const merged = mergePinnedDefaults(valid);
     return {
       models: merged,
@@ -761,7 +791,13 @@ export async function fetchLiveGeminiDirectory(apiKey: string): Promise<UnifiedM
     })
     .map((m) => {
       const cleanId = (m.name || '').replace(/^models\//i, '').trim();
-      const isFlashFreeTier = /flash|lite|hydrogen/i.test(cleanId) && !/pro-paid|ultra/i.test(cleanId);
+      const isExplicitlyPaid = /pro-paid|ultra/i.test(cleanId);
+      const isFlashFreeTier = /flash|lite|hydrogen|helium/i.test(cleanId) && !isExplicitlyPaid;
+      const tierStatus: 'free' | 'paid' | 'unknown' = isFlashFreeTier
+        ? 'free'
+        : isExplicitlyPaid
+        ? 'paid'
+        : 'unknown';
       const isPinned = ACTIVE_GEMINI_DEFAULTS.some((d) => d.id === cleanId);
       return {
         id: cleanId,
@@ -771,6 +807,7 @@ export async function fetchLiveGeminiDirectory(apiKey: string): Promise<UnifiedM
         promptPricePerM: isFlashFreeTier ? 0 : null,
         completionPricePerM: isFlashFreeTier ? 0 : null,
         isFree: isFlashFreeTier,
+        tierStatus,
         supportsImage: /image|nano-banana/i.test(cleanId),
         pinned: isPinned,
         description: m.description,
@@ -1185,7 +1222,8 @@ export function isModelPaidInDirectory(
   }
   if (provider === 'gemini') {
     const found = models.find((m) => m.provider === 'gemini' && m.id === clean);
-    return found ? !found.isFree : false;
+    if (!found || found.tierStatus === 'unknown') return false;
+    return !found.isFree;
   }
   return false;
 }
@@ -1214,18 +1252,20 @@ export function describeApiError(
   const useGeminiFallback = safeProvider === 'gemini';
   const freeFallbackProvider: 'openrouter' | 'gemini' = useGeminiFallback ? 'gemini' : 'openrouter';
   const freeFallbackModel = useGeminiFallback ? DEFAULT_GEMINI_TEXT_MODEL : DEFAULT_OPENROUTER_FREE_MODEL;
-  const freeButtonLabel = 'Switch to Free Model';
+  const freeButtonLabel = `Switch to ${freeFallbackModel}`;
 
   let reason = 'This request could not be completed by the selected provider.';
   let isPaidOrBilling = false;
   let dashboardUrl = dash.keysUrl;
 
-  if (/402|insufficient credits|requires? credits|billing|payment required|add credits|no credit/.test(lower)) {
-    reason = `${modelId ? `${modelId} requires` : 'This model requires'} paid API credits or an active billing balance.`;
+  if (/402|insufficient credits|requires? credits|billing|payment required|add credits|no credit|limit:\s*0/.test(lower)) {
+    reason = /limit:\s*0/.test(lower)
+      ? `Paid / No Access: ${modelId || 'This model'} returned limit: 0 on your ${dash.name} key (enable billing or switch to a free model).`
+      : `${modelId ? `${modelId} requires` : 'This model requires'} paid API credits or an active billing balance.`;
     isPaidOrBilling = true;
     dashboardUrl = dash.billingOrLimitsUrl;
   } else if (/403|permission denied|access denied|subscription|not enabled|restricted/.test(lower)) {
-    reason = `${dash.name} blocked this key or model (check key permissions, region, or paid subscription tier).`;
+    reason = `Paid / No Access: ${dash.name} blocked this key or model (check key permissions, region, or paid subscription tier).`;
     isPaidOrBilling = true;
     dashboardUrl = dash.keysUrl;
   } else if (/401|api key not valid|invalid key|unauthorized|invalid_api_key/.test(lower)) {
@@ -1237,7 +1277,7 @@ export function describeApiError(
         : '.';
     reason = `Your ${dash.name} API key was rejected. Paste an active key${keyHint}`;
     dashboardUrl = dash.keysUrl;
-  } else if (/429|rate limit|quota|resource_exhausted|too many requests|limit: 0/.test(lower)) {
+  } else if (/429|rate limit|quota|resource_exhausted|too many requests/.test(lower)) {
     reason = `${dash.name} rate limit or free quota was reached. Wait a moment or switch to a free fallback model.`;
     dashboardUrl = dash.billingOrLimitsUrl;
   } else if (/404|not found|deprecated|retired|unavailable|no longer available|not supported/.test(lower)) {

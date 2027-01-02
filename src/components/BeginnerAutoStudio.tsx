@@ -1917,7 +1917,9 @@ export function BeginnerAutoStudio({
               <div className="flex items-start gap-2.5">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" strokeWidth={1.5} />
                 <div className="space-y-0.5">
-                  <p className="font-semibold text-[#F5F5F7]">Generation Error</p>
+                  <p className="font-semibold text-[#F5F5F7]">
+                    {friendly.isPaidOrBilling ? 'Paid / No Access' : 'Generation Error'}
+                  </p>
                   <p className="text-[11px] text-[#86868B]">{friendly.reason}</p>
                 </div>
               </div>

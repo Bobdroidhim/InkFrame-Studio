@@ -297,15 +297,56 @@ export function AccountVaultModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
+  const getExistingModelForProvider = (provider: KeyProviderId): string => {
+    if (provider === 'gemini') return settings.geminiTextModel?.trim() || '';
+    if (provider === 'openrouter') return settings.openrouterTextModel?.trim() || '';
+    if (provider === 'openai') return settings.openaiTextModel?.trim() || '';
+    if (provider === 'anthropic') return settings.anthropicTextModel?.trim() || '';
+    if (provider === 'groq') return settings.groqTextModel?.trim() || '';
+    if (provider === 'requesty') return settings.requestyTextModel?.trim() || '';
+    if (provider === 'nvidia') return settings.nvidiaTextModel?.trim() || '';
+    return '';
+  };
+
+  const getInitialModelForProvider = (provider: KeyProviderId): string => {
+    const existing = getExistingModelForProvider(provider);
+    if (existing) return existing;
+    const savedKeyModel = activeProfile.apiKeys
+      .find((k) => k.provider === provider && k.isDefault)
+      ?.textModel?.trim();
+    return savedKeyModel || PROVIDER_META[provider].defaultText;
+  };
+
   // Add Key Form State
   const [newProvider, setNewProvider] = useState<KeyProviderId>('gemini');
   const [newLabel, setNewLabel] = useState('');
   const [newKeyValue, setNewKeyValue] = useState('');
-  const [newTextModel, setNewTextModel] = useState(PROVIDER_META.gemini.defaultText);
+  const [newTextModel, setNewTextModel] = useState(() => getInitialModelForProvider('gemini'));
   const [pendingModelSelection, setPendingModelSelection] = useState<{
     provider: KeyProviderId;
     modelId: string;
   } | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (pendingModelSelection?.provider === newProvider) {
+      setNewTextModel(pendingModelSelection.modelId);
+      return;
+    }
+    setNewTextModel(getInitialModelForProvider(newProvider));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    isOpen,
+    newProvider,
+    pendingModelSelection,
+    settings.geminiTextModel,
+    settings.openrouterTextModel,
+    settings.openaiTextModel,
+    settings.anthropicTextModel,
+    settings.groqTextModel,
+    settings.requestyTextModel,
+    settings.nvidiaTextModel,
+  ]);
 
   // Per-key UI state
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
@@ -384,8 +425,12 @@ export function AccountVaultModal({
     } else if (model.provider === 'nvidia') {
       onSettingsChange({ ...settings, nvidiaTextModel: model.id });
     }
+    const nextKeys = activeProfile.apiKeys.map((k) =>
+      k.provider === model.provider && k.isDefault ? { ...k, textModel: model.id } : k
+    );
     onUpdateProfile({
       ...activeProfile,
+      apiKeys: nextKeys,
       freeBrowserMode: false,
       activeTextProvider: model.provider,
     });
@@ -433,10 +478,14 @@ export function AccountVaultModal({
   };
 
   const handleSwitchToFreeFallback = (provider: 'openrouter' | 'gemini', modelId: string) => {
+    const nextKeys = activeProfile.apiKeys.map((k) =>
+      k.provider === provider && k.isDefault ? { ...k, textModel: modelId } : k
+    );
     if (provider === 'gemini') {
       onSettingsChange({ ...settings, geminiTextModel: modelId });
       onUpdateProfile({
         ...activeProfile,
+        apiKeys: nextKeys,
         freeBrowserMode: false,
         activeTextProvider: 'gemini',
       });
@@ -444,6 +493,7 @@ export function AccountVaultModal({
       onSettingsChange({ ...settings, openrouterTextModel: modelId });
       onUpdateProfile({
         ...activeProfile,
+        apiKeys: nextKeys,
         freeBrowserMode: false,
         activeTextProvider: 'openrouter',
       });
@@ -487,12 +537,19 @@ export function AccountVaultModal({
     if (!cleanKey) return;
     const existingForProvider = activeProfile.apiKeys.filter((k) => k.provider === newProvider);
     const shouldDefault = existingForProvider.length === 0;
+    const existingSelected = getExistingModelForProvider(newProvider);
+    const targetModel =
+      pendingModelSelection?.provider === newProvider
+        ? pendingModelSelection.modelId
+        : newProvider === 'openrouter'
+        ? newTextModel.trim() || existingSelected || PROVIDER_META.openrouter.defaultText
+        : existingSelected || newTextModel.trim() || PROVIDER_META[newProvider].defaultText;
     const entry: VaultApiKey = {
       id: `key-${Date.now()}`,
       provider: newProvider,
       label: newLabel.trim() || `${PROVIDER_META[newProvider].name} Key`,
       key: cleanKey,
-      textModel: newTextModel.trim() || PROVIDER_META[newProvider].defaultText,
+      textModel: targetModel,
       imageModel: PROVIDER_META[newProvider].defaultImage,
       videoModel: PROVIDER_META[newProvider].defaultVideo,
       isDefault: shouldDefault,
@@ -522,7 +579,6 @@ export function AccountVaultModal({
         ? 'luma'
         : activeProfile.activeVideoProvider ?? 'none';
 
-    const targetModel = newTextModel.trim() || PROVIDER_META[newProvider].defaultText;
     onUpdateProfile({
       ...activeProfile,
       apiKeys: nextKeys,
@@ -753,7 +809,7 @@ export function AccountVaultModal({
   const focusAddKeyFor = (provider: KeyProviderId, modelId?: string) => {
     setTab('keys');
     setNewProvider(provider);
-    const chosenModel = modelId?.trim() || PROVIDER_META[provider].defaultText;
+    const chosenModel = modelId?.trim() || getInitialModelForProvider(provider);
     setNewTextModel(chosenModel);
     if (modelId?.trim()) {
       setPendingModelSelection({ provider, modelId: modelId.trim() });
@@ -1463,7 +1519,7 @@ export function AccountVaultModal({
                     onChange={(e) => {
                       const p = e.target.value as KeyProviderId;
                       setNewProvider(p);
-                      setNewTextModel(PROVIDER_META[p].defaultText);
+                      setNewTextModel(getInitialModelForProvider(p));
                       setPendingModelSelection(null);
                     }}
                     className="h-9 rounded-lg border border-[#26272c] bg-[#0d0e11] px-2.5 text-xs text-[#f4f4f5] sm:col-span-3"
@@ -1733,6 +1789,11 @@ export function AccountVaultModal({
                                 );
                                 return (
                                   <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-white/[0.1] bg-[#0B0B0D] px-3 py-2">
+                                    {friendly.isPaidOrBilling && (
+                                      <p className="w-full text-[10px] font-semibold uppercase tracking-wide text-amber-400">
+                                        Paid / No Access
+                                      </p>
+                                    )}
                                     <p className="w-full text-[11px] leading-snug text-[#F5F5F7]">
                                       {friendly.reason}
                                     </p>

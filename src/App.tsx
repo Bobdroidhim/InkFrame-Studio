@@ -411,30 +411,36 @@ export default function App() {
         ? 'none'
         : activeProfile.activeVideoProvider ?? 'none',
       geminiKey: gemini?.key ?? '',
-      geminiTextModel: gemini?.textModel || prev.geminiTextModel,
+      geminiTextModel: prev.geminiTextModel || gemini?.textModel || '',
       geminiImageModel: gemini?.imageModel || prev.geminiImageModel,
       openrouterKey: openrouter?.key ?? '',
       openrouterTextModel:
-        !openrouter?.textModel ||
-        openrouter.textModel.includes('llama-3.3') ||
-        openrouter.textModel.includes('deepseek-r1')
-          ? prev.openrouterTextModel.includes('llama-3.3') ||
-            prev.openrouterTextModel.includes('deepseek-r1')
-            ? 'z-ai/glm-5.3:free'
-            : prev.openrouterTextModel
-          : openrouter.textModel,
+        !prev.openrouterTextModel &&
+        (!openrouter?.textModel ||
+          openrouter.textModel.includes('llama-3.3') ||
+          openrouter.textModel.includes('deepseek-r1'))
+          ? 'z-ai/glm-5.3:free'
+          : prev.openrouterTextModel &&
+            !prev.openrouterTextModel.includes('llama-3.3') &&
+            !prev.openrouterTextModel.includes('deepseek-r1')
+          ? prev.openrouterTextModel
+          : openrouter?.textModel &&
+            !openrouter.textModel.includes('llama-3.3') &&
+            !openrouter.textModel.includes('deepseek-r1')
+          ? openrouter.textModel
+          : 'z-ai/glm-5.3:free',
       openrouterImageModel: openrouter?.imageModel || prev.openrouterImageModel,
       openaiKey: openai?.key ?? '',
-      openaiTextModel: openai?.textModel || prev.openaiTextModel,
+      openaiTextModel: prev.openaiTextModel || openai?.textModel || '',
       openaiImageModel: openai?.imageModel || prev.openaiImageModel,
       anthropicKey: anthropic?.key ?? '',
-      anthropicTextModel: anthropic?.textModel || prev.anthropicTextModel,
+      anthropicTextModel: prev.anthropicTextModel || anthropic?.textModel || '',
       groqKey: groq?.key ?? '',
-      groqTextModel: groq?.textModel || prev.groqTextModel,
+      groqTextModel: prev.groqTextModel || groq?.textModel || '',
       requestyKey: requesty?.key ?? '',
-      requestyTextModel: requesty?.textModel || prev.requestyTextModel,
+      requestyTextModel: prev.requestyTextModel || requesty?.textModel || '',
       nvidiaKey: nvidia?.key ?? '',
-      nvidiaTextModel: nvidia?.textModel || prev.nvidiaTextModel,
+      nvidiaTextModel: prev.nvidiaTextModel || nvidia?.textModel || '',
       falKey: fal?.key ?? '',
       falImageModel: fal?.imageModel || prev.falImageModel,
       falVideoModel: fal?.videoModel || prev.falVideoModel,
@@ -881,13 +887,41 @@ export default function App() {
 
   const handleSettingsChange = (next: ApiSettings) => {
     setSettings(next);
-    // Keep OpenRouter default key's selected text model in sync with the profile vault
+    const updates: Array<{ provider: KeyProviderId; model: string }> = [];
+    if (next.geminiTextModel !== settings.geminiTextModel) {
+      updates.push({ provider: 'gemini', model: next.geminiTextModel });
+    }
     if (next.openrouterTextModel !== settings.openrouterTextModel) {
-      const orDefault = pickDefaultKey(activeProfile, 'openrouter');
-      if (orDefault) {
-        const nextKeys = activeProfile.apiKeys.map((k) =>
-          k.id === orDefault.id ? { ...k, textModel: next.openrouterTextModel } : k
-        );
+      updates.push({ provider: 'openrouter', model: next.openrouterTextModel });
+    }
+    if (next.openaiTextModel !== settings.openaiTextModel) {
+      updates.push({ provider: 'openai', model: next.openaiTextModel });
+    }
+    if (next.anthropicTextModel !== settings.anthropicTextModel) {
+      updates.push({ provider: 'anthropic', model: next.anthropicTextModel });
+    }
+    if (next.groqTextModel !== settings.groqTextModel) {
+      updates.push({ provider: 'groq', model: next.groqTextModel });
+    }
+    if (next.requestyTextModel !== settings.requestyTextModel) {
+      updates.push({ provider: 'requesty', model: next.requestyTextModel });
+    }
+    if (next.nvidiaTextModel !== settings.nvidiaTextModel) {
+      updates.push({ provider: 'nvidia', model: next.nvidiaTextModel });
+    }
+    if (updates.length > 0) {
+      let changed = false;
+      const nextKeys = activeProfile.apiKeys.map((k) => {
+        const match = updates.find((u) => u.provider === k.provider);
+        if (!match) return k;
+        const defaultForProvider = pickDefaultKey(activeProfile, k.provider);
+        if (defaultForProvider && k.id === defaultForProvider.id && k.textModel !== match.model) {
+          changed = true;
+          return { ...k, textModel: match.model };
+        }
+        return k;
+      });
+      if (changed) {
         handleUpdateProfile({ ...activeProfile, apiKeys: nextKeys });
       }
     }

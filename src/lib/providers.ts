@@ -22,6 +22,7 @@ import {
 } from './constants';
 import {
   DEFAULT_OPENROUTER_FREE_MODEL,
+  isConfirmedStandardGeminiConfigModel,
   sanitizeGeminiTextModel,
 } from './modelDirectory';
 import {
@@ -159,17 +160,20 @@ export async function generateTextWithProvider(
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
       model
     )}:generateContent`;
+    const bodyPayload: Record<string, unknown> = {
+      system_instruction: { parts: [{ text: systemPrompt }] },
+      contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+    };
+    if (isConfirmedStandardGeminiConfigModel(model)) {
+      bodyPayload.generationConfig = { temperature: 0.85 };
+    }
     const res = await fetch(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'x-goog-api-key': settings.geminiKey.trim(),
       },
-      body: JSON.stringify({
-        system_instruction: { parts: [{ text: systemPrompt }] },
-        contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-        generationConfig: { temperature: 0.85 },
-      }),
+      body: JSON.stringify(bodyPayload),
     });
     const data = await res.json();
     if (!res.ok) {

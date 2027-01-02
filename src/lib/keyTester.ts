@@ -1,6 +1,7 @@
 import { KeyProviderId, KeyTestStatus } from '../types/vault';
 import {
   DEFAULT_OPENROUTER_FREE_MODEL,
+  isConfirmedStandardGeminiConfigModel,
   sanitizeGeminiTextModel,
 } from './modelDirectory';
 
@@ -197,7 +198,9 @@ export async function testKeyAndModelPing(
           },
           body: JSON.stringify({
             contents: [{ parts: [{ text: 'Reply with OK' }] }],
-            generationConfig: { maxOutputTokens: 8, temperature: 0 },
+            generationConfig: isConfirmedStandardGeminiConfigModel(targetModel)
+              ? { maxOutputTokens: 8, temperature: 0 }
+              : { maxOutputTokens: 8 },
           }),
         }
       );
@@ -205,6 +208,11 @@ export async function testKeyAndModelPing(
         return { status: 'valid', message: `Connected (${targetModel})` };
       }
       if (res.status === 429) {
+        const err = await res.json().catch(() => ({}));
+        const detail = String(err?.error?.message || '');
+        if (/limit:\s*0/i.test(detail)) {
+          return { status: 'quota', message: detail };
+        }
         return { status: 'quota', message: 'Rate limit / quota reached — try a free fallback model' };
       }
       if (res.status === 402) {
@@ -219,7 +227,12 @@ export async function testKeyAndModelPing(
         return { status: 'invalid', message: detail || `Invalid key (${res.status})` };
       }
       if (res.status === 401 || res.status === 403) {
-        return { status: 'invalid', message: 'Permission denied or invalid key (HTTP ' + res.status + ')' };
+        const err = await res.json().catch(() => ({}));
+        const detail = String(err?.error?.message || '');
+        return {
+          status: res.status === 403 ? 'quota' : 'invalid',
+          message: detail || `Permission denied or invalid key (HTTP ${res.status})`,
+        };
       }
       return { status: 'invalid', message: `Model ping failed (${res.status})` };
     }
