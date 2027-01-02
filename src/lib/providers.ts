@@ -680,8 +680,11 @@ export async function generateVideoClipWithProvider(
       throw new Error('Add your Google AI Studio (Gemini) key in Account & API Vault.');
     }
     const key = settings.geminiKey.trim();
+    const veoModel =
+      (settings.geminiVeoModel || '').trim().replace(/^models\//i, '') ||
+      'veo-2.0-generate-001';
     const submit = await fetch(
-      'https://generativelanguage.googleapis.com/v1beta/models/veo-2.0-generate-001:predictLongRunning',
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(veoModel)}:predictLongRunning`,
       {
         method: 'POST',
         headers: {

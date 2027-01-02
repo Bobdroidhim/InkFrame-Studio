@@ -92,6 +92,7 @@ export interface ApiSettings {
   geminiKey: string;
   geminiTextModel: string;
   geminiImageModel: string;
+  geminiVeoModel?: string;
   openrouterKey: string;
   openrouterTextModel: string;
   openrouterImageModel: string;

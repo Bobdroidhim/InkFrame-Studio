@@ -1,4 +1,4 @@
-import { Check, ExternalLink, Info, KeyRound, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, Check, ExternalLink, Info, KeyRound, ShieldCheck } from 'lucide-react';
 import type { VideoProvider } from '../types/studio';
 import type { KeyProviderId, VaultApiKey } from '../types/vault';
 
@@ -37,7 +37,7 @@ export const PAID_VIDEO_GENERATORS: VideoGeneratorEntry[] = [
   {
     id: 'google-veo',
     name: 'Google Veo',
-    modelLabel: 'veo-2.0-generate-001 · Image-to-video & cinematic clips',
+    modelLabel: 'veo-2.0-generate-001 · Image-to-video & cinematic clips (auto-syncs via Gemini key)',
     provider: 'gemini-veo',
     keyProvider: 'gemini',
     isFree: false,
@@ -148,24 +148,41 @@ export function describeVideoApiError(
 
 interface VideoGeneratorsPanelProps {
   activeVideoProvider: VideoProvider;
+  activeVeoModel: string;
+  activeRunwayModel: string;
   activeFalVideoModel: string;
+  activeLumaModel: string;
+  liveVeoModels: string[];
   apiKeys: VaultApiKey[];
   savedKeyFlags: Record<'gemini' | 'runway' | 'fal' | 'luma', boolean>;
   onSelectLocalFree: () => void;
   onSelectPaidProvider: (entry: VideoGeneratorEntry) => void;
+  onChangeVideoModel: (entryId: string, modelId: string) => void;
   onRequestAddKey: (provider: KeyProviderId) => void;
 }
 
 export function VideoGeneratorsPanel({
   activeVideoProvider,
+  activeVeoModel,
+  activeRunwayModel,
   activeFalVideoModel,
+  activeLumaModel,
+  liveVeoModels,
   apiKeys,
   savedKeyFlags,
   onSelectLocalFree,
   onSelectPaidProvider,
+  onChangeVideoModel,
   onRequestAddKey,
 }: VideoGeneratorsPanelProps) {
   const isLocalActive = activeVideoProvider === 'none';
+
+  const getActiveModelForEntry = (entryId: string): string => {
+    if (entryId === 'google-veo') return activeVeoModel || 'veo-2.0-generate-001';
+    if (entryId === 'runway') return activeRunwayModel || 'gen4_turbo';
+    if (entryId === 'luma') return activeLumaModel || 'ray-2';
+    return activeFalVideoModel || 'fal-ai/kling-video/v2/master/text-to-video';
+  };
 
   return (
     <div className="space-y-4">
@@ -228,12 +245,20 @@ export function VideoGeneratorsPanel({
         </div>
       </div>
 
-      {/* Subtle Separate-Billing Note */}
-      <div className="flex items-start gap-2 rounded-xl border border-white/[0.12] bg-[#111114] px-3.5 py-2.5 text-[11px] text-[#86868B]">
-        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0071E3]" strokeWidth={1.5} />
-        <span>
-          Paid video APIs are billed separately per second or per clip and stay manual per clip so Auto-Build never triggers unexpected charges.
-        </span>
+      {/* Subtle Separate-Billing & Caution Note */}
+      <div className="space-y-2 rounded-xl border border-white/[0.12] bg-[#111114] px-3.5 py-3 text-[11px] text-[#86868B]">
+        <div className="flex items-start gap-2">
+          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0071E3]" strokeWidth={1.5} />
+          <span>
+            Paid video APIs are billed separately per second or per clip and stay manual per clip so Auto-Build never triggers unexpected charges.
+          </span>
+        </div>
+        <div className="flex items-start gap-2 border-t border-white/[0.08] pt-2 text-[#a1a1aa]">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" strokeWidth={1.5} />
+          <span>
+            <strong className="font-semibold text-[#F5F5F7]">Caution:</strong> Runway, Kling, Luma, and Fal.ai do not expose a live browser model catalog, so their default model IDs listed here may not reflect the latest released models. Save your key to enter a newer model ID directly below—Google Veo also checks live models automatically when your Gemini key is saved.
+          </span>
+        </div>
       </div>
 
       {/* Paid Video Providers List */}
@@ -267,6 +292,8 @@ export function VideoGeneratorsPanel({
             const hasKeyError =
               hasKey &&
               (keyRecord?.status === 'invalid' || keyRecord?.status === 'quota');
+
+            const currentModelId = getActiveModelForEntry(entry.id);
 
             return (
               <div
@@ -339,6 +366,43 @@ export function VideoGeneratorsPanel({
                     )}
                   </div>
                 </div>
+
+                {hasKey && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/[0.08] bg-[#111114] px-3 py-2">
+                    <label
+                      htmlFor={`video-model-${entry.id}`}
+                      className="text-[10.5px] font-medium text-[#86868B]"
+                    >
+                      Video Model ID:
+                    </label>
+                    <input
+                      id={`video-model-${entry.id}`}
+                      type="text"
+                      value={currentModelId}
+                      onChange={(e) => onChangeVideoModel(entry.id, e.target.value)}
+                      placeholder={entry.defaultModelId || 'Custom video endpoint'}
+                      className="h-7 min-w-[200px] flex-1 rounded-md border border-white/[0.12] bg-[#000000] px-2.5 font-mono text-[11px] text-[#F5F5F7] placeholder-[#86868B] focus:border-[#0071E3] focus:outline-none"
+                    />
+                    {entry.id === 'google-veo' && liveVeoModels.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1">
+                        {liveVeoModels.slice(0, 4).map((vm) => (
+                          <button
+                            key={vm}
+                            type="button"
+                            onClick={() => onChangeVideoModel(entry.id, vm)}
+                            className={`rounded-full border px-2 py-0.5 font-mono text-[10px] transition-colors ${
+                              currentModelId === vm
+                                ? 'border-[#0071E3] bg-[#0071E3]/20 text-[#2997ff]'
+                                : 'border-white/[0.12] bg-[#0B0B0D] text-[#86868B] hover:text-[#F5F5F7]'
+                            }`}
+                          >
+                            {vm}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Plain-English Recovery Strip if Provider Key Failed / Lacks Credits */}
                 {hasKeyError && (() => {

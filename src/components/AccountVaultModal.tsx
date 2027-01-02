@@ -1079,11 +1079,26 @@ export function AccountVaultModal({
                   ? 'none'
                   : activeProfile.activeVideoProvider || 'none'
               }
+              activeVeoModel={settings.geminiVeoModel || 'veo-2.0-generate-001'}
+              activeRunwayModel={settings.runwayVideoModel || 'gen4_turbo'}
               activeFalVideoModel={settings.falVideoModel || 'fal-ai/kling-video/v2/master/text-to-video'}
+              activeLumaModel={settings.lumaVideoModel || 'ray-2'}
+              liveVeoModels={directory.veoModels ?? ['veo-2.0-generate-001']}
               apiKeys={activeProfile.apiKeys}
               savedKeyFlags={savedVideoKeyFlags}
               onSelectLocalFree={handleSelectLocalFreeVideo}
               onSelectPaidProvider={handleSelectPaidVideoProvider}
+              onChangeVideoModel={(entryId, modelId) => {
+                if (entryId === 'google-veo') {
+                  onSettingsChange({ ...settings, geminiVeoModel: modelId });
+                } else if (entryId === 'runway') {
+                  onSettingsChange({ ...settings, runwayVideoModel: modelId });
+                } else if (entryId === 'luma') {
+                  onSettingsChange({ ...settings, lumaVideoModel: modelId });
+                } else {
+                  onSettingsChange({ ...settings, falVideoModel: modelId });
+                }
+              }}
               onRequestAddKey={(provider) => focusAddKeyFor(provider)}
             />
           ) : tab === 'keys' ? (

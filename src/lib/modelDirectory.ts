@@ -27,6 +27,7 @@ export interface UnifiedModelEntry {
 
 export interface ModelDirectoryCache {
   models: UnifiedModelEntry[];
+  veoModels?: string[];
   openRouterFetchedAt: number | null;
   geminiFetchedAt: number | null;
   openAiFetchedAt: number | null;
@@ -581,6 +582,9 @@ export function loadCachedModelDirectory(): ModelDirectoryCache {
     const merged = mergePinnedDefaults(valid);
     return {
       models: merged,
+      veoModels: Array.isArray(parsed.veoModels)
+        ? parsed.veoModels.filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+        : ['veo-2.0-generate-001'],
       openRouterFetchedAt:
         typeof parsed.openRouterFetchedAt === 'number' ? parsed.openRouterFetchedAt : null,
       geminiFetchedAt:
@@ -818,6 +822,27 @@ export async function fetchLiveGeminiDirectory(apiKey: string): Promise<UnifiedM
   const existingIds = new Set(filtered.map((x) => x.id));
   const combined = [...ACTIVE_GEMINI_DEFAULTS.filter((d) => !existingIds.has(d.id)), ...filtered];
   return combined;
+}
+
+export async function fetchLiveVeoModels(apiKey: string): Promise<string[]> {
+  const key = apiKey.trim();
+  if (!key) return ['veo-2.0-generate-001'];
+  const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
+    method: 'GET',
+    headers: { 'x-goog-api-key': key },
+  });
+  if (!res.ok) return ['veo-2.0-generate-001'];
+  const json = (await res.json()) as { models?: RawGeminiModel[] };
+  const rawList = Array.isArray(json.models) ? json.models : [];
+  const veoIds = rawList
+    .filter((m) => {
+      const cleanId = (m.name || '').replace(/^models\//i, '').trim();
+      const methods = m.supportedGenerationMethods ?? [];
+      return Boolean(cleanId) && (/^veo/i.test(cleanId) || methods.includes('predictLongRunning'));
+    })
+    .map((m) => (m.name || '').replace(/^models\//i, '').trim());
+  const merged = Array.from(new Set([...veoIds, 'veo-2.0-generate-001']));
+  return merged;
 }
 
 interface RawOpenAIModel {
@@ -1086,6 +1111,11 @@ export async function refreshModelDirectory(options: {
     );
   }
 
+  let nextVeoModels =
+    cached.veoModels && cached.veoModels.length > 0
+      ? cached.veoModels
+      : ['veo-2.0-generate-001'];
+
   if (options.geminiKey?.trim() && geminiStale) {
     tasks.push(
       fetchLiveGeminiDirectory(options.geminiKey)
@@ -1094,6 +1124,15 @@ export async function refreshModelDirectory(options: {
             nextGeminiModels = list;
             nextGeminiFetchedAt = Date.now();
             geminiStatus = 'live';
+          }
+        })
+        .catch(() => {})
+    );
+    tasks.push(
+      fetchLiveVeoModels(options.geminiKey)
+        .then((list) => {
+          if (list.length > 0) {
+            nextVeoModels = list;
           }
         })
         .catch(() => {})
@@ -1184,6 +1223,7 @@ export async function refreshModelDirectory(options: {
       ...nextOpenAiModels,
       ...nextAnthropicModels,
     ]),
+    veoModels: nextVeoModels,
     openRouterFetchedAt: nextOpenRouterFetchedAt,
     geminiFetchedAt: nextGeminiFetchedAt,
     openAiFetchedAt: nextOpenAiFetchedAt,

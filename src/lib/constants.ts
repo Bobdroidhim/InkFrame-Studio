@@ -133,6 +133,7 @@ export const DEFAULT_API_SETTINGS: ApiSettings = {
   geminiKey: '',
   geminiTextModel: 'gemini-3.5-flash-lite',
   geminiImageModel: 'gemini-nano-banana-3',
+  geminiVeoModel: 'veo-2.0-generate-001',
   openrouterKey: '',
   openrouterTextModel: 'openrouter/free',
   openrouterImageModel: '',
